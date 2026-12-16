@@ -8,6 +8,7 @@ These instructions apply throughout the project. Keep the root file focused on d
 
 ## 2. Core Principles
 
+- Use [Ponytail](.agents/skills/ponytail/SKILL.md) in full mode for coding tasks and [Ponytail Review](.agents/skills/ponytail-review/SKILL.md) for code reviews. Both skills are bundled from [Ponytail 5.4.0](https://github.com/DietrichGebert/ponytail).
 - Make the smallest complete change that satisfies the request. Preserve unrelated work and user edits.
 - Favor simple, readable solutions. Reuse existing behavior and remove duplication when the shared responsibility is clear.
 - Avoid speculative abstractions, unrelated refactoring and unrequested features.
@@ -24,6 +25,24 @@ These instructions apply throughout the project. Keep the root file focused on d
 - Keep functions focused. Prefer explicit control flow and composition over inheritance.
 - Make units, coordinate systems and resource ownership clear. Validate external inputs at system boundaries and give users actionable errors.
 
+### C++20
+
+- Follow the [C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines) for safety, resource management and interfaces. Target portable C++20 across supported compilers.
+- Prefer values and automatic resource cleanup (RAII). Let members manage their own lifetimes. Use `std::unique_ptr` for exclusive heap ownership and `std::shared_ptr` only when ownership is genuinely shared.
+- Initialize objects at declaration, use `const` for read-only access and use `override` on overriding methods. For borrowed contiguous data, prefer `std::span` and keep the backing storage alive for every use.
+- Apply the [Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html) to header hygiene. Each header should compile independently and directly include what it uses. Follow Qt for naming and formatting where the guides differ.
+
+### Qt 6
+
+- Follow [Qt Coding Style](https://wiki.qt.io/Qt_Coding_Style) and [Qt Coding Conventions](https://wiki.qt.io/Coding_Conventions). Use four spaces, aim for 100 columns, and use `UpperCamelCase` for types and `lowerCamelCase` for functions and variables. Reserve Qt's `Q` prefix for Qt types.
+- Give each [QObject](https://doc.qt.io/qt-6/objecttrees.html) a clear lifetime owner. Avoid combining parent ownership with an owning smart pointer. Use `QPointer` when a borrowed object may be destroyed independently.
+- Prefer typed [signal and slot connections](https://doc.qt.io/qt-6/signalsandslots.html). Give lambdas that capture an object a suitable lifetime context. Respect [thread affinity](https://doc.qt.io/qt-6/threads-qobject.html) and deliver worker results to the GUI thread before updating the UI.
+
+### Qt Quick and QML
+
+- Follow [QML Coding Conventions](https://doc.qt.io/qt-6/qml-codingconventions.html). Group the ID, declarations, functions, property assignments and child objects in that order.
+- Follow [Qt Quick Best Practices](https://doc.qt.io/qt-6/qtquick-bestpractices.html). Keep application logic in C++ and presentation in QML. Prefer typed required properties for inputs and declarative bindings for derived values.
+
 ## 5. Development Workflow
 
 1. Identify the requested outcome, affected platforms and observable acceptance criteria.
@@ -35,6 +54,7 @@ These instructions apply throughout the project. Keep the root file focused on d
 
 - Use the [README](README.md), applicable component instructions and checked-in task definitions to find supported setup, build, formatting, lint and test commands.
 - Run focused checks during development and the relevant broader checks before handoff. Use the same entry points as project automation where available.
+- For changed QML files, use [qmlformat](https://doc.qt.io/qt-6/qtqml-tooling-qmlformat.html) and [qmllint](https://doc.qt.io/qt-6/qtqml-tooling-qmllint.html) from the project's Qt toolchain.
 - When a command is unavailable, perform the closest meaningful check and report what remains unverified. Never invent commands or claim an unrun check passed.
 
 ## 7. Testing Strategy
