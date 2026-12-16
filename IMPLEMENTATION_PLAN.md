@@ -6,13 +6,13 @@ Open a local photo from Finder or File Explorer over a dimmed desktop. Browse ne
 
 [Prototype v8](prototype/index.html) · [Fit view](prototype/previews/preview.png) · [Zoomed photo](prototype/previews/zoom-hidden.png) · [Filmstrip overlay](prototype/previews/zoom-preview.png)
 
-The browser prototype is the visual reference. Keep it runnable offline. The desktop app reads local files directly. Favorites and rotation last for the session and leave originals intact. Defer editing, persistent catalogs, RAW development, cloud sync and background services.
+Follow the [desktop requirements](docs/REQUIREMENTS.md) for product decisions and the prototype for visual behavior. Keep the prototype runnable offline. The desktop app works offline, with optional update checks. Product licensing, distribution and update delivery remain deferred.
 
 ## 1. Establish a reproducible build
 
-**Proposed compatibility targets** — macOS 13+ on Apple silicon and Windows 11 x64. Start with a Qt 6.8 compatibility build using Apple Clang and MSVC 2022. Confirm the oldest supported OS on real machines. See [Qt 6.8 for macOS](https://doc.qt.io/qt-6.8/macos.html) and [Qt 6.8 for Windows](https://doc.qt.io/qt-6.8/windows.html).
+**Targets** — macOS 14.4+ on Apple silicon and Intel, and Windows 11 x64. Start with Qt 6.12 as the proposed build baseline, using Apple Clang and MSVC 2022. Verify both Mac architectures and the oldest supported OS versions. See [Qt for macOS](https://doc.qt.io/qt-6/macos.html) and [Qt for Windows](https://doc.qt.io/qt-6/windows.html).
 
-- Before pinning a release toolchain, confirm access to maintained patches and review the [Qt release policy](https://doc.qt.io/qt-6/qt-releases.html), [licensing options](https://doc.qt.io/qt-6/licensing.html) and codec licenses. Record the selected version, distribution terms, notices and update path. If maintaining 6.8 is impractical, evaluate [Qt 6.12](https://doc.qt.io/qt-6/macos.html) and explicitly revisit its macOS 14.4 minimum before changing the product baseline.
+- Record the tested Qt patch, compiler, image plugins and SQLite driver in the build instructions.
 - Create a root `CMakeLists.txt` and shared `CMakePresets.json` for configure, build and test. Keep machine-specific SDK paths in ignored user presets. Create an application target, a testable C++ core and a QML module. Use Qt Test through CTest.
 - Add GitHub Actions jobs on macOS and Windows. Build the app, run tests and retain logs. Document verified commands and prerequisites in the README.
 
@@ -35,15 +35,17 @@ Create directories as their first files land. Keep shared behavior in C++ and ex
 ## 2. Prove desktop presentation and restoration
 
 - Create a frameless Qt Quick window on the active display. Layer a translucent backdrop, a full-window image surface and controls that can fade independently. Leave other screens unchanged. Keep a regular window mode available.
-- Accept one local JPEG at startup through a file-open event on macOS or a launch argument on Windows. Use [the sample sunset](prototype/photos/IMG_2845.jpg) for initial testing. Wire Esc to close the viewer and return focus to the previous application.
+- Start with one local JPEG through a file-open event on macOS or a launch argument on Windows. Use [the sample sunset](prototype/photos/IMG_2845.jpg) for initial testing. Close on Esc or a click on the dimmed desktop. Exclude control clicks, dialogs and drag releases. Restore focus and terminate the application on close.
 - On macOS, test the existing Space with temporary [Dock and menu bar auto-hide](https://developer.apple.com/documentation/appkit/nsapplication/presentationoptions-swift.struct). On Windows, test a display-filling window with both fixed and auto-hidden taskbars. Keep system preferences intact. Restore temporary presentation state on deactivation, close or quit.
 
-**Pass when** opening, switching apps, resuming and closing work on both desktops. Exercise a second display and disconnect it while the viewer is active. Check that the viewer remains reachable and the desktop returns to its previous state.
+**Pass when** opening, switching apps, resuming and closing work on both desktops. Exercise a second display and disconnect it while the viewer is active. Check that controls remain reachable, the desktop returns to its previous state and no viewer process survives closing.
 
 ## 3. Implement decoding, zoom and rendering
 
-- Start with JPEG and PNG using [QImageReader](https://doc.qt.io/qt-6.8/qimagereader.html). Apply EXIF orientation once, preserve source dimensions and keep session rotation separate. Decode a display-sized preview off the UI thread. Request more detail as zoom increases. Replace preview pixels without changing the image transform.
-- Package and test the TIFF plugin. For HEIC, use the [Apple system support exposed by Qt](https://doc.qt.io/qt-6.8/qtimageformats-index.html). On Windows, probe the [WIC HEIF decoder](https://learn.microsoft.com/en-us/windows/win32/wic/heif-codec) with a real file. If unavailable, explain which codec is missing and keep browsing functional. Test installed and missing codec configurations.
+- Start with JPEG, PNG and BMP using [QImageReader](https://doc.qt.io/qt-6/qimagereader.html). Apply EXIF orientation once, preserve source dimensions and keep session rotation separate. Decode a display-sized preview off the UI thread. Request more detail as zoom increases. Replace preview pixels without changing the image transform.
+- Package and test the TIFF plugin. For HEIC, use the [Apple system support exposed by Qt](https://doc.qt.io/qt-6/qtimageformats-index.html). On Windows, probe the [WIC HEIF decoder](https://learn.microsoft.com/en-us/windows/win32/wic/heif-codec) with a real file. If unavailable, explain which codec is missing and keep browsing functional. Test installed and missing codec configurations.
+- Verify AVIF, WebP, GIF and APNG decoding with packaged builds on each target. Fill gaps in available plugins with tested decoders. Check automatic animation playback, frame timing and cancellation on navigation.
+- Select a camera RAW decoder against representative camera files. Fully decode the selected RAW image off the UI thread, even at fit. Embedded thumbnails may populate the filmstrip. Verify fine detail against a full decode and record supported camera models.
 - Honor embedded ICC profiles and use sRGB for untagged images. Validate a tagged wide-gamut image and an untagged image against a color-managed reference on both systems.
 - Compute fit, pointer-anchored zoom, rotation and pan limits in a pure viewport calculation. Keep the prototype's 100% convention of one source pixel per logical display unit. Use the [device pixel ratio](https://doc.qt.io/qt-6/highdpi.html) for decode resolution and rendering. Recheck on Retina, fractional Windows scaling and mixed-density displays.
 
@@ -53,7 +55,7 @@ Build the header, bottom tools and side arrows as separate QML items above a sin
 
 | State | Expected behavior |
 | --- | --- |
-| Fit | Reserve space for controls. Fade after two idle seconds. Keep controls visible during hover, keyboard focus and open menus. |
+| Fit | Reserve space for controls and cap initial scale at 100%. Fade after two idle seconds. Keep controls visible during hover, keyboard focus and open menus. |
 | Zoom past fit | Hide controls immediately. Let the photo extend behind every control. Preserve aspect ratio and clamp panning to image bounds. |
 | Top or bottom edge | Show only the header or only the filmstrip and tools. Start the bottom reveal zone 18 logical units above the filmstrip. Keep it reachable before the OS edge. |
 | Left or right edge | Show only that side's navigation arrow. Top and bottom take priority in corners. |
@@ -64,48 +66,54 @@ Build the header, bottom tools and side arrows as separate QML items above a sin
 
 ## 4. Browse folders and manage memory
 
-- Display the requested image before enumerating the folder. Maintain stable file identity and natural filename ordering. Support single files, multi-selection and folders. Wrap navigation at both ends and preserve selection while results arrive.
-- Use a bounded worker pool with Qt Concurrent or QThreadPool. Prioritize the chosen photo, visible thumbnails and then adjacent images. Cancel queued work on navigation and ignore late results from earlier requests.
-- Generate thumbnails independently. Bound caches by decoded bytes, limit concurrent large decodes and account for GPU textures. Check dimensions before allocation. Retain a safe preview if a larger decode exceeds the budget.
+- Show the requested file immediately. Enumerate supported images in its folder without descending into subfolders. Preserve selection by stable identity while loading or sorting. Default to natural filename order. Stop manual navigation at either boundary across buttons, keys, swipes and wheel events.
+- Show RAW and JPEG files separately by default. When grouping is enabled, retain each file's identity and show the exact file targeted by Save or Delete.
+- Use a bounded worker pool with Qt Concurrent or QThreadPool. Prioritize the selected photo and visible thumbnails. Adapt neighboring image preloads to memory pressure and travel direction. Cancel obsolete work and reject late results.
+- Budget decoded memory and GPU textures. Limit concurrent large decodes. Persist thumbnails in a bounded local disk cache. Invalidate entries after source changes or deletion. Test cold and warm loads, stale entries and recovery from cache corruption.
+- Store favorites in a local SQLite database independent of the disposable thumbnail cache. Verify favorites survive process termination, cache clearing and reopening.
 - Show a retryable error for unreadable photos. Keep navigation responsive and release resources when the session ends.
 
 **Pass when** a 1,000-image folder opens without waiting for the filmstrip. Reverse direction rapidly, then confirm the photo, filename, selection and counter agree. Test duplicate names, portraits, large files, corrupt data, revoked access and deleted files.
 
 ## 5. Complete the Qt Quick interface
 
-Use one session model for the grid, [filmstrip](prototype/previews/toolbar-preview.png), photo and commands. Match the [prototype controls](prototype/README.md).
+Use one session model for the grid, [filmstrip](prototype/previews/toolbar-preview.png), photo and commands. Start with the [prototype controls](prototype/README.md). Add minimal platform-style preferences for sorting, RAW pairing and slideshow options.
 
 | Area | Acceptance check |
 | --- | --- |
 | Navigation | Arrow keys, swipe, buttons and filmstrip clicks change photos. Scrolling over thumbnails steps through images. Trackpad momentum during a pan cannot change selection. |
 | Viewing | Wheel, pinch and +/− zoom. Drag pans. Double-click toggles fit and 100%. Keys 0 and 1 select those modes directly. |
 | Library | G switches grid and viewer. T toggles the strip. Keep selection visible. H toggles a star. Handle empty favorites and removal of the last favorite. |
-| Photo actions | I shows metadata. R and Shift-R rotate in opposite directions. Verify file hashes remain unchanged. |
-| Presentation | F toggles regular window and display overlay. Space starts or pauses a four-second slideshow. Pause on deactivation. Disable playback for one image. |
+| Details | I shows file information, camera, lens, ISO, aperture, shutter speed and GPS when present. Handle missing metadata gracefully and keep GPS data local. |
+| Rotation | R and Shift-R rotate visually. Save writes explicitly. Verify original hashes after viewing, unsaved rotations and failed saves. |
+| Delete | Confirm the exact file before moving it to Trash or Recycle Bin. Keep the file and selection intact on cancel or failure. |
+| Presentation | F toggles a regular window and the display overlay. Space toggles a slideshow with configurable interval, shuffle and repeat. Start with the prototype's four-second interval. Pause on deactivation and disable playback for a single image. |
 | Entry and exit | O and the platform Open shortcut invoke the picker. ? shows shortcuts. Esc dismisses a panel, stops playback, leaves the grid or closes the viewer, one action per press. |
+
+For each writable format, test a safe replacement on disposable copies and verify orientation, color profile and metadata after reopening. Disable Save with an explanation where a safe write is unavailable. Never silently convert RAW files or flatten animated images. Test deletion on a volume without trash support and verify there is no permanent deletion fallback.
 
 **Pass when** keyboard-only use works, VoiceOver and Narrator announce controls and selection, reduced-motion settings suppress fades, and resizing preserves access to all actions.
 
 ## 6. Integrate with Finder and File Explorer
 
-- Route startup arguments, subsequent open requests, file pickers and drops through the same session logic. Queue early requests until the UI is ready. Reuse the active session for a second launch and discard obsolete loads.
-- **macOS** — Declare supported document types as a viewer and handle file-open events. Test read-only [sandbox access](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox). Offer a containing-folder picker if sibling access is unavailable. Cancel keeps the current image open.
-- **Windows** — Register Open With support in the installer. Test quoted paths, spaces, Unicode names and multiple files. Remove VShot's registration on uninstall. Leave the user's default app choices intact.
+- Route startup arguments, subsequent open requests, file pickers and drops through the same session logic. Queue early requests until the UI is ready. Forward subsequent launches to the single running instance, including during startup. Replace the current selection and discard obsolete loads. Verify simultaneous opens leave one process.
+- **macOS** — Declare supported document types as a viewer and handle file-open events. Test [sandbox access](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox) for viewing, saving and trashing. Request additional access only for explicit actions. Offer a containing-folder picker if sibling access is unavailable. Cancel keeps the current image open.
+- **Windows** — Test Open With registration on a development machine. Test quoted paths, spaces, Unicode names and multiple files. Verify that cleanup removes only VShot's registration. Leave the user's default app choices intact.
 
 **Pass when** cold launch, warm open, launch during loading and reopen after close all select the requested photo on each OS. Test Dock and taskbar placement, app switching, sleep and wake.
 
 ## 7. Verify correctness and performance
 
-- Automate viewport math, edge priority, idle timers, sorting, cache eviction, playback and stale-result rejection. Test the [13 sample photos](prototype/photos/) plus dedicated orientation, color, TIFF, HEIC and failure fixtures.
-- Run release builds on a recorded Apple silicon Mac and Windows x64 PC with local SSDs. Measure from open request to first visible image and from navigation input to the correct displayed frame. Report cold and warm results separately.
+- Automate viewport math, edge priority, idle timers, sorting, navigation boundaries, cache eviction, favorites persistence, playback and stale-result rejection. Test the [13 sample photos](prototype/photos/) plus dedicated orientation, color, TIFF, HEIC and failure fixtures.
+- Run release builds on an Apple silicon Mac, an Intel Mac and a Windows x64 PC with local SSDs. Measure from open request to first visible image and from navigation input to the correct displayed frame. Measure full RAW decoding separately from JPEG preview latency. Report cold and warm results separately.
 - **Proposed targets** — Across 30 warm opens of a 2,000-pixel JPEG per platform, aim for a 95th percentile under 500 ms. For 100 cached transitions aim for a 95th percentile under 100 ms. Record frame stalls, peak memory and cache use while repeatedly browsing a large folder and zooming a 48 MP photo.
 
 **Pass when** test results are recorded for both systems, memory stabilizes across repeated runs, and performance misses are investigated and resolved or documented for review.
 
-## 8. Package and validate releases
+## 8. Validate local desktop builds
 
-- Use [Qt's QML deployment tooling](https://doc.qt.io/qt-6.8/qt-generate-deploy-qml-app-script.html) from CMake. Verify QML imports, platform plugins, image handlers and runtime dependencies. Exclude prototype assets and test data from release packages.
-- Build a signed, notarized macOS app for direct distribution and a signed Windows installer. Include required Qt and third-party notices and complete the licensing review before distribution.
-- Install on clean machines without development tools. Repeat file opening, image format checks, edge reveals, desktop restoration, upgrades and removal. Confirm originals and unrelated file associations remain intact.
+- Use [Qt's QML deployment tooling](https://doc.qt.io/qt-6/qt-generate-deploy-qml-app-script.html) from CMake. Check QML imports, platform plugins, SQLite, image handlers and runtime dependencies on clean machines. Exclude prototype and test assets.
+- Run the full viewing workflow offline with update checks disabled. Confirm playback, metadata, favorites and file actions work without network access. Verify no photos or GPS data leave the device.
+- Keep product licensing, public packaging, signing and update delivery decisions for a later distribution review. Track [Qt](https://doc.qt.io/qt-6/licensing.html) and third-party licensing considerations alongside dependencies.
 
-**Release criterion** — Both packaged apps pass the same core viewing checks and their respective desktop integration tests. Record platform differences and known limitations in the README. Move durable design decisions into `docs/` and retire this temporary plan when implementation is complete.
+**Development milestone** — Local builds on all three hardware targets pass the same core viewing checks and their respective desktop integration tests. Record platform differences and known limitations in the README. Move durable design decisions into `docs/` and retire this temporary plan when implementation is complete.

@@ -8,5 +8,6 @@ Open [prototype/index.html](prototype/index.html) in a browser to try the viewer
 
 ## Project documents
 
+- [Desktop product requirements](docs/REQUIREMENTS.md)
 - [Development guidelines](AGENTS.md)
 - [C++20 and Qt 6 implementation plan for macOS and Windows](IMPLEMENTATION_PLAN.md)
