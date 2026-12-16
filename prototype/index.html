@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111218">
+  <title>VShot — Photo Viewer</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="viewer.css?v=8">
+  <script defer src="thumbnails.js?v=8"></script>
+  <script defer src="viewer.js?v=8"></script>
+</head>
+<body>
+  <div id="ambient"></div>
+  <header>
+    <div class="left">
+      <div class="brand"><img src="mark.svg" alt="" width="33" height="33">VShot</div>
+      <span class="divider"></span>
+      <button id="albums" aria-expanded="false" aria-controls="collections">
+        <span data-icon="folder"></span><span id="albumName">Mountain Trails</span><span data-icon="down"></span>
+      </button>
+    </div>
+    <div id="caption" aria-live="polite">
+      <span id="filename"></span><span id="count"></span>
+    </div>
+    <div class="right">
+      <button id="open" title="Open photos (O)" aria-label="Open photos"><span data-icon="open"></span><span>Open photos</span></button>
+      <span class="divider"></span>
+      <button id="grid" data-icon="grid" title="Grid view (G)"></button>
+      <button id="full" data-icon="full" title="Full screen (F)"></button>
+      <button id="more" data-icon="more" title="More options" aria-controls="options" aria-expanded="false"></button>
+    </div>
+  </header>
+  <div id="collections" class="popup" hidden>
+    <div id="albumList"></div>
+    <hr>
+    <button id="favorites"><span data-icon="star"></span>Favorites<span id="favCount"></span></button>
+    <hr>
+    <button id="folder"><span data-icon="open"></span>Open folder…</button>
+  </div>
+  <div id="options" class="popup" hidden>
+    <button id="hideStrip"><span data-icon="strip"></span><span>Hide filmstrip</span><kbd>T</kbd></button>
+    <button id="keys"><span data-icon="keys"></span>Keyboard shortcuts<kbd>?</kbd></button>
+  </div>
+  <main id="viewer">
+    <section id="stage" aria-label="Photo viewer">
+      <div id="surface"><img id="photo" draggable="false" alt=""></div>
+      <button id="prev" class="arrow" data-icon="left" title="Previous photo (←)"></button>
+      <button id="next" class="arrow" data-icon="right" title="Next photo (→)"></button>
+    </section>
+    <div id="dock" role="group" aria-label="Photo controls">
+      <div class="tools viewing">
+        <button id="play" data-icon="play" title="Start slideshow (Space)"></button>
+        <span class="divider"></span>
+        <button id="minus" data-icon="minus" title="Zoom out (−)"></button>
+        <button id="zoom" title="Actual size (1)"></button>
+        <button id="plus" data-icon="plus" title="Zoom in (+)"></button>
+        <button id="fit" data-icon="fit" title="Fit to window (0)"></button>
+      </div>
+      <div id="reel">
+        <button id="back" data-icon="left" title="Previous photo (←)"></button>
+        <nav id="strip" aria-label="Filmstrip"></nav>
+        <button id="forward" data-icon="right" title="Next photo (→)"></button>
+      </div>
+      <div class="tools actions">
+        <button id="rotateLeft" data-icon="ccw" title="Rotate left (Shift + R)"></button>
+        <button id="rotateRight" data-icon="cw" title="Rotate right (R)"></button>
+        <span class="divider"></span>
+        <button id="favorite" data-icon="star" title="Add to favorites (H)"></button>
+        <button id="info" data-icon="info" aria-expanded="false" title="Photo information (I)"></button>
+      </div>
+    </div>
+  </main>
+  <section id="library" hidden>
+    <div class="heading"><h1></h1><span></span></div>
+    <div id="tiles"></div>
+    <div id="empty" hidden><span data-icon="star"></span><h2>No favorites yet</h2>
+      <p>Use the star on a photo to keep it here.</p><button id="browse">Browse photos</button>
+    </div>
+  </section>
+  <aside id="details" class="popup" hidden>
+    <div class="heading"><h2>Photo info</h2><button data-icon="close" title="Close"></button></div>
+    <dl></dl>
+  </aside>
+  <dialog id="shortcuts">
+    <div class="heading"><h2>Keyboard shortcuts</h2><button data-icon="close" title="Close"></button></div>
+    <dl></dl>
+    <p>Scroll to zoom, drag to pan, or double-click to toggle actual size.</p>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+  <div id="drop" hidden>Drop photos to open</div>
+  <input type="file" id="files" accept="image/*" multiple hidden>
+  <input type="file" id="directory" accept="image/*" webkitdirectory multiple hidden>
+</body>
+</html>
