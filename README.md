@@ -9,4 +9,4 @@ Open [prototype/index.html](prototype/index.html) in a browser to try the viewer
 ## Project documents
 
 - [Development guidelines](AGENTS.md)
-- [Proposed macOS implementation plan](IMPLEMENTATION_PLAN.md)
+- [C++20 and Qt 6 implementation plan for macOS and Windows](IMPLEMENTATION_PLAN.md)
