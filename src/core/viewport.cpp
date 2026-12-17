@@ -13,6 +13,8 @@ Viewport::Viewport(QObject *parent) : QObject(parent)
 
 int Viewport::headerHeight() const
 {
+    if (m_nativeMenuInset >= 0)
+        return m_nativeMenuInset;
     if (m_surface.height() <= 530)
         return 48;
     if (m_surface.width() <= 740)
@@ -24,9 +26,8 @@ int Viewport::dockHeight() const
 {
     if (m_surface.height() <= 530)
         return 46;
-    if (m_surface.width() <= 900)
-        return m_filmstrip ? 113 : 56;
-    return std::clamp(qRound(m_surface.height() * .1), 78, 98);
+    const int caption = m_nativeMenuInset >= 0 ? 24 : 0;
+    return (m_filmstrip ? 112 : 62) + caption;
 }
 
 int Viewport::bottomInset() const
@@ -34,11 +35,6 @@ int Viewport::bottomInset() const
     const auto height = m_surface.height();
     const int gap = height <= 530 ? 7 : std::clamp(qRound(height * .0165), 10, 20);
     return dockHeight() + gap;
-}
-
-double Viewport::arrowInset() const
-{
-    return m_surface.width() * (m_surface.width() <= 990 ? .02 : .0355);
 }
 
 QSize Viewport::rotatedSize() const
@@ -123,6 +119,14 @@ void Viewport::setFilmstrip(bool value)
     layout();
 }
 
+void Viewport::setNativeMenuInset(int inset)
+{
+    if (m_nativeMenuInset == inset)
+        return;
+    m_nativeMenuInset = inset;
+    layout();
+}
+
 void Viewport::fit()
 {
     m_fitting = true;
@@ -189,17 +193,12 @@ void Viewport::setPinned(bool value)
 
 void Viewport::pointerMoved(QPointF point)
 {
-    const double side = arrowInset() + (m_surface.width() <= 740 ? 38 : 48) + 8;
     if (m_scale <= fitScale())
         wake();
-    else if (point.y() <= headerHeight())
+    else if (m_nativeMenuInset < 0 && point.y() <= headerHeight())
         show(Top);
     else if (point.y() >= m_surface.height() - dockHeight() - 18)
         show(Bottom);
-    else if (point.x() <= side)
-        show(Left);
-    else if (point.x() >= m_surface.width() - side)
-        show(Right);
     else
         show(Hidden);
 }

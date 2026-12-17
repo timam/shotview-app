@@ -13,6 +13,7 @@ Button {
     property int labelLimit: 400
     property bool alignLeft: false
 
+    font.pixelSize: 14
     focusPolicy: Qt.TabFocus
     implicitWidth: Math.max(36, contentItem.implicitWidth + (outlined ? 30 : 16))
     implicitHeight: 36
@@ -49,7 +50,7 @@ Button {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.min(implicitWidth, control.labelLimit)
                 color: "#fafafa"
-                font.pixelSize: 14
+                font: control.font
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 text: control.text

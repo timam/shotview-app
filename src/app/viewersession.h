@@ -24,6 +24,7 @@ class ViewerSession : public QAbstractListModel
     Q_PROPERTY(QObject *photos READ photos CONSTANT)
     Q_PROPERTY(QString path READ path NOTIFY pathChanged)
     Q_PROPERTY(QString folderName READ folderName NOTIFY stateChanged)
+    Q_PROPERTY(QStringList recentFolders READ recentFolders NOTIFY recentFoldersChanged)
     Q_PROPERTY(QString fileName READ fileName NOTIFY pathChanged)
     Q_PROPERTY(QString imageSource READ imageSource NOTIFY frameChanged)
     Q_PROPERTY(QString details READ details NOTIFY stateChanged)
@@ -58,6 +59,7 @@ public:
 
     QString path() const;
     QString folderName() const;
+    QStringList recentFolders() const;
     QString fileName() const;
     QString imageSource() const { return m_source; }
     QString details() const { return m_details; }
@@ -86,6 +88,8 @@ public:
 
     Q_INVOKABLE void openUrl(const QUrl &url);
     Q_INVOKABLE void openFolder(const QUrl &url);
+    Q_INVOKABLE void openRecentFolder(const QString &folder);
+    Q_INVOKABLE void clearRecentFolders();
     Q_INVOKABLE void select(int row);
     Q_INVOKABLE void step(int delta);
     Q_INVOKABLE void toggleFavorite();
@@ -94,7 +98,6 @@ public:
     Q_INVOKABLE void save();
     Q_INVOKABLE void trash();
     Q_INVOKABLE void togglePlay();
-    Q_INVOKABLE void toggleWindow() { emit windowToggleRequested(); }
     Q_INVOKABLE void switchPair();
     Q_INVOKABLE void retry();
     Q_INVOKABLE void closeViewer() { emit closeRequested(); }
@@ -103,14 +106,15 @@ public:
 
 signals:
     void viewerRequested();
+    void recentFoldersChanged();
     void pathChanged();
     void stateChanged();
     void frameChanged();
     void preferencesChanged();
-    void windowToggleRequested();
     void closeRequested();
 
 private:
+    void rememberFolder();
     void scan();
     void resetAlbum(QList<Photo> photos, int target);
     void load(bool full = false);

@@ -9,7 +9,7 @@ VShot opens local photos directly from the desktop. The [approved prototype](../
 | 01 | Product licensing and distribution will be decided later. |
 | 02 | Support macOS 14.4 and later, and Windows 11. |
 | 03 | Support Apple silicon and Intel Macs, plus Windows x64. |
-| 04 | Open directly into a borderless overlay on the active display. |
+| 04 | Always show photos in a borderless overlay on the active display. F toggles fit to screen while the viewer stays borderless. |
 | 05 | Closing the viewer restores the desktop and terminates the process. |
 | 06 | Open JPEG, PNG, BMP, WebP, HEIC, TIFF, GIF, AVIF, APNG and camera RAW files. |
 | 07 | Allow explicit rotation saves and deletion. Ordinary viewing leaves originals unchanged. |
@@ -36,7 +36,7 @@ VShot opens local photos directly from the desktop. The [approved prototype](../
 
 | ID | Decision |
 | --- | --- |
-| 21 | Dim the actual desktop through a transparent background. |
+| 21 | Dim the actual desktop through a transparent background. On macOS, keep the Dock hidden while VShot is active and reveal the native menu bar at the top edge. Restore their prior behavior on deactivation or exit. |
 | 22 | Fit the whole photo initially, capped at 100% for smaller images. |
 | 23 | Scroll over the photo to zoom toward the cursor. Scroll over the filmstrip to navigate. |
 | 24 | Double-click the photo to toggle between fit and 100%. |
@@ -49,4 +49,4 @@ VShot opens local photos directly from the desktop. The [approved prototype](../
 
 ## Interaction reference
 
-In [fit view](../prototype/previews/preview.png), controls fade after two idle seconds. Zoom past fit to [hide all controls](../prototype/previews/zoom-hidden.png). Each edge reveals only its own controls. The top shows the header, the bottom shows the [filmstrip and tools](../prototype/previews/zoom-preview.png), and each side shows one navigation arrow. Revealing controls must preserve the photo's position and scale.
+In [fit view](../prototype/previews/preview.png), controls fade after two idle seconds. Zoom past fit to [hide all controls](../prototype/previews/zoom-hidden.png). The top reveals the native menu bar on macOS or the viewer header on Windows. On macOS, show the filename and position above the filmstrip. The bottom shows the [filmstrip and tools](../prototype/previews/zoom-preview.png) with Previous and Next beside Play. Keep the sides of the photo clear. Revealing controls must preserve the photo's position and scale.

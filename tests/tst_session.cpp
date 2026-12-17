@@ -23,6 +23,21 @@ private slots:
             QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), path(name)));
     }
 
+#ifdef Q_OS_MACOS
+    void recentFolders()
+    {
+        ViewerSession session;
+        session.openPath(path("img1.jpg"));
+        session.openPath(path("nested/sub.jpg"));
+        session.openRecentFolder(folder.path());
+        QCOMPARE(session.recentFolders(), QStringList({folder.path(), path("nested")}));
+        ViewerSession reopened;
+        QCOMPARE(reopened.recentFolders(), session.recentFolders());
+        reopened.clearRecentFolders();
+        QVERIFY(reopened.recentFolders().isEmpty());
+    }
+#endif
+
     void selectionAndPlayback()
     {
         ViewerSession s;

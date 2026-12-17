@@ -4,7 +4,7 @@ VShot opens local photos over a dimmed desktop on macOS and Windows. Browse the 
 
 ## Build the desktop viewer
 
-Use a C++20 compiler, CMake 3.25+, Ninja and Qt 6 with Qt Quick, Quick Controls, SVG, image formats, Qt Test and the SQLite driver. The tested development toolchain is Apple Clang 21, Qt 6.12.1, CMake 4.5.1, LibRaw 0.22.3, Exiv2 0.28.9 and libheif 1.23.7 on an Apple silicon Mac.
+Use a C++20 compiler, CMake 3.25+, Ninja and Qt 6.9+ with Qt Quick, Quick Controls, SVG, image formats, Qt Test and the SQLite driver. The tested development toolchain is Apple Clang 21, Qt 6.12.1, CMake 4.5.1, LibRaw 0.22.3, Exiv2 0.28.9 and libheif 1.23.7 on an Apple silicon Mac.
 
 ### macOS
 
@@ -18,7 +18,9 @@ ctest --preset release
 open build/release/VShot.app --args "$PWD/prototype/photos/IMG_2845.jpg"
 ```
 
-For a regular window, run `build/release/VShot.app/Contents/MacOS/VShot --windowed prototype/photos/IMG_2845.jpg`. Open the app without a filename for the photo picker button.
+VShot always opens as a borderless overlay. Press **F** to switch between fitting the photo between the controls and fitting it to the whole screen. Open the app without a filename for the photo picker button.
+
+Move the pointer to the top edge to reveal VShot’s native menus. The Dock stays hidden while VShot is active. The filename and position appear above the filmstrip. **File → Recent Folders** keeps the last eight local folders in VShot’s settings. Choose **Clear Menu** there to erase the list.
 
 The deployment target is macOS 14.4 on Apple silicon and Intel. Homebrew bottles on the development machine require macOS 27. To test the minimum OS, build with a Qt SDK and codec libraries targeting 14.4 for the intended architecture.
 
@@ -40,11 +42,11 @@ To add a development build to the current user's Open With menu, run `.\src\plat
 
 | Action | Input |
 | --- | --- |
-| Open a photo or folder | O, Open photos, folder menu or drop |
-| Browse | Arrow keys, swipe, filmstrip clicks or scroll over the filmstrip |
+| Open a photo or folder | O, File menu on Mac, Windows header or drop |
+| Browse | Previous and Next beside Play, arrow keys, swipe, or click or scroll over the filmstrip |
 | Zoom and pan | Wheel or pinch over the image, then drag |
 | Fit or actual size | Double-click, 0 or 1 |
-| Grid, filmstrip, window mode | G, T, F |
+| Grid, filmstrip, fit to screen | G, T, F |
 | Slideshow | Space |
 | Favorite, information | H, I |
 | Rotate right or left | R or Shift+R |
@@ -53,7 +55,9 @@ To add a development build to the current user's Open With menu, run `.\src\plat
 | Shortcuts | ? |
 | Close | Esc or click the exposed backdrop |
 
-At fit, controls fade after two idle seconds. Zooming past fit hides them immediately. Move toward an edge to reveal the corresponding controls without moving the image. Preferences control sorting, RAW/JPEG grouping and slideshow behavior.
+Move over the filmstrip to enlarge the thumbnails. The current photo stays centered above the play button, with smaller previews on either side. Click any thumbnail to open it.
+
+At fit, controls fade after two idle seconds, even with the pointer resting on a thumbnail. Move the pointer to bring them back. Zooming past fit hides them immediately. Move to the top edge for menus or the header, or to the bottom for photo controls. The sides stay clear. Preferences control sorting, RAW/JPEG grouping and slideshow behavior.
 
 Viewing leaves files unchanged. Rotation stays in memory until you explicitly save. VShot updates JPEG orientation without recompressing the photo. It declines unsupported metadata layouts, symlinks, files over 256 MiB and non-JPEG saves. Check the exact target before confirming deletion, especially for grouped photos. Favorites are stored by absolute path in a local SQLite database. Thumbnails persist separately in the application cache.
 

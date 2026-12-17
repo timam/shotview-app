@@ -25,47 +25,21 @@ Desktop::~Desktop()
     updatePresentation();
 }
 
-void Desktop::show(bool windowed)
+void Desktop::show()
 {
+    m_window.setFlag(Qt::FramelessWindowHint);
+    m_window.setFlag(Qt::NoDropShadowWindowHint);
     if (auto *screen = QGuiApplication::screenAt(QCursor::pos()))
         m_window.setScreen(screen);
+    m_overlay = true;
     followScreen(m_window.screen());
-    const auto available = m_window.screen()->availableGeometry();
-    QRect initial(QPoint(), QSize(1280, 800).boundedTo(available.size() * 0.9));
-    initial.moveCenter(available.center());
-    m_window.setGeometry(initial);
-    if (windowed)
-        m_window.showNormal();
-    else
-        toggle();
-    activate();
-}
-
-void Desktop::toggle()
-{
-    m_overlay = !m_overlay;
-    if (m_overlay)
-        m_normalGeometry = m_window.geometry();
-    updatePresentation();
-    m_window.setFlag(Qt::FramelessWindowHint, m_overlay);
-    m_window.setFlag(Qt::NoDropShadowWindowHint, m_overlay);
-    if (m_overlay) {
-        fillScreen();
 #ifdef Q_OS_WIN
-        m_window.showFullScreen();
+    m_window.showFullScreen();
 #else
-        // Native fullscreen creates another Space on macOS.
-        m_window.showNormal();
+    // Keep the translucent overlay on the user's current macOS Space.
+    m_window.show();
 #endif
-    } else {
-        m_window.showNormal();
-        const auto available = m_window.screen()->availableGeometry();
-        if (!available.intersects(m_normalGeometry)) {
-            m_normalGeometry.setSize(m_normalGeometry.size().boundedTo(available.size()));
-            m_normalGeometry.moveCenter(available.center());
-        }
-        m_window.setGeometry(m_normalGeometry);
-    }
+    activate();
 }
 
 void Desktop::activate()

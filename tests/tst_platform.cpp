@@ -1,3 +1,7 @@
+#ifdef __APPLE__
+#import <AppKit/AppKit.h>
+#endif
+
 #include "platform/desktop.h"
 #include "platform/singleinstance.h"
 #include "platform/trash.h"
@@ -59,22 +63,34 @@ private slots:
         QCOMPARE(next.start(path), SingleInstance::Primary);
     }
 
-    void toggleWindow()
+    void borderlessStartup()
     {
+#ifdef Q_OS_MACOS
+        const auto original = NSApp.presentationOptions;
+#endif
         QWindow window;
         Desktop desktop(window);
-        desktop.show(true);
+        desktop.show();
         QVERIFY(window.isVisible());
-        QVERIFY(!window.flags().testFlag(Qt::FramelessWindowHint));
-        const auto normal = window.geometry();
-        desktop.toggle();
         QVERIFY(window.flags().testFlag(Qt::FramelessWindowHint));
+        QVERIFY(window.flags().testFlag(Qt::NoDropShadowWindowHint));
         QCOMPARE(window.geometry(), window.screen()->geometry());
-        desktop.toggle();
-        QCOMPARE(window.geometry(), normal);
-        QVERIFY(!window.flags().testFlag(Qt::FramelessWindowHint));
+        desktop.activate();
+        QVERIFY(window.flags().testFlag(Qt::FramelessWindowHint));
+#ifdef Q_OS_MACOS
+        if (QGuiApplication::platformName() == "cocoa") {
+            QTRY_VERIFY(NSApp.isActive);
+            QTRY_VERIFY(NSApp.currentSystemPresentationOptions & NSApplicationPresentationHideDock);
+            QVERIFY(!(NSApp.presentationOptions & NSApplicationPresentationAutoHideDock));
+            QVERIFY(NSApp.currentSystemPresentationOptions & NSApplicationPresentationAutoHideMenuBar);
+            QVERIFY(!(NSApp.presentationOptions & NSApplicationPresentationHideMenuBar));
+        }
+#endif
         window.close();
         QVERIFY(!window.isVisible());
+#ifdef Q_OS_MACOS
+        QCOMPARE(NSApp.presentationOptions, original);
+#endif
     }
 
     void rejectNonFiles()

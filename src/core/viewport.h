@@ -15,17 +15,17 @@ class Viewport : public QObject
     Q_PROPERTY(int rotation READ rotation WRITE setRotation NOTIFY geometryChanged)
     Q_PROPERTY(bool immersive READ immersive WRITE setImmersive NOTIFY geometryChanged)
     Q_PROPERTY(bool filmstrip READ filmstrip WRITE setFilmstrip NOTIFY geometryChanged)
+    Q_PROPERTY(int nativeMenuInset READ nativeMenuInset WRITE setNativeMenuInset NOTIFY geometryChanged)
     Q_PROPERTY(bool pinned READ pinned WRITE setPinned NOTIFY pinnedChanged)
     Q_PROPERTY(int headerHeight READ headerHeight NOTIFY geometryChanged)
     Q_PROPERTY(int dockHeight READ dockHeight NOTIFY geometryChanged)
-    Q_PROPERTY(double arrowInset READ arrowInset NOTIFY geometryChanged)
     Q_PROPERTY(double scale READ scale NOTIFY geometryChanged)
     Q_PROPERTY(double fitScale READ fitScale NOTIFY geometryChanged)
     Q_PROPERTY(QPointF center READ center NOTIFY geometryChanged)
     Q_PROPERTY(Controls controls READ controls NOTIFY controlsChanged)
 
 public:
-    enum Controls { Hidden, All, Top, Bottom, Left, Right };
+    enum Controls { Hidden, All, Top, Bottom };
     Q_ENUM(Controls)
 
     explicit Viewport(QObject *parent = nullptr);
@@ -35,10 +35,10 @@ public:
     int rotation() const { return m_rotation; }
     bool immersive() const { return m_immersive; }
     bool filmstrip() const { return m_filmstrip; }
+    int nativeMenuInset() const { return m_nativeMenuInset; }
     bool pinned() const { return m_pinned; }
     int headerHeight() const;
     int dockHeight() const;
-    double arrowInset() const;
     double scale() const { return m_scale; }
     double fitScale() const;
     QPointF center() const { return QPointF(m_surface.width(), m_surface.height()) / 2 + m_pan; }
@@ -49,6 +49,7 @@ public:
     void setRotation(int degrees);
     void setImmersive(bool value);
     void setFilmstrip(bool value);
+    void setNativeMenuInset(int inset);
     void setPinned(bool value);
 
     Q_INVOKABLE void fit();
@@ -74,6 +75,7 @@ private:
     int m_rotation = 0;
     bool m_immersive = false;
     bool m_filmstrip = true;
+    int m_nativeMenuInset = -1; // A negative inset selects the in-window header.
     bool m_pinned = false;
     bool m_fitting = true;
     double m_scale = 1;

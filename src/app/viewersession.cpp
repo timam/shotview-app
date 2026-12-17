@@ -124,6 +124,35 @@ void ViewerSession::openUrl(const QUrl &url)
         fail(tr("Choose a local photo."));
 }
 
+QStringList ViewerSession::recentFolders() const
+{
+    return m_settings.value("recentFolders").toStringList();
+}
+
+void ViewerSession::rememberFolder()
+{
+#ifdef Q_OS_MACOS
+    auto folders = recentFolders();
+    if (folders.value(0) == m_folder)
+        return;
+    folders.removeAll(m_folder);
+    folders.prepend(m_folder);
+    m_settings.setValue("recentFolders", folders.mid(0, 8));
+    emit recentFoldersChanged();
+#endif
+}
+
+void ViewerSession::openRecentFolder(const QString &folder)
+{
+    openFolder(QUrl::fromLocalFile(folder));
+}
+
+void ViewerSession::clearRecentFolders()
+{
+    m_settings.remove("recentFolders");
+    emit recentFoldersChanged();
+}
+
 void ViewerSession::openFolder(const QUrl &url)
 {
     if (!url.isLocalFile() || !QFileInfo(url.toLocalFile()).isDir())
@@ -132,6 +161,7 @@ void ViewerSession::openFolder(const QUrl &url)
     emit viewerRequested();
     m_onlyStars = false;
     m_folder = QDir(url.toLocalFile()).absolutePath();
+    rememberFolder();
     resetAlbum({}, -1);
     scan();
 }
@@ -149,6 +179,8 @@ void ViewerSession::openPath(const QString &file)
     emit viewerRequested();
     m_onlyStars = false;
     m_folder = info.absolutePath();
+    if (info.isFile())
+        rememberFolder();
     resetAlbum({Photo(info.absoluteFilePath())}, 0);
     scan();
 }

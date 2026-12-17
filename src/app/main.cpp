@@ -36,7 +36,6 @@ int main(int argc, char **argv)
 
     QCommandLineParser parser;
     parser.addHelpOption();
-    parser.addOption({"windowed", "Start in a regular window."});
     parser.addPositionalArgument("photo", "Open a local photo.", "[photo ...]");
     parser.process(app);
     const auto files = parser.positionalArguments();
@@ -68,7 +67,6 @@ int main(int argc, char **argv)
 
     Desktop desktop(*window);
     QObject::connect(&session, &ViewerSession::closeRequested, window, &QWindow::close);
-    QObject::connect(&session, &ViewerSession::windowToggleRequested, &desktop, &Desktop::toggle);
     QObject::connect(&app, &QGuiApplication::applicationStateChanged, &session,
                      [&session](Qt::ApplicationState state) {
                          session.setActive(state == Qt::ApplicationActive);
@@ -79,7 +77,7 @@ int main(int argc, char **argv)
                              session.openPath(file);
                          desktop.activate();
                      });
-    desktop.show(parser.isSet("windowed"));
+    desktop.show();
 #ifdef Q_OS_WIN
     const auto updateProfile = [&session](QScreen *screen) {
         if (screen)

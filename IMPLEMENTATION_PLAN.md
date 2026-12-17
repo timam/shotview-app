@@ -49,9 +49,9 @@ Create directories as their first files land. Keep shared behavior in C++ and ex
 
 ## 2. Prove desktop presentation and restoration
 
-- Create a frameless Qt Quick window on the active display. Layer a translucent backdrop, a full-window image surface and controls that can fade independently. Leave other screens unchanged. Keep a regular window mode available.
+- Create a frameless Qt Quick window on the active display. Layer a translucent backdrop, a full-window image surface and controls that can fade independently. Leave other screens unchanged. Keep the viewer borderless in both fit modes.
 - Start with one local JPEG through a file-open event on macOS or a launch argument on Windows. Use [the sample sunset](prototype/photos/IMG_2845.jpg) for initial testing. Close on Esc or a click on the dimmed desktop. Exclude control clicks, dialogs and drag releases. Restore focus and terminate the application on close.
-- On macOS, test the existing Space with temporary [Dock and menu bar auto-hide](https://developer.apple.com/documentation/appkit/nsapplication/presentationoptions-swift.struct). On Windows, test a display-filling window with both fixed and auto-hidden taskbars. Keep system preferences intact. Restore temporary presentation state on deactivation, close or quit.
+- On macOS, keep the current Space and [hide the Dock and auto-hide the menu bar](https://developer.apple.com/documentation/appkit/nsapplication/presentationoptions-swift.struct) while active. On Windows, test a display-filling window with both fixed and auto-hidden taskbars. Keep system preferences intact. Restore temporary presentation state on deactivation, close or quit.
 
 **Pass when** opening, switching apps, resuming and closing work on both desktops. Exercise a second display and disconnect it while the viewer is active. Check that controls remain reachable, the desktop returns to its previous state and no viewer process survives closing.
 
@@ -66,18 +66,18 @@ Create directories as their first files land. Keep shared behavior in C++ and ex
 
 ### Overlay behavior
 
-Build the header, bottom tools and side arrows as separate QML items above a single full-window photo surface. Give the overlay controller a testable idle timer. Hidden controls must pass pointer input through to the photo.
+Use native menus on macOS. Build the Windows header and bottom tools as separate QML items above a single full-window photo surface. Give the overlay controller a testable idle timer. Hidden controls must pass pointer input through to the photo.
 
 | State | Expected behavior |
 | --- | --- |
-| Fit | Reserve space for controls and cap initial scale at 100%. Fade after two idle seconds. Keep controls visible during hover, keyboard focus and open menus. |
+| Fit | Reserve space for controls and cap initial scale at 100%. Fade after two idle seconds, even with the pointer resting on a control. Keep controls visible during a press, keyboard focus and open menus. |
 | Zoom past fit | Hide controls immediately. Let the photo extend behind every control. Preserve aspect ratio and clamp panning to image bounds. |
-| Top or bottom edge | Show only the header or only the filmstrip and tools. Start the bottom reveal zone 18 logical units above the filmstrip. Keep it reachable before the OS edge. |
-| Left or right edge | Show only that side's navigation arrow. Top and bottom take priority in corners. |
+| Top or bottom edge | Reveal the macOS menu bar or Windows header at the top, and the filmstrip and tools at the bottom. Start the bottom reveal zone 18 logical units above the filmstrip. Keep it reachable before the OS edge. |
+| Left or right edge | Leave the photo unobstructed. Place Previous and Next beside Play in the bottom controls. |
 | Pan or return to center | Hide controls and pass input through to the image. Control visibility never changes the image transform. |
 | Return to fit | Restore the fitted layout for the current rotation and window size. |
 
-**First interaction review.** At 97% zoom in a 1,727 × 997 logical window, the sample sunset must cover all four corners. Reveal each edge independently, return to center and assert identical scale and position throughout. Repeat after panning, then return to fit. Compare with the reference screenshots in windowed and fullscreen modes on both systems.
+**First interaction review.** At 97% zoom in a 1,727 × 997 logical window, the sample sunset must cover all four corners. Reveal each edge independently, return to center and assert identical scale and position throughout. Repeat after panning, then return to fit. Compare with the reference screenshots in both fit modes on both systems.
 
 ## 4. Browse folders and manage memory
 
@@ -102,7 +102,7 @@ Use one session model for the grid, [filmstrip](prototype/previews/toolbar-previ
 | Details | I shows file information, camera, lens, ISO, aperture, shutter speed and GPS when present. Handle missing metadata gracefully and keep GPS data local. |
 | Rotation | R and Shift-R rotate visually. Save writes explicitly. Verify original hashes after viewing, unsaved rotations and failed saves. |
 | Delete | Confirm the exact file before moving it to Trash or Recycle Bin. Keep the file and selection intact on cancel or failure. |
-| Presentation | F toggles a regular window and the display overlay. Space toggles a slideshow with configurable interval, shuffle and repeat. Start with the prototype's four-second interval. Pause on deactivation and disable playback for a single image. |
+| Presentation | F switches between fitting the photo between the controls and fitting it to the whole screen. Space toggles a slideshow with configurable interval, shuffle and repeat. Start with the prototype's four-second interval. Pause on deactivation and disable playback for a single image. |
 | Entry and exit | O and the platform Open shortcut invoke the picker. ? shows shortcuts. Esc dismisses a panel, stops playback, leaves the grid or closes the viewer, one action per press. |
 
 For each writable format, test a safe replacement on disposable copies and verify orientation, color profile and metadata after reopening. Disable Save with an explanation where a safe write is unavailable. Never silently convert RAW files or flatten animated images. Test deletion on a volume without trash support and verify there is no permanent deletion fallback.

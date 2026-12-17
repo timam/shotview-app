@@ -5,7 +5,7 @@ FocusScope {
 
     required property bool shown
     required property bool animate
-    readonly property bool held: enabled && (hover.hovered || activeFocus)
+    readonly property bool held: enabled && (press.active || activeFocus)
 
     enabled: shown
     opacity: shown ? 1 : 0
@@ -19,8 +19,13 @@ FocusScope {
         }
     }
 
-    HoverHandler {
-        id: hover
+    // Observe presses before a child button accepts the event.
+    Item {
+        anchors.fill: parent
+        z: 1
+        PointHandler {
+            id: press
+        }
     }
 
     // Absorb clicks on padding between the controls.

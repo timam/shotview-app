@@ -9,15 +9,17 @@ ApplicationWindow {
     id: window
 
     required property var session
+    readonly property bool nativeMenus: Qt.platform.os === "osx"
     readonly property string currentPath: session.path
     readonly property bool hasPhoto: currentPath !== ""
     readonly property bool zoomed: view.scale > view.fitScale
-    readonly property bool covering: zoomed || session.playing
+    property bool fitToScreen: false
+    readonly property bool covering: zoomed || view.immersive
     readonly property bool compact: width <= 990
     readonly property bool narrow: width <= 740
     readonly property bool shortWindow: height <= 530
     readonly property int edge: narrow ? 14 : Math.max(18, Math.min(46, width * .0235))
-    readonly property bool modalOpen: collections.visible || options.visible || article.visible || confirm.visible || files.visible || folders.visible || preferences.visible
+    readonly property bool modalOpen: collections.visible || options.visible || article.visible || confirm.visible || files.visible || folders.visible || preferences.visible || about.visible
     readonly property string trashLabel: Qt.platform.os === "windows" ? qsTr("Move to Recycle Bin") : qsTr("Move to Trash")
     property bool grid: false
     property bool strip: true
@@ -39,6 +41,26 @@ ApplicationWindow {
         files.open();
     }
 
+    function openFolder() {
+        pause();
+        folders.open();
+    }
+
+    function showPreferences() {
+        pause();
+        preferences.show();
+    }
+
+    function showAbout() {
+        pause();
+        about.open();
+    }
+
+    function toggleFit() {
+        if (hasPhoto && !grid && !session.playing)
+            fitToScreen = !fitToScreen;
+    }
+
     function askForTrash() {
         if (!hasPhoto || !session.imageSource || session.busy || grid)
             return;
@@ -57,8 +79,22 @@ ApplicationWindow {
     minimumHeight: 340
     width: 1200
     height: 800
+    flags: Qt.Window | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint
+    // Extend the photo and backdrop behind the camera housing. Only controls need an inset.
+    topPadding: 0
     color: "transparent"
     title: "VShot"
+    Component {
+        id: macMenu
+        MacMenuBar {
+            viewer: window
+            viewport: view
+        }
+    }
+    Component.onCompleted: {
+        if (nativeMenus)
+            menuBar = macMenu.createObject(window);
+    }
     onCurrentPathChanged: {
         if (!session.playing)
             view.fit();
@@ -84,12 +120,13 @@ ApplicationWindow {
 
     Viewport {
         id: view
-        surface: Qt.size(window.width, window.height)
+        surface: Qt.size(stage.width, stage.height)
         source: window.session.imageSize
         rotation: window.session.rotation
-        immersive: window.session.playing
+        immersive: window.session.playing || window.fitToScreen
         filmstrip: window.strip
-        pinned: window.modalOpen || window.grid || !window.hasPhoto || topBar.held || dock.held || previous.held || next.held
+        nativeMenuInset: window.nativeMenus ? Math.max(12, stage.SafeArea.margins.top) : -1
+        pinned: window.modalOpen || window.grid || !window.hasPhoto || topBar.held || dock.held
     }
 
     Dialogs.FileDialog {
@@ -113,25 +150,29 @@ ApplicationWindow {
         session: window.session
     }
 
+    Dialogs.MessageDialog {
+        id: about
+        title: qsTr("About VShot")
+        text: "VShot"
+        informativeText: qsTr("A desktop viewer for local photos.")
+    }
+
     Shortcut {
         sequences: [StandardKey.Open]
-        enabled: !window.modalOpen
+        enabled: !window.nativeMenus && !window.modalOpen
         onActivated: window.openPhoto()
     }
 
     Shortcut {
         sequences: [StandardKey.Save]
-        enabled: !window.modalOpen && !window.grid && window.session.canSave
+        enabled: !window.nativeMenus && !window.modalOpen && !window.grid && window.session.canSave
         onActivated: window.session.save()
     }
 
     Shortcut {
         sequences: [StandardKey.Preferences]
-        enabled: !window.modalOpen
-        onActivated: {
-            window.pause();
-            preferences.show();
-        }
+        enabled: !window.nativeMenus && !window.modalOpen
+        onActivated: window.showPreferences()
     }
 
     component Caption: Text {
@@ -160,6 +201,7 @@ ApplicationWindow {
 
     Rectangle {
         id: stage
+        objectName: "photoStage"
 
         function overImage(x: real, y: real): bool {
             return photo.visible && photo.contains(photo.mapFromItem(stage, x, y));
@@ -194,7 +236,8 @@ ApplicationWindow {
                 window.switchGrid();
                 break;
             case Qt.Key_F:
-                window.session.toggleWindow();
+                if (!event.isAutoRepeat)
+                    window.toggleFit();
                 break;
             case Qt.Key_Question:
                 window.showArticle(true);
@@ -255,14 +298,18 @@ ApplicationWindow {
         }
 
         HoverHandler {
-            onPointChanged: {
+            id: stageHover
+            // Qt refreshes hover events during fades even when the pointer hasn't moved.
+            readonly property point cursorPosition: point.position
+            onCursorPositionChanged: {
                 if (!panGesture.active && !pinch.active && !window.modalOpen && !window.grid)
-                    view.pointerMoved(point.position);
+                    view.pointerMoved(cursorPosition);
             }
         }
 
         Image {
             id: photo
+            objectName: "mainPhoto"
             visible: !window.grid && window.hasPhoto && (status === Image.Ready || status === Image.Loading)
             retainWhileLoading: true
             cache: false
@@ -366,7 +413,7 @@ ApplicationWindow {
             anchors.rightMargin: window.edge
             clip: true
             model: visible ? window.session.photos : null
-            currentIndex: window.session.index
+            currentIndex: model ? window.session.index : -1
             cellWidth: width / Math.max(1, Math.floor(width / 240))
             cellHeight: cellWidth / 1.44
             highlightMoveDuration: 0
@@ -384,6 +431,9 @@ ApplicationWindow {
         }
         Bar {
             id: topBar
+            objectName: "viewerHeader"
+            shown: !window.nativeMenus && (view.controls === Viewport.All || view.controls === side)
+            readonly property real rowCenter: (height + stage.SafeArea.margins.top) / 2
             width: parent.width
             height: view.headerHeight
             side: Viewport.Top
@@ -407,7 +457,7 @@ ApplicationWindow {
             Row {
                 id: brand
                 x: window.edge
-                y: window.narrow && !window.shortWindow ? 10 : (parent.height - height) / 2
+                y: window.narrow && !window.shortWindow ? 10 : topBar.rowCenter - height / 2
                 spacing: 9
                 Image {
                     anchors.verticalCenter: parent.verticalCenter
@@ -436,7 +486,7 @@ ApplicationWindow {
             }
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: window.narrow ? 62 : (parent.height - height) / 2
+                y: window.narrow ? 62 : topBar.rowCenter - height / 2
                 visible: !window.shortWindow && window.hasPhoto
                 spacing: 14
                 Caption {
@@ -474,9 +524,10 @@ ApplicationWindow {
                     onClicked: window.switchGrid()
                 }
                 PhotoButton {
-                    glyph: window.flags & Qt.FramelessWindowHint ? "exit" : "full"
-                    hint: qsTr("Toggle window mode (F)")
-                    onClicked: window.session.toggleWindow()
+                    enabled: window.hasPhoto && !window.grid && !window.session.playing
+                    glyph: window.fitToScreen ? "exit" : "full"
+                    hint: window.fitToScreen ? qsTr("Fit between controls (F)") : qsTr("Fit to screen (F)")
+                    onClicked: window.toggleFit()
                 }
                 PhotoButton {
                     glyph: "more"
@@ -489,23 +540,9 @@ ApplicationWindow {
             }
         }
 
-        Arrow {
-            id: previous
-            side: Viewport.Left
-            x: view.arrowInset
-        }
-        Arrow {
-            id: next
-            side: Viewport.Right
-            x: parent.width - view.arrowInset - width
-        }
-
         Bar {
             id: dock
-            readonly property bool stacked: width <= 900 && reel.visible
-            readonly property int inset: Math.max(window.edge, (width - 1540) / 2 + window.edge)
-            readonly property int thumbSize: Math.max(42, Math.min(56, width * .0355)) + 6
-            readonly property int rowY: stacked ? height - 46 : (height - 36 - (height > 60 ? Math.min(20, window.height * .016) : 0)) / 2
+            readonly property bool tight: width < 560
 
             width: parent.width
             height: view.dockHeight
@@ -527,142 +564,208 @@ ApplicationWindow {
                     }
                     GradientStop {
                         position: 1
-                        color: "#aa000000"
+                        color: "#bc000000"
                     }
                 }
             }
 
-            Row {
-                x: dock.inset - 7
-                y: dock.rowY
-                spacing: 1
-                PhotoButton {
-                    width: 36
-                    glyph: window.session.playing ? "pause" : "play"
-                    glyphSize: 16
-                    round: true
-                    outlined: true
-                    enabled: window.session.count > 1
-                    hint: window.session.playing ? qsTr("Pause slideshow (Space)") : qsTr("Start slideshow (Space)")
-                    onClicked: window.session.togglePlay()
-                }
-                Divider {}
-                PhotoButton {
-                    glyph: "minus"
-                    hint: qsTr("Zoom out (−)")
-                    enabled: view.scale > Math.min(.1, view.fitScale)
-                    onClicked: view.zoomBy(.8, view.center)
-                }
-                PhotoButton {
-                    width: 45
-                    text: Math.round(view.scale * 100) + "%"
-                    hint: qsTr("Actual size (1)")
-                    onClicked: view.actualSize()
-                }
-                PhotoButton {
-                    glyph: "plus"
-                    hint: qsTr("Zoom in (+)")
-                    enabled: view.scale < 5
-                    onClicked: view.zoomBy(1.25, view.center)
-                }
-                PhotoButton {
-                    glyph: "fit"
-                    hint: qsTr("Fit to window (0)")
-                    onClicked: view.fit()
-                }
+            Caption {
+                id: photoCaption
+                objectName: "photoCaption"
+                visible: window.nativeMenus && !window.shortWindow
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.min(implicitWidth, dock.width - 2 * window.edge)
+                height: visible ? 24 : 0
+                font.pixelSize: 13
+                color: "#d9ffffff"
+                elide: Text.ElideMiddle
+                text: window.session.fileName + "     " + (window.session.index + 1) + " / " + window.session.count
             }
 
-            Row {
-                id: reel
+            ListView {
+                id: film
+                anchors.top: photoCaption.bottom
+                objectName: "filmstrip"
+                readonly property int tileWidth: 60
+                readonly property int stride: tileWidth + spacing
+                readonly property int neighbors: Math.min(5, Math.floor((dock.width - tileWidth - 28) / (2 * stride)))
+                // The first movement can reveal a previously hidden strip.
+                property real reveal: visible && dock.shown && stageHover.hovered && contains(mapFromItem(stage, stageHover.cursorPosition)) ? 1 : 0
                 visible: window.strip && !window.shortWindow
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: dock.stacked ? 9 : dock.rowY + 18 - height / 2
-                spacing: 3
-                StepButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    direction: -1
-                }
-                ListView {
-                    id: film
-                    width: Math.min(window.session.count * dock.thumbSize, dock.width - dock.inset * 2 - (dock.stacked ? 78 : 548))
-                    height: dock.thumbSize
-                    model: !window.grid && window.strip && !window.shortWindow ? window.session.photos : null
-                    currentIndex: window.session.index
-                    orientation: ListView.Horizontal
-                    interactive: false
-                    clip: true
-                    keyNavigationEnabled: false
-                    highlightMoveDuration: 0
-                    Accessible.name: qsTr("Filmstrip")
-                    onWidthChanged: positionViewAtIndex(currentIndex, ListView.Center)
-                    onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Center)
-                    delegate: Thumbnail {
-                        width: dock.thumbSize
-                        height: width
-                        small: true
-                        selected: index === window.session.index
-                        onClicked: window.session.select(index)
-                    }
-                    MouseArea {
-                        property real travel: 0
-                        anchors.fill: parent
-                        acceptedButtons: Qt.NoButton
-                        Timer {
-                            id: cooldown
-                            interval: 90
-                        }
-                        Timer {
-                            id: reset
-                            interval: 180
-                            onTriggered: parent.travel = 0
-                        }
-                        onWheel: event => {
-                            if (event.phase === Qt.ScrollMomentum || cooldown.running || panGesture.active || pinch.active)
-                                return;
-                            const pixels = event.pixelDelta;
-                            const delta = pixels.x || pixels.y ? pixels : event.angleDelta;
-                            const amount = Math.abs(delta.x) > Math.abs(delta.y) ? delta.x : delta.y;
-                            travel = travel * amount < 0 ? amount : travel + amount;
-                            reset.restart();
-                            if (Math.abs(travel) >= 32) {
-                                window.session.step(-Math.sign(travel));
-                                cooldown.start();
-                                travel = 0;
-                            }
-                        }
+                width: tileWidth + 2 * neighbors * stride
+                height: 42
+                spacing: 2
+                Behavior on reveal {
+                    enabled: !window.session.reducedMotion
+                    NumberAnimation {
+                        duration: 180
+                        easing.type: Easing.OutCubic
                     }
                 }
-                StepButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    direction: 1
+                // Keep the selection centered across grid and filmstrip visibility changes.
+                model: window.session.photos
+                currentIndex: window.session.index
+                orientation: ListView.Horizontal
+                cacheBuffer: 0
+                interactive: false
+                clip: true
+                keyNavigationEnabled: false
+                preferredHighlightBegin: (width - tileWidth) / 2
+                preferredHighlightEnd: preferredHighlightBegin + tileWidth
+                highlightRangeMode: ListView.StrictlyEnforceRange
+                highlightMoveDuration: window.session.reducedMotion ? 0 : 180
+                highlightMoveVelocity: -1
+                Accessible.name: qsTr("Filmstrip")
+                delegate: Thumbnail {
+                    // Follow the moving center while keeping the click targets fixed.
+                    readonly property real distance: Math.abs(x - film.contentX - film.preferredHighlightBegin) / film.stride
+                    width: film.tileWidth
+                    height: film.height
+                    leftInset: Math.min(6, 2 * distance) + 3 * (1 - film.reveal)
+                    rightInset: leftInset
+                    topInset: leftInset
+                    bottomInset: leftInset
+                    small: true
+                    hoverEnabled: true
+                    opacity: selected || hovered ? 1 : .64 + .23 * film.reveal
+                    selected: index === window.session.index
+                    onClicked: window.session.select(index)
+                }
+                MouseArea {
+                    property real travel: 0
+                    anchors.fill: parent
+                    acceptedButtons: Qt.NoButton
+                    Timer {
+                        id: cooldown
+                        interval: 90
+                    }
+                    Timer {
+                        id: reset
+                        interval: 180
+                        onTriggered: parent.travel = 0
+                    }
+                    onWheel: event => {
+                        if (event.phase === Qt.ScrollMomentum || cooldown.running || panGesture.active || pinch.active)
+                            return;
+                        const pixels = event.pixelDelta;
+                        const delta = pixels.x || pixels.y ? pixels : event.angleDelta;
+                        const amount = Math.abs(delta.x) > Math.abs(delta.y) ? delta.x : delta.y;
+                        travel = travel * amount < 0 ? amount : travel + amount;
+                        reset.restart();
+                        if (Math.abs(travel) >= 32) {
+                            window.session.step(-Math.sign(travel));
+                            cooldown.start();
+                            travel = 0;
+                        }
+                    }
                 }
             }
 
-            Row {
-                anchors.right: parent.right
-                anchors.rightMargin: dock.inset - 7
-                y: dock.rowY
-                spacing: 1
-                PhotoButton {
-                    glyph: "ccw"
-                    hint: qsTr("Rotate left (Shift+R)")
-                    onClicked: window.session.rotate(-90)
+            Item {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: window.shortWindow ? 1 : 14
+                width: transport.width + 2 * (zoomTools.width + (dock.tight ? 10 : 44))
+                height: window.shortWindow ? 44 : 48
+
+                Row {
+                    id: zoomTools
+                    anchors.left: parent.left
+                    anchors.leftMargin: dock.tight ? 4 : 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: dock.tight ? 0 : 5
+                    PhotoButton {
+                        glyph: "minus"
+                        hint: qsTr("Zoom out (−)")
+                        enabled: view.scale > Math.min(.1, view.fitScale)
+                        onClicked: view.zoomBy(.8, view.center)
+                    }
+                    PhotoButton {
+                        width: 46
+                        font.pixelSize: 13
+                        font.weight: Font.Medium
+                        font.features: ({
+                                "tnum": 1
+                            })
+                        text: Math.round(view.scale * 100) + "%"
+                        hint: qsTr("Actual size (1)")
+                        onClicked: view.actualSize()
+                    }
+                    PhotoButton {
+                        glyph: "plus"
+                        hint: qsTr("Zoom in (+)")
+                        enabled: view.scale < 5
+                        onClicked: view.zoomBy(1.25, view.center)
+                    }
+                    PhotoButton {
+                        glyph: "fit"
+                        hint: qsTr("Fit to window (0)")
+                        onClicked: view.fit()
+                    }
                 }
-                PhotoButton {
-                    glyph: "cw"
-                    hint: qsTr("Rotate right (R)")
-                    onClicked: window.session.rotate(90)
+                Divider {
+                    visible: !dock.tight
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.right: transport.left
+                    anchors.rightMargin: 6
                 }
-                Divider {}
-                PhotoButton {
-                    glyph: window.session.favorite ? "liked" : "star"
-                    hint: window.session.favorite ? qsTr("Remove from favorites (H)") : qsTr("Add to favorites (H)")
-                    onClicked: window.session.toggleFavorite()
+                Row {
+                    id: transport
+                    anchors.centerIn: parent
+                    spacing: dock.tight ? 0 : 6
+                    StepButton {
+                        direction: -1
+                        glyphSize: 22
+                        width: 36
+                    }
+                    PhotoButton {
+                        objectName: "slideshowButton"
+                        width: 36
+                        glyph: window.session.playing ? "pause" : "play"
+                        glyphSize: 22
+                        round: true
+                        enabled: window.session.count > 1
+                        hint: window.session.playing ? qsTr("Pause slideshow (Space)") : qsTr("Start slideshow (Space)")
+                        onClicked: window.session.togglePlay()
+                    }
+                    StepButton {
+                        direction: 1
+                        glyphSize: 22
+                        width: 36
+                    }
                 }
-                PhotoButton {
-                    glyph: "info"
-                    hint: qsTr("Photo information (I)")
-                    onClicked: window.showArticle(false)
+                Divider {
+                    visible: !dock.tight
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: transport.right
+                    anchors.leftMargin: 6
+                }
+                Row {
+                    anchors.right: parent.right
+                    anchors.rightMargin: dock.tight ? 4 : 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: dock.tight ? 2 : 8
+                    PhotoButton {
+                        glyph: "ccw"
+                        hint: qsTr("Rotate left (Shift+R)")
+                        onClicked: window.session.rotate(-90)
+                    }
+                    PhotoButton {
+                        glyph: "cw"
+                        hint: qsTr("Rotate right (R)")
+                        onClicked: window.session.rotate(90)
+                    }
+                    PhotoButton {
+                        glyph: window.session.favorite ? "liked" : "star"
+                        hint: window.session.favorite ? qsTr("Remove from favorites (H)") : qsTr("Add to favorites (H)")
+                        onClicked: window.session.toggleFavorite()
+                    }
+                    PhotoButton {
+                        glyph: "info"
+                        hint: qsTr("Photo information (I)")
+                        onClicked: window.showArticle(false)
+                    }
                 }
             }
         }
@@ -734,25 +837,11 @@ ApplicationWindow {
 
     component StepButton: PhotoButton {
         required property int direction
+        objectName: direction < 0 ? "previousPhoto" : "nextPhoto"
         glyph: direction > 0 ? "right" : "left"
         hint: direction > 0 ? qsTr("Next photo (→)") : qsTr("Previous photo (←)")
         enabled: direction > 0 ? window.session.index + 1 < window.session.count : window.session.index > 0
         onClicked: window.session.step(direction)
-    }
-
-    component Arrow: Bar {
-        width: window.narrow ? 38 : 48
-        height: width
-        y: (stage.height - height) / 2
-        shown: !window.grid && window.hasPhoto && (view.controls === Viewport.All || view.controls === side)
-
-        StepButton {
-            anchors.fill: parent
-            outlined: true
-            round: true
-            direction: parent.side === Viewport.Left ? -1 : 1
-            glyphSize: 24
-        }
     }
 
     component Panel: Popup {
@@ -760,7 +849,7 @@ ApplicationWindow {
         dim: false
         focus: true
         width: 254
-        y: window.narrow && !window.shortWindow ? 54 : topBar.height / 2 + 26
+        y: window.narrow && !window.shortWindow ? 54 : topBar.rowCenter + 26
         padding: 7
         background: Rectangle {
             color: "#fa202127"
@@ -793,8 +882,7 @@ ApplicationWindow {
                 text: qsTr("Open folder…")
                 onClicked: {
                     collections.close();
-                    window.pause();
-                    folders.open();
+                    window.openFolder();
                 }
             }
         }
@@ -859,8 +947,7 @@ ApplicationWindow {
                 text: qsTr("Preferences…")
                 onClicked: {
                     options.close();
-                    window.pause();
-                    preferences.show();
+                    window.showPreferences();
                 }
             }
             MenuAction {
@@ -877,7 +964,7 @@ ApplicationWindow {
         width: Math.min(window.width * .92, help ? 408 : 340)
         height: Math.min(window.height * .78, body.implicitHeight + 96)
         x: help ? (window.width - width) / 2 : window.width - window.edge - width
-        y: help ? (window.height - height) / 2 : topBar.height
+        y: help ? (window.height - height) / 2 : Math.max(48, topBar.height)
         padding: 20
         contentItem: Item {
             Caption {
@@ -904,7 +991,7 @@ ApplicationWindow {
                     font.pixelSize: 14
                     textFormat: TextEdit.PlainText
                     wrapMode: TextEdit.Wrap
-                    text: article.help ? qsTr("←  →     Previous / next photo\n−  +        Zoom out / in\n0  1         Fit / actual size\nR            Rotate right (Shift+R for left)\nH            Toggle favorite\nI             Photo information\nT            Toggle filmstrip\nSpace    Slideshow\nG           Grid / viewer\nF            Toggle window mode\nO           Open photo\nDelete   Move to trash…\nEsc        Go back or close\n\nScroll to zoom, drag to pan, or double-click to toggle actual size.") : window.session.details || window.session.fileName
+                    text: article.help ? qsTr("←  →     Previous / next photo\n−  +        Zoom out / in\n0  1         Fit / actual size\nR            Rotate right (Shift+R for left)\nH            Toggle favorite\nI             Photo information\nT            Toggle filmstrip\nSpace    Slideshow\nG           Grid / viewer\nF            Toggle fit to screen\nO           Open photo\nDelete   Move to trash…\nEsc        Go back or close\n\nScroll to zoom, drag to pan, or double-click to toggle actual size.") : window.session.details || window.session.fileName
                 }
             }
         }
