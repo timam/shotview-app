@@ -78,8 +78,11 @@ private slots:
         QVERIFY(!header->isVisible());
         QTRY_VERIFY(caption->isVisible());
         QVERIFY(caption->property("text").toString().contains(session.fileName()));
-        QVERIFY(caption->property("text").toString().contains("5 / 13"));
-        QVERIFY(caption->mapToScene({0, caption->height()}).y() <= film->mapToScene({0, 0}).y());
+        const auto *position = window->findChild<QQuickItem *>("photoPosition");
+        QVERIFY(position && position->isVisible());
+        QCOMPARE(position->property("text").toString(), QStringLiteral("5 / 13"));
+        QCOMPARE(caption->mapToScene(caption->boundingRect().center()).y(),
+                 play->mapToScene(play->boundingRect().center()).y());
         QVERIFY(photo->mapToScene({0, photo->height()}).y() < caption->mapToScene({0, 0}).y());
         if (QGuiApplication::platformName() == "cocoa") {
             NSMenu *menus = NSApp.mainMenu;
@@ -117,6 +120,11 @@ private slots:
             const auto playCenter = play->mapToScene(play->boundingRect().center());
             QCOMPARE(qRound(playCenter.x()), qRound(window->width() / 2.));
             QVERIFY(playCenter.y() - play->height() / 2 > film->mapToScene({0, film->height()}).y());
+            QVERIFY(view->dockHeight() <= 96);
+#ifdef Q_OS_MACOS
+            QVERIFY(caption->mapToScene({0, 0}).x() >= 0);
+            QVERIFY(position->mapToScene({position->width(), 0}).x() <= window->width());
+#endif
             const auto *content = tile->parentItem();
             const auto *selected = tile->property("background").value<QQuickItem *>();
             QVERIFY(selected);
@@ -156,13 +164,25 @@ private slots:
                 return;
             QTest::qWait(200);
             const auto frame = window->grabWindow();
-            const int height = qRound(160 * frame.devicePixelRatio());
+            const int height = qRound(160 * window->devicePixelRatio());
             QVERIFY(frame.copy(0, frame.height() - height, frame.width(), height).save(name));
         };
         session.select(6);
         QTRY_VERIFY(!session.busy());
         checkStrip();
         captureStrip("filmstrip.png");
+        const auto *fitButton = window->findChild<QQuickItem *>("fitButton");
+        QVERIFY(fitButton);
+        QTest::mouseMove(window, fitButton->mapToScene(fitButton->boundingRect().center()).toPoint());
+        const auto *hint = fitButton->findChild<QQuickItem *>("hintBubble");
+        QVERIFY(hint);
+        QTRY_VERIFY_WITH_TIMEOUT(hint->isVisible() && hint->window(), 1200);
+        QVERIFY(hint->mapToScene({0, hint->height()}).y() < film->mapToScene({0, 0}).y());
+        captureStrip("fit-hint.png");
+        QTRY_VERIFY_WITH_TIMEOUT(!film->isVisible(), 3000);
+        QVERIFY(!hint->isVisible() || !hint->window());
+        QTest::mouseMove(window, view->center().toPoint());
+        QTRY_VERIFY(film->isVisible());
         for (const int direction : {-1, 1}) {
             const auto name = direction < 0 ? "previousPhoto" : "nextPhoto";
             const auto buttons = window->findChildren<QQuickItem *>(name);

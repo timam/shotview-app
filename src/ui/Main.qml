@@ -573,20 +573,34 @@ ApplicationWindow {
                 id: photoCaption
                 objectName: "photoCaption"
                 visible: window.nativeMenus && !window.shortWindow
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: Math.min(implicitWidth, dock.width - 2 * window.edge)
-                height: visible ? 24 : 0
-                font.pixelSize: 13
-                color: "#d9ffffff"
+                x: window.narrow ? (dock.width - width - position.width - 12) / 2 : toolbar.x - width - 8
+                y: window.narrow ? 0 : toolbar.y
+                height: window.narrow ? 18 : toolbar.height
+                width: Math.min(implicitWidth, window.narrow ? dock.width - position.width - 40 : toolbar.x - 24, 160)
+                verticalAlignment: Text.AlignVCenter
+                font.pixelSize: 12
+                color: "#caffffff"
                 elide: Text.ElideMiddle
-                text: window.session.fileName + "     " + (window.session.index + 1) + " / " + window.session.count
+                text: window.session.fileName
+            }
+            Caption {
+                id: position
+                objectName: "photoPosition"
+                visible: photoCaption.visible
+                x: window.narrow ? photoCaption.x + photoCaption.width + 12 : toolbar.x + toolbar.width + 8
+                y: photoCaption.y
+                height: photoCaption.height
+                verticalAlignment: Text.AlignVCenter
+                font.pixelSize: 12
+                color: "#caffffff"
+                text: (window.session.index + 1) + " / " + window.session.count
             }
 
             ListView {
                 id: film
-                anchors.top: photoCaption.bottom
+                y: photoCaption.visible && window.narrow ? photoCaption.height : 0
                 objectName: "filmstrip"
-                readonly property int tileWidth: 60
+                readonly property int tileWidth: 46
                 readonly property int stride: tileWidth + spacing
                 readonly property int neighbors: Math.min(5, Math.floor((dock.width - tileWidth - 28) / (2 * stride)))
                 // The first movement can reveal a previously hidden strip.
@@ -594,7 +608,7 @@ ApplicationWindow {
                 visible: window.strip && !window.shortWindow
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: tileWidth + 2 * neighbors * stride
-                height: 42
+                height: 32
                 spacing: 2
                 Behavior on reveal {
                     enabled: !window.session.reducedMotion
@@ -622,7 +636,7 @@ ApplicationWindow {
                     readonly property real distance: Math.abs(x - film.contentX - film.preferredHighlightBegin) / film.stride
                     width: film.tileWidth
                     height: film.height
-                    leftInset: Math.min(6, 2 * distance) + 3 * (1 - film.reveal)
+                    leftInset: Math.min(5.5, 2.5 * distance) + 2 * (1 - film.reveal)
                     rightInset: leftInset
                     topInset: leftInset
                     bottomInset: leftInset
@@ -663,25 +677,27 @@ ApplicationWindow {
             }
 
             Item {
+                id: toolbar
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: window.shortWindow ? 1 : 14
-                width: transport.width + 2 * (zoomTools.width + (dock.tight ? 10 : 44))
-                height: window.shortWindow ? 44 : 48
+                anchors.bottomMargin: 7
+                width: transport.width + 2 * (zoomTools.width + (dock.tight ? 10 : 36))
+                height: 36
 
                 Row {
                     id: zoomTools
                     anchors.left: parent.left
                     anchors.leftMargin: dock.tight ? 4 : 12
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: dock.tight ? 0 : 5
-                    PhotoButton {
+                    spacing: dock.tight ? 0 : 2
+                    DockButton {
                         glyph: "minus"
-                        hint: qsTr("Zoom out (−)")
+                        hint: qsTr("Zoom out")
+                        keyLabel: qsTr("−")
                         enabled: view.scale > Math.min(.1, view.fitScale)
                         onClicked: view.zoomBy(.8, view.center)
                     }
-                    PhotoButton {
+                    DockButton {
                         width: 46
                         font.pixelSize: 13
                         font.weight: Font.Medium
@@ -689,18 +705,22 @@ ApplicationWindow {
                                 "tnum": 1
                             })
                         text: Math.round(view.scale * 100) + "%"
-                        hint: qsTr("Actual size (1)")
+                        hint: qsTr("Actual size")
+                        keyLabel: qsTr("1")
                         onClicked: view.actualSize()
                     }
-                    PhotoButton {
+                    DockButton {
                         glyph: "plus"
-                        hint: qsTr("Zoom in (+)")
+                        hint: qsTr("Zoom in")
+                        keyLabel: qsTr("+")
                         enabled: view.scale < 5
                         onClicked: view.zoomBy(1.25, view.center)
                     }
-                    PhotoButton {
+                    DockButton {
+                        objectName: "fitButton"
                         glyph: "fit"
-                        hint: qsTr("Fit to window (0)")
+                        hint: qsTr("Fit to window")
+                        keyLabel: qsTr("0")
                         onClicked: view.fit()
                     }
                 }
@@ -713,25 +733,26 @@ ApplicationWindow {
                 Row {
                     id: transport
                     anchors.centerIn: parent
-                    spacing: dock.tight ? 0 : 6
+                    spacing: dock.tight ? 0 : 3
                     StepButton {
                         direction: -1
-                        glyphSize: 22
+                        glyphSize: 20
                         width: 36
                     }
-                    PhotoButton {
+                    DockButton {
                         objectName: "slideshowButton"
                         width: 36
                         glyph: window.session.playing ? "pause" : "play"
-                        glyphSize: 22
-                        round: true
+                        glyphSize: 17
+                        outlined: true
                         enabled: window.session.count > 1
-                        hint: window.session.playing ? qsTr("Pause slideshow (Space)") : qsTr("Start slideshow (Space)")
+                        hint: window.session.playing ? qsTr("Pause slideshow") : qsTr("Start slideshow")
+                        keyLabel: qsTr("Space")
                         onClicked: window.session.togglePlay()
                     }
                     StepButton {
                         direction: 1
-                        glyphSize: 22
+                        glyphSize: 20
                         width: 36
                     }
                 }
@@ -745,25 +766,29 @@ ApplicationWindow {
                     anchors.right: parent.right
                     anchors.rightMargin: dock.tight ? 4 : 12
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: dock.tight ? 2 : 8
-                    PhotoButton {
+                    spacing: dock.tight ? 2 : 5
+                    DockButton {
                         glyph: "ccw"
-                        hint: qsTr("Rotate left (Shift+R)")
+                        hint: qsTr("Rotate left")
+                        keyLabel: qsTr("Shift+R")
                         onClicked: window.session.rotate(-90)
                     }
-                    PhotoButton {
+                    DockButton {
                         glyph: "cw"
-                        hint: qsTr("Rotate right (R)")
+                        hint: qsTr("Rotate right")
+                        keyLabel: qsTr("R")
                         onClicked: window.session.rotate(90)
                     }
-                    PhotoButton {
+                    DockButton {
                         glyph: window.session.favorite ? "liked" : "star"
-                        hint: window.session.favorite ? qsTr("Remove from favorites (H)") : qsTr("Add to favorites (H)")
+                        hint: window.session.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites")
+                        keyLabel: qsTr("H")
                         onClicked: window.session.toggleFavorite()
                     }
-                    PhotoButton {
+                    DockButton {
                         glyph: "info"
-                        hint: qsTr("Photo information (I)")
+                        hint: qsTr("Photo information")
+                        keyLabel: qsTr("I")
                         onClicked: window.showArticle(false)
                     }
                 }
@@ -835,11 +860,23 @@ ApplicationWindow {
         }
     }
 
-    component StepButton: PhotoButton {
+    component DockButton: PhotoButton {
+        round: true
+        hoverEnabled: true
+        glyphSize: 18
+        hintOffset: toolbar.y
+        topInset: 2
+        bottomInset: 2
+        leftInset: 2
+        rightInset: 2
+    }
+
+    component StepButton: DockButton {
         required property int direction
         objectName: direction < 0 ? "previousPhoto" : "nextPhoto"
         glyph: direction > 0 ? "right" : "left"
-        hint: direction > 0 ? qsTr("Next photo (→)") : qsTr("Previous photo (←)")
+        hint: direction > 0 ? qsTr("Next photo") : qsTr("Previous photo")
+        keyLabel: direction > 0 ? "→" : "←"
         enabled: direction > 0 ? window.session.index + 1 < window.session.count : window.session.index > 0
         onClicked: window.session.step(direction)
     }

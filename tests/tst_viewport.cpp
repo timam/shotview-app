@@ -14,7 +14,7 @@ private slots:
         view.setSource({240, 160});
         QCOMPARE(view.scale(), 1.);
         view.setSource({2000, 1333});
-        const auto available = 997 - 88 - 112 - 16;
+        const auto available = 997 - 88 - 78 - 10;
         QCOMPARE(view.scale(), available / 1333.);
         QCOMPARE(view.center().y(), 88 + available / 2.);
         view.setRotation(-90);
@@ -31,10 +31,10 @@ private slots:
         const double withHeader = view.scale();
         view.setNativeMenuInset(32);
         QCOMPARE(view.headerHeight(), 32);
-        QCOMPARE(view.dockHeight(), 136);
+        QCOMPARE(view.dockHeight(), 78);
         QVERIFY(view.scale() > withHeader);
         view.setFilmstrip(false);
-        QCOMPARE(view.dockHeight(), 86);
+        QCOMPARE(view.dockHeight(), 46);
         view.actualSize();
         view.pointerMoved({850, 0});
         QCOMPARE(view.controls(), Viewport::Hidden);
@@ -72,7 +72,7 @@ private slots:
             QVERIFY(bounds.contains(QRectF(0, 0, 1727, 997)));
             view.pointerMoved({0, 1});
             QCOMPARE(view.controls(), Viewport::Top);
-            view.pointerMoved({1726, 997 - 112 - 18});
+            view.pointerMoved({1726, 997 - 78 - 18});
             QCOMPARE(view.controls(), Viewport::Bottom);
             view.pointerMoved({1, 400});
             QCOMPARE(view.controls(), Viewport::Hidden);

@@ -26,15 +26,13 @@ int Viewport::dockHeight() const
 {
     if (m_surface.height() <= 530)
         return 46;
-    const int caption = m_nativeMenuInset >= 0 ? 24 : 0;
-    return (m_filmstrip ? 112 : 62) + caption;
+    const int caption = m_nativeMenuInset >= 0 && m_surface.width() <= 740 ? 18 : 0;
+    return (m_filmstrip ? 78 : 46) + caption;
 }
 
 int Viewport::bottomInset() const
 {
-    const auto height = m_surface.height();
-    const int gap = height <= 530 ? 7 : std::clamp(qRound(height * .0165), 10, 20);
-    return dockHeight() + gap;
+    return dockHeight() + (m_surface.height() <= 530 ? 7 : 10);
 }
 
 QSize Viewport::rotatedSize() const

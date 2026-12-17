@@ -6,6 +6,8 @@ Button {
 
     property string glyph
     property string hint: text
+    property string keyLabel
+    property real hintOffset: 0
     property bool outlined: false
     property bool round: false
     property bool dropdown: false
@@ -19,15 +21,51 @@ Button {
     implicitHeight: 36
     padding: 0
     opacity: enabled ? 1 : .34
-    Accessible.name: hint
-    ToolTip.text: hint
-    ToolTip.delay: 600
-    ToolTip.visible: hovered && hint !== text
+    Accessible.name: keyLabel ? hint + " (" + keyLabel + ")" : hint
+
+    ToolTip {
+        y: -implicitHeight - control.hintOffset - 6
+        visible: control.enabled && control.visible && control.hovered && !control.down && control.hint !== control.text
+        delay: 600
+        padding: 5
+        horizontalPadding: 9
+        text: control.hint
+        background: Rectangle {
+            objectName: "hintBubble"
+            radius: 9
+            color: "#f2222328"
+            border.color: "#32ffffff"
+        }
+        contentItem: Row {
+            spacing: 8
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: control.hint
+                color: "#fafafa"
+                font.pixelSize: 12
+                font.weight: Font.Medium
+            }
+            Rectangle {
+                visible: control.keyLabel !== ""
+                width: Math.max(18, key.implicitWidth + 9)
+                height: 18
+                radius: 5
+                color: "#1fffffff"
+                Text {
+                    id: key
+                    anchors.centerIn: parent
+                    text: control.keyLabel
+                    color: "#dcffffff"
+                    font.pixelSize: 11
+                }
+            }
+        }
+    }
 
     background: Rectangle {
-        color: control.down ? "#35ffffff" : control.hovered ? "#22ffffff" : control.outlined ? "#12ffffff" : "transparent"
+        color: control.down ? "#43ffffff" : control.hovered ? "#29ffffff" : control.outlined ? "#19ffffff" : "transparent"
         radius: control.round ? height / 2 : 9
-        border.color: control.visualFocus ? "#91bdff" : "#29ffffff"
+        border.color: control.visualFocus ? "#91bdff" : control.round ? "#40ffffff" : "#29ffffff"
         border.width: control.visualFocus ? 2 : control.outlined ? 1 : 0
     }
 
