@@ -1,0 +1,37 @@
+name: Desktop
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.12.1'
+          cache: true
+      - name: Install Mac codecs
+        if: runner.os == 'macOS'
+        run: brew install libraw exiv2 libheif
+      - name: Install Windows codecs
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          vcpkg install libraw:x64-windows exiv2:x64-windows 'libheif[core,libde265,dav1d]:x64-windows'
+          "CMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" >> $env:GITHUB_ENV
+      - run: cmake --preset release
+      - run: cmake --build --preset release
+      - run: cmake --build --preset release --target VShot_qmllint
+      - run: ctest --preset release
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ctest-${{ matrix.os }}
+          path: build/release/Testing/Temporary/*.log

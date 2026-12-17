@@ -8,9 +8,24 @@ Open a local photo from Finder or File Explorer over a dimmed desktop. Browse ne
 
 Follow the [desktop requirements](docs/REQUIREMENTS.md) for product decisions and the prototype for visual behavior. Keep the prototype runnable offline. The desktop app works offline, with optional update checks. Product licensing, distribution and update delivery remain deferred.
 
+## Progress and remaining checks
+
+The native viewer is implemented. Keep this tracker until desktop validation is complete. Use the [build guide](README.md) for reproducible commands.
+
+| Area | Verified locally | Remaining validation |
+| --- | --- | --- |
+| Build | Apple silicon, macOS 27.2.1, Qt 6.12.1, Apple Clang 21, Ninja, debug and release | Hosted CI, Windows 11 x64, Intel Mac and macOS 14.4 with compatible libraries |
+| Viewer | Native Qt window navigation and offscreen Qt Quick tests, fit, actual size, zoom, edge reveal, grid and filmstrip | Multiple monitors, Dock and taskbar restoration, physical trackpad, VoiceOver and Narrator |
+| Imaging | 13 sample JPEGs, synthetic Bayer DNG, bitmap, TIFF, HEIC, AVIF, GIF, animated WebP, APNG, EXIF, JPEG rotation and ICC conversion | Real camera models and calibrated wide-gamut displays, Windows codecs |
+| Storage | Favorites across sessions, grouping, sorting, replaced-file protection, rejected Trash operations and single-instance forwarding | Live system Trash and Recycle Bin on disposable files, unavailable volumes and permissions |
+| Performance | 1,000-file navigation and 48 MP preview to full-resolution upgrade | Cold launch measurements, sustained memory and GPU measurements on target hardware |
+| Deployment | Local development builds and a Mac staging check with image and SQLite plugins | Clean-machine tests on each platform and Windows Open With registration |
+
+Release measurements on this Apple silicon development Mac used a 1,727 × 997 offscreen software window. With a cached 2,000-pixel JPEG, p95 was 3 ms for 30 repeated opens and 4 ms for 100 transitions between two cached images. These timings include window capture and exclude physical presentation and initial process launch. The separate large-folder and 48 MP session tests peaked at 253 MiB resident memory, including test fixture generation.
+
 ## 1. Establish a reproducible build
 
-**Targets** — macOS 14.4+ on Apple silicon and Intel, and Windows 11 x64. Start with Qt 6.12 as the proposed build baseline, using Apple Clang and MSVC 2022. Verify both Mac architectures and the oldest supported OS versions. See [Qt for macOS](https://doc.qt.io/qt-6/macos.html) and [Qt for Windows](https://doc.qt.io/qt-6/windows.html).
+**Targets** — macOS 14.4+ on Apple silicon and Intel, and Windows 11 x64. Use Qt 6.12.1 as the tested development baseline, using Apple Clang and MSVC 2022. Verify both Mac architectures and the oldest supported OS versions. See [Qt for macOS](https://doc.qt.io/qt-6/macos.html) and [Qt for Windows](https://doc.qt.io/qt-6/windows.html).
 
 - Record the tested Qt patch, compiler, image plugins and SQLite driver in the build instructions.
 - Create a root `CMakeLists.txt` and shared `CMakePresets.json` for configure, build and test. Keep machine-specific SDK paths in ignored user presets. Create an application target, a testable C++ core and a QML module. Use Qt Test through CTest.
@@ -43,9 +58,9 @@ Create directories as their first files land. Keep shared behavior in C++ and ex
 ## 3. Implement decoding, zoom and rendering
 
 - Start with JPEG, PNG and BMP using [QImageReader](https://doc.qt.io/qt-6/qimagereader.html). Apply EXIF orientation once, preserve source dimensions and keep session rotation separate. Decode a display-sized preview off the UI thread. Request more detail as zoom increases. Replace preview pixels without changing the image transform.
-- Package and test the TIFF plugin. For HEIC, use the [Apple system support exposed by Qt](https://doc.qt.io/qt-6/qtimageformats-index.html). On Windows, probe the [WIC HEIF decoder](https://learn.microsoft.com/en-us/windows/win32/wic/heif-codec) with a real file. If unavailable, explain which codec is missing and keep browsing functional. Test installed and missing codec configurations.
+- Package and test the TIFF plugin. For HEIC, prefer libheif and fall back to the [Apple system support exposed by Qt](https://doc.qt.io/qt-6/qtimageformats-index.html). On Windows, probe the [WIC HEIF decoder](https://learn.microsoft.com/en-us/windows/win32/wic/heif-codec) with a real file. If unavailable, explain which codec is missing and keep browsing functional. Test installed and missing codec configurations.
 - Verify AVIF, WebP, GIF and APNG decoding with packaged builds on each target. Fill gaps in available plugins with tested decoders. Check automatic animation playback, frame timing and cancellation on navigation.
-- Select a camera RAW decoder against representative camera files. Fully decode the selected RAW image off the UI thread, even at fit. Embedded thumbnails may populate the filmstrip. Verify fine detail against a full decode and record supported camera models.
+- Validate LibRaw against representative camera files. Fully decode the selected RAW image off the UI thread, even at fit. Embedded thumbnails may populate the filmstrip. Verify fine detail against a full decode and record supported camera models.
 - Honor embedded ICC profiles and use sRGB for untagged images. Validate a tagged wide-gamut image and an untagged image against a color-managed reference on both systems.
 - Compute fit, pointer-anchored zoom, rotation and pan limits in a pure viewport calculation. Keep the prototype's 100% convention of one source pixel per logical display unit. Use the [device pixel ratio](https://doc.qt.io/qt-6/highdpi.html) for decode resolution and rendering. Recheck on Retina, fractional Windows scaling and mixed-density displays.
 
