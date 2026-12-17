@@ -19,6 +19,7 @@ class Viewport : public QObject
     Q_PROPERTY(bool pinned READ pinned WRITE setPinned NOTIFY pinnedChanged)
     Q_PROPERTY(int headerHeight READ headerHeight NOTIFY geometryChanged)
     Q_PROPERTY(int dockHeight READ dockHeight NOTIFY geometryChanged)
+    Q_PROPERTY(bool repositioned READ repositioned NOTIFY geometryChanged)
     Q_PROPERTY(double scale READ scale NOTIFY geometryChanged)
     Q_PROPERTY(double fitScale READ fitScale NOTIFY geometryChanged)
     Q_PROPERTY(QPointF center READ center NOTIFY geometryChanged)
@@ -39,6 +40,7 @@ public:
     bool pinned() const { return m_pinned; }
     int headerHeight() const;
     int dockHeight() const;
+    bool repositioned() const { return m_repositioned; }
     double scale() const { return m_scale; }
     double fitScale() const;
     QPointF center() const { return QPointF(m_surface.width(), m_surface.height()) / 2 + m_pan; }
@@ -78,6 +80,7 @@ private:
     int m_nativeMenuInset = -1; // A negative inset selects the in-window header.
     bool m_pinned = false;
     bool m_fitting = true;
+    bool m_repositioned = false;
     double m_scale = 1;
     QPointF m_pan;
     Controls m_controls = All;

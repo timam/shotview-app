@@ -71,8 +71,8 @@ Use native menus on macOS. Build the Windows header and bottom tools as separate
 | State | Expected behavior |
 | --- | --- |
 | Fit | Reserve space for controls and cap initial scale at 100%. Fade after two idle seconds, even with the pointer resting on a control. Keep controls visible during a press, keyboard focus and open menus. |
-| Zoom past fit | Hide controls immediately. Let the photo extend behind every control. Preserve aspect ratio and clamp panning to image bounds. |
-| Top or bottom edge | Reveal the macOS menu bar or Windows header at the top, and the filmstrip and tools at the bottom. Start the bottom reveal zone 18 logical units above the filmstrip. Keep it reachable before the OS edge. |
+| Zoom past fit | Immediately pass input through to the photo and fade the controls out. Let the photo extend behind every control. Preserve aspect ratio and keep a draggable portion of the photo clear of the controls. |
+| Top or bottom edge | Reveal the macOS menu bar or Windows header at the top, and the filmstrip and tools at the bottom. Start the bottom reveal zone 18 logical units above the filmstrip. Allow 16 logical units of reverse movement before hiding the controls. |
 | Left or right edge | Leave the photo unobstructed. Place Previous and Next beside Play in the bottom controls. |
 | Pan or return to center | Hide controls and pass input through to the image. Control visibility never changes the image transform. |
 | Return to fit | Restore the fitted layout for the current rotation and window size. |
@@ -96,8 +96,8 @@ Use one session model for the grid, [filmstrip](prototype/previews/toolbar-previ
 
 | Area | Acceptance check |
 | --- | --- |
-| Navigation | Arrow keys, swipe, buttons and filmstrip clicks change photos. Scrolling over thumbnails steps through images. Trackpad momentum during a pan cannot change selection. |
-| Viewing | Wheel, pinch and +/− zoom. Drag pans. Double-click toggles fit and 100%. Keys 0 and 1 select those modes directly. |
+| Navigation | Arrow keys, touchscreen swipes at fit, buttons and filmstrip clicks change photos. Scrolling over thumbnails steps through images. Trackpad momentum during a pan cannot change selection. |
+| Viewing | Wheel, pinch and +/− zoom. Mouse drag moves the photo at any zoom level. Double-click toggles fit and 100%. Keys 0 and 1 select those modes directly. |
 | Library | G switches grid and viewer. T toggles the strip. Keep selection visible. H toggles a star. Handle empty favorites and removal of the last favorite. |
 | Details | I shows file information, camera, lens, ISO, aperture, shutter speed and GPS when present. Handle missing metadata gracefully and keep GPS data local. |
 | Rotation | R and Shift-R rotate visually. Save writes explicitly. Verify original hashes after viewing, unsaved rotations and failed saves. |

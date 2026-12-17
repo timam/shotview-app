@@ -2,19 +2,35 @@
 
 Open [index.html](index.html) in a modern browser. The sample album and interface work offline.
 
+Compare the designs using the layout switch at the top or press **C** to cycle through them. The selected photo stays in place in the album.
+
+- [Compact](index.html#compact) follows the desktop viewer with a centered filmstrip above the controls.
+- [Glass](index.html#glass) groups the buttons on a translucent tray.
+- [Ribbon](index.html#ribbon) fits everything in one row on wide screens. In narrower windows, the navigation arrows flank the filmstrip.
+- [Loupe](index.html#loupe) shows the album as a timeline. Hover to preview a photo, or drag along the strip and release to open it.
+- [Arc](index.html#arc) curves the thumbnails around the selected photo. Hover lifts a preview while the click targets stay put.
+
 Choose **Open photos** or drop image files into the window. Use the album menu to open a folder, switch albums or see favorites. The browser handles image decoding, so file support depends on the browser. Open photos, favorites and rotations last until the page closes or reloads. The viewer leaves original files alone.
 
 ## Controls
 
-The controls fade out after two seconds of inactivity. Move the pointer, tap, or press a key to reveal them. During normal viewing, hovering over the controls keeps them visible. Full screen and slideshow mode let the photo use the entire viewing area.
+The controls fade out after two seconds of inactivity. Move the pointer, tap, or press a key to reveal them. Hover over a button for a shortcut hint above the thumbnails. Full screen and slideshow mode let the photo use the entire viewing area.
 
-- Use the arrow keys, filmstrip or a swipe to browse. Scroll over the filmstrip to step through photos.
+- Use the arrow keys, filmstrip or a swipe to browse. Scroll over the filmstrip to step through photos. Manual navigation stops at the first and last photos.
 - Scroll over a photo to zoom. Drag a zoomed photo to pan. Double-click to switch between fit and actual size.
-- Zoom past fit to hide the controls. Move near the top for the header, the bottom for the filmstrip, or either side for its navigation arrow. On a touchscreen, tap to reveal the controls. Press **0** to fit the photo.
-- Press **G** for the grid, **F** for full screen or **Space** for a slideshow. Slides advance every four seconds.
+- Zoom past fit to hide the controls. Move near the top for the header or the bottom for the filmstrip and controls. On a touchscreen, tap to reveal the controls. Press **0** to fit the photo.
+- Press **G** for the grid, **F** for full screen or **Space** for a slideshow. Slides advance every four seconds and repeat after the last photo.
 - Press **?** to see all keyboard shortcuts.
 
-## Visual references
+## Control previews
+
+[Compact](previews/compact-controls.png) · [Glass](previews/glass-controls.png) · [Ribbon](previews/ribbon-controls.png) · [Loupe](previews/loupe-hover.png) · [Arc](previews/arc-hover.png)
+
+## Design references
+
+Loupe combines the timeline in [Helena Zhang’s Video Scrubber](https://dribbble.com/shots/15974703-Video-Scrubber) with the drag gesture in [Tony’s Video Scrub Prototype](https://dribbble.com/shots/2998344-Video-Scrub-Prototype). Arc draws on [Mara Bureau’s curved filmstrip](https://dribbble.com/shots/27534707-Creative-Filmmaker-Website-Dark-Portfolio-UI) and [Nathan Riley’s gallery hover study](https://dribbble.com/shots/4228572-Photo-Gallery-Hover-Idea).
+
+## Earlier visual references
 
 [Fit view](previews/preview.png) · [Toolbar](previews/toolbar-preview.png) · [Zoom with controls hidden](previews/zoom-hidden.png) · [Zoom with the filmstrip visible](previews/zoom-preview.png)
 

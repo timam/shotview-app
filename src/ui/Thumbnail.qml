@@ -12,7 +12,11 @@ AbstractButton {
     required property bool selected
     property bool small: false
 
-    padding: small ? leftInset + (selected ? 3 : 1) : 9
+    property color accent: "white"
+    readonly property int frame: selected ? 2 : hovered ? 1 : 0
+    horizontalPadding: small ? leftInset + frame : 9
+    topPadding: small ? topInset + frame : 9
+    bottomPadding: small ? bottomInset + frame : 9
     focusPolicy: Qt.NoFocus
     Accessible.name: fileName + (favorite ? qsTr(", favorite") : "") + (paired ? qsTr(", RAW and JPEG") : "")
     Accessible.selected: selected
@@ -62,8 +66,8 @@ AbstractButton {
     background: Rectangle {
         color: tile.small ? "transparent" : "#0affffff"
         radius: tile.small && !tile.selected ? 3 : 5
-        border.width: tile.selected ? 2 : tile.small || tile.hovered ? 1 : 0
-        border.color: tile.selected ? "#ffffff" : tile.hovered ? "#99ffffff" : "#40ffffff"
+        border.width: tile.frame
+        border.color: tile.selected || tile.small ? tile.accent : "#99ffffff"
     }
     HoverHandler {
         cursorShape: Qt.PointingHandCursor

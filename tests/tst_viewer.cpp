@@ -8,6 +8,7 @@
 #include <QQuickItem>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QNativeGestureEvent>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTest>
@@ -70,20 +71,28 @@ private slots:
         const auto *film = window->findChild<QQuickItem *>("filmstrip");
         const auto *play = window->findChild<QQuickItem *>("slideshowButton");
         QVERIFY(photo && film && play);
+        QTRY_COMPARE(photo->mapToScene(photo->boundingRect().center()), stage->boundingRect().center());
         const auto *header = window->findChild<QQuickItem *>("viewerHeader");
         const auto *caption = window->findChild<QQuickItem *>("photoCaption");
-        QVERIFY(header && caption);
+        const auto *details = window->findChild<QQuickItem *>("photoDetails");
+        const auto *folder = window->findChild<QQuickItem *>("photoFolder");
+        const auto *number = window->findChild<QQuickItem *>("photoNumber");
+        QVERIFY(header && caption && details && folder && number);
+        QTRY_VERIFY(caption->isVisible());
+        QCOMPARE(details->property("fileName").toString(), session.fileName());
+        const auto *sequence = window->findChild<QQuickItem *>("photoSequence");
+        const auto *extension = window->findChild<QQuickItem *>("photoExtension");
+        QVERIFY(sequence && extension);
+        QCOMPARE(sequence->property("text").toString(), QStringLiteral("_2845"));
+        QCOMPARE(extension->property("text").toString(), QStringLiteral(".jpg"));
+        QCOMPARE(folder->property("text").toString(), session.folderName());
+        QCOMPARE(number->property("text").toString(), QStringLiteral("05"));
+        QCOMPARE(details->property("count").toInt(), 13);
+        QVERIFY(folder->mapToScene({0, 0}).y() < caption->mapToScene({0, 0}).y());
+        QVERIFY(photo->mapToScene({0, photo->height()}).y() < folder->mapToScene({0, 0}).y());
 #ifdef Q_OS_MACOS
         QVERIFY(window->property("menuBar").value<QQuickItem *>());
         QVERIFY(!header->isVisible());
-        QTRY_VERIFY(caption->isVisible());
-        QVERIFY(caption->property("text").toString().contains(session.fileName()));
-        const auto *position = window->findChild<QQuickItem *>("photoPosition");
-        QVERIFY(position && position->isVisible());
-        QCOMPARE(position->property("text").toString(), QStringLiteral("5 / 13"));
-        QCOMPARE(caption->mapToScene(caption->boundingRect().center()).y(),
-                 play->mapToScene(play->boundingRect().center()).y());
-        QVERIFY(photo->mapToScene({0, photo->height()}).y() < caption->mapToScene({0, 0}).y());
         if (QGuiApplication::platformName() == "cocoa") {
             NSMenu *menus = NSApp.mainMenu;
             NSMenu *application = [menus itemAtIndex:0].submenu;
@@ -104,7 +113,6 @@ private slots:
         }
 #else
         QTRY_VERIFY(header->isVisible());
-        QVERIFY(!caption->isVisible());
 #endif
         const auto fitGap = [&] {
             return film->mapToScene({0, 0}).y() - photo->mapToScene({0, photo->height()}).y();
@@ -118,20 +126,28 @@ private slots:
             const auto center = tile->boundingRect().center();
             QTRY_COMPARE_WITH_TIMEOUT(tile->mapToItem(film, center).x(), film->width() / 2, 700);
             const auto playCenter = play->mapToScene(play->boundingRect().center());
-            QCOMPARE(qRound(playCenter.x()), qRound(window->width() / 2.));
-            QVERIFY(playCenter.y() - play->height() / 2 > film->mapToScene({0, film->height()}).y());
-            QVERIFY(view->dockHeight() <= 96);
-#ifdef Q_OS_MACOS
-            QVERIFY(caption->mapToScene({0, 0}).x() >= 0);
-            QVERIFY(position->mapToScene({position->width(), 0}).x() <= window->width());
-#endif
+            const auto detailsRect = details->mapRectToScene(details->boundingRect());
+            const auto filmRect = film->mapRectToScene(film->boundingRect());
+            QCOMPARE(detailsRect.center().y(), playCenter.y());
+            QVERIFY(detailsRect.left() >= 0);
+            QVERIFY(detailsRect.right() < playCenter.x() - play->width());
+            QVERIFY(caption->mapToScene({caption->width(), 0}).x() <= detailsRect.right() + 1);
+            if (window->width() <= 740) {
+                QVERIFY(filmRect.bottom() < detailsRect.top());
+            } else {
+                QCOMPARE(filmRect.center().y(), playCenter.y());
+                QVERIFY(detailsRect.right() < filmRect.left());
+                QVERIFY(filmRect.right() < playCenter.x() - play->width());
+            }
+            QVERIFY(view->dockHeight() <= 116);
             const auto *content = tile->parentItem();
             const auto *selected = tile->property("background").value<QQuickItem *>();
             QVERIFY(selected);
-            const qreal stride = tile->width() + film->property("spacing").toReal();
+            const qreal stride = tile->width();
+            QVERIFY(selected->width() > stride);
+            QCOMPARE(tile->property("accent").value<QColor>(), QColor("#ffb65c"));
             const int neighbors = film->property("neighbors").toInt();
             for (const int direction : {-1, 1}) {
-                qreal previous = selected->width();
                 for (int i = 1; i <= neighbors; ++i) {
                     const int index = session.index() + direction * i;
                     if (index < 0 || index >= session.count())
@@ -140,22 +156,29 @@ private slots:
                     const auto *item = content->childAt(x, center.y());
                     QVERIFY(item);
                     const auto *frame = item->property("background").value<QQuickItem *>();
-                    QVERIFY(frame && frame->width() <= previous);
-                    if (i <= 3)
-                        QVERIFY(frame->width() < previous);
-                    QVERIFY((previous + frame->width()) / 2 < stride);
-                    previous = frame->width();
+                    QVERIFY(frame && item->isVisible());
+                    // A moving strip can pass under the pointer during navigation.
+                    if (item->property("lift").toReal() == 0) {
+                        QVERIFY(frame->width() < stride);
+                        QVERIFY(frame->width() < selected->width());
+                    }
                 }
             }
             QVERIFY(fitGap() >= 8);
         };
         QTest::mouseMove(window, view->center().toPoint());
-        QTRY_COMPARE(film->property("reveal").toReal(), 0.);
+        const auto currentLift = [&] {
+            const auto *item = film->property("currentItem").value<QQuickItem *>();
+            return item ? item->property("lift").toReal() : -1.;
+        };
+        QTRY_COMPARE(currentLift(), 0.);
         checkStrip();
         if (QGuiApplication::platformName() == "offscreen") {
             for (const int width : {1280, 940, 740, 440, 1727}) {
+                view->wake();
                 window->resize(width, 997);
-                QTest::qWait(50);
+                QTRY_COMPARE(view->surface(), QSize(width, 997));
+                QTRY_COMPARE(photo->width(), view->fitScale() * view->source().width());
                 checkStrip();
             }
         }
@@ -167,18 +190,35 @@ private slots:
             const int height = qRound(160 * window->devicePixelRatio());
             QVERIFY(frame.copy(0, frame.height() - height, frame.width(), height).save(name));
         };
+        if (qEnvironmentVariableIsSet("VSHOT_CAPTURE")) {
+            session.select(3);
+            QTRY_VERIFY(!session.busy());
+            checkStrip();
+            captureStrip("photo-details.png");
+        }
         session.select(6);
         QTRY_VERIFY(!session.busy());
         checkStrip();
         captureStrip("filmstrip.png");
-        const auto *fitButton = window->findChild<QQuickItem *>("fitButton");
-        QVERIFY(fitButton);
-        QTest::mouseMove(window, fitButton->mapToScene(fitButton->boundingRect().center()).toPoint());
-        const auto *hint = fitButton->findChild<QQuickItem *>("hintBubble");
+        QCOMPARE(sequence->property("text").toString(), QStringLiteral("_2847"));
+        QCOMPARE(number->property("text").toString(), QStringLiteral("07"));
+        QTest::keyClick(window, Qt::Key_T);
+        QVERIFY(!film->isVisible());
+        QVERIFY(caption->isVisible() && play->isVisible());
+        QTest::keyClick(window, Qt::Key_T);
+        checkStrip();
+        const auto *zoomButton = window->findChild<QQuickItem *>("zoomButton");
+        QVERIFY(zoomButton);
+        const auto *zoomBackground = zoomButton->property("background").value<QQuickItem *>();
+        QVERIFY(zoomBackground);
+        QCOMPARE(zoomBackground->property("color").value<QColor>().alpha(), 0);
+        QTest::mouseMove(window, zoomButton->mapToScene(zoomButton->boundingRect().center()).toPoint());
+        const auto *hint = zoomButton->findChild<QQuickItem *>("hintBubble");
         QVERIFY(hint);
         QTRY_VERIFY_WITH_TIMEOUT(hint->isVisible() && hint->window(), 1200);
+        QCOMPARE(zoomBackground->property("color").value<QColor>().alpha(), 0);
         QVERIFY(hint->mapToScene({0, hint->height()}).y() < film->mapToScene({0, 0}).y());
-        captureStrip("fit-hint.png");
+        captureStrip("zoom-hint.png");
         QTRY_VERIFY_WITH_TIMEOUT(!film->isVisible(), 3000);
         QVERIFY(!hint->isVisible() || !hint->window());
         QTest::mouseMove(window, view->center().toPoint());
@@ -190,11 +230,88 @@ private slots:
             const auto *button = buttons.first();
             QCOMPARE(button->parentItem(), play->parentItem());
             const int before = session.index();
-            QTest::mouseClick(window, Qt::LeftButton, {},
-                              button->mapToScene(button->boundingRect().center()).toPoint());
+            const auto point = button->mapToScene(button->boundingRect().center()).toPoint();
+            const auto *background = button->property("background").value<QQuickItem *>();
+            QVERIFY(background);
+            QTest::mouseMove(window, point);
+            QTRY_VERIFY(button->property("hovered").toBool());
+            QCOMPARE(background->property("color").value<QColor>().alpha(), 0);
+            QTest::mousePress(window, Qt::LeftButton, {}, point);
+            QCOMPARE(background->property("color").value<QColor>().alpha(), 0);
+            QTest::mouseRelease(window, Qt::LeftButton, {}, point);
             QTRY_COMPARE(session.index(), before + direction);
             QTRY_VERIFY(!session.busy());
         }
+        const auto zoomPoint = zoomButton->mapToScene(zoomButton->boundingRect().center()).toPoint();
+        const auto fittedWidth = photo->width();
+        const auto fullWidth = view->source().width();
+        QTest::mousePress(window, Qt::LeftButton, {}, zoomPoint);
+        QCOMPARE(zoomBackground->property("color").value<QColor>().alpha(), 0);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, zoomPoint);
+        QTRY_COMPARE(view->scale(), 1.);
+        QCOMPARE(view->controls(), Viewport::Hidden);
+        if (!session.reducedMotion())
+            QTRY_VERIFY(photo->width() > fittedWidth && photo->width() < fullWidth);
+        QTRY_COMPARE(photo->width(), fullWidth);
+        QTRY_VERIFY(!film->isVisible());
+        QTest::mouseMove(window, zoomPoint + QPoint(1, 0));
+        QTRY_VERIFY(zoomButton->isVisible());
+        QTest::mouseClick(window, Qt::LeftButton, {}, zoomPoint);
+        QTRY_COMPARE(view->scale(), view->fitScale());
+        if (!session.reducedMotion())
+            QTRY_VERIFY(photo->width() < fullWidth && photo->width() > fittedWidth);
+        QTRY_COMPARE(photo->width(), fittedWidth);
+
+        // A burst of wheel ticks should keep moving forward as the gesture settles.
+        QList<qreal> widths;
+        const auto trace = connect(photo, &QQuickItem::widthChanged, this, [&] {
+            widths.append(photo->width());
+        });
+        const auto pos = view->center();
+        for (int i = 0; i < 4; ++i) {
+            QTest::wheelEvent(window, pos, {0, 120});
+            QTest::qWait(70);
+        }
+        QTRY_COMPARE(photo->width(), view->scale() * fullWidth);
+        disconnect(trace);
+        QVERIFY(std::is_sorted(widths.cbegin(), widths.cend()));
+        QTest::keyClick(window, Qt::Key_0);
+        QTRY_COMPARE(photo->width(), fittedWidth);
+
+        // Update geometry on each trackpad event without waiting for an animation frame.
+        for (int delta : {12, 18, -8, -30}) {
+            QTest::wheelEvent(window, pos, {}, {0, delta});
+            if (delta > 0)
+                QVERIFY(view->scale() > view->fitScale());
+            QCOMPARE(photo->width(), view->scale() * fullWidth);
+        }
+        QCOMPARE(view->scale(), view->fitScale());
+
+        // A continuous zoom crossing into the filmstrip must not wake it or select a photo.
+        // Start high enough that the enlarged image reaches under the strip for the return scroll.
+        const auto zoomStart = photo->mapToScene({photo->width() / 2, photo->height() / 4}).toPoint();
+        const auto stripPoint = film->mapToScene(film->boundingRect().center()).toPoint();
+        QTest::mouseMove(window, zoomStart);
+        QTest::wheelEvent(window, zoomStart, {0, 120});
+        const auto firstStep = view->scale();
+        QVERIFY(firstStep > view->fitScale());
+        QVERIFY(firstStep < 1.2 * view->fitScale());
+        QTest::mouseMove(window, stripPoint);
+        QCOMPARE(view->controls(), Viewport::Hidden);
+        QTest::wheelEvent(window, stripPoint, {0, 120});
+        QVERIFY(view->scale() > firstStep);
+        QCOMPARE(session.index(), 6);
+        QTRY_COMPARE(photo->width(), view->scale() * fullWidth);
+        // Finish zooming out over the strip, even as the controls start to reappear.
+        QVERIFY(photo->contains(photo->mapFromScene(stripPoint)));
+        for (int i = 0; i < 3; ++i)
+            QTest::wheelEvent(window, stripPoint, {0, -120});
+        QTRY_VERIFY(film->isVisible());
+        QTest::wheelEvent(window, stripPoint, {0, -120});
+        QCOMPARE(session.index(), 6);
+        QVERIFY(view->scale() < view->fitScale());
+        QTest::keyClick(window, Qt::Key_0);
+        QTRY_COMPARE(photo->width(), fittedWidth);
         const auto playPoint = play->mapToScene(play->boundingRect().center()).toPoint();
         QTest::mouseClick(window, Qt::LeftButton, {}, playPoint);
         QVERIFY(session.playing());
@@ -202,10 +319,18 @@ private slots:
         QVERIFY(!session.playing());
         const auto center = film->mapToScene(film->boundingRect().center()).toPoint();
         QTest::mouseMove(window, center);
-        QTRY_COMPARE_WITH_TIMEOUT(film->property("reveal").toReal(), 1., 700);
+        QTRY_COMPARE_WITH_TIMEOUT(currentLift(), 1., 700);
         QCOMPARE(session.index(), 6);
+        const auto *lifted = film->property("currentItem").value<QQuickItem *>();
+        QVERIFY(lifted);
+        const auto *border = lifted->property("background").value<QQuickItem *>();
+        QVERIFY(border && border->width() > lifted->width() * 1.3);
+        QVERIFY(border->mapToScene({0, 0}).y() > photo->mapToScene({0, photo->height()}).y());
         checkStrip();
         captureStrip("hover.png");
+        // A new scroll starting on the filmstrip should navigate normally.
+        QTest::wheelEvent(window, center, {0, -120});
+        QTRY_COMPARE(session.index(), 7);
         session.select(11);
         QTRY_VERIFY(!session.busy());
         QCOMPARE(session.fileName(), "IMG_2852.jpg");
@@ -216,7 +341,7 @@ private slots:
         QCOMPARE(view->controls(), Viewport::Hidden);
         QTest::mouseMove(window, center + QPoint(6, 0));
         QTRY_VERIFY(film->isVisible());
-        QTRY_COMPARE_WITH_TIMEOUT(film->property("reveal").toReal(), 1., 700);
+        QTRY_COMPARE_WITH_TIMEOUT(currentLift(), 1., 700);
         const auto next = center + QPoint(film->property("stride").toInt(), 0);
         QTest::mousePress(window, Qt::LeftButton, {}, next);
         QVERIFY(view->pinned());
@@ -226,7 +351,7 @@ private slots:
         QTRY_VERIFY(!session.busy());
         checkStrip();
         QTest::mouseMove(window, view->center().toPoint());
-        QTRY_COMPARE_WITH_TIMEOUT(film->property("reveal").toReal(), 0., 700);
+        QTRY_COMPARE_WITH_TIMEOUT(currentLift(), 0., 700);
         QTRY_VERIFY_WITH_TIMEOUT(!film->isVisible(), 3000);
         session.select(4);
         QTRY_VERIFY(!session.busy());
@@ -240,12 +365,12 @@ private slots:
         QVERIFY(window->flags().testFlag(Qt::FramelessWindowHint));
         view->zoomBy(.97 / view->scale(), view->center());
         QCOMPARE(view->controls(), Viewport::Hidden);
-        QTest::qWait(250);
+        QTRY_COMPARE(photo->width(), view->scale() * view->source().width());
         if (qEnvironmentVariableIsSet("VSHOT_CAPTURE"))
             QVERIFY(window->grabWindow().save("zoom.png"));
         // Reveal the controls over the bright sky of the sample sunset.
         view->zoomBy(2.5, view->center());
-        view->panBy({0, 3000});
+        view->panBy({0, (view->scale() * view->source().height() - window->height()) / 2});
         QTest::mouseMove(window, playPoint);
         QTRY_COMPARE(view->controls(), Viewport::Bottom);
         captureStrip("zoom-controls.png");
@@ -257,10 +382,76 @@ private slots:
         QTest::keyClick(window, Qt::Key_Right);
         QTRY_COMPARE(session.index(), 5);
         QTRY_VERIFY(!session.busy());
-        QTest::mousePress(window, Qt::LeftButton, {}, {600, 450});
-        QTest::mouseMove(window, {720, 455});
-        QTest::mouseMove(window, {810, 455});
-        QTest::mouseRelease(window, Qt::LeftButton, {}, {820, 455});
+        // Track one photo pixel through an off-center pinch, including the first small steps.
+        const auto *trackpad = QTest::createTouchDevice(QInputDevice::DeviceType::TouchPad);
+        QPointF anchor = QPoint(qRound(window->width() * .65), qRound(window->height() * .68));
+        const auto gesture = [&](Qt::NativeGestureType type, double delta = 0.) {
+            QNativeGestureEvent event(type, trackpad, 2, anchor, anchor,
+                                      window->mapToGlobal(anchor), delta, {});
+            QCoreApplication::sendEvent(window, &event);
+        };
+        const auto pinchTo = [&](double scale) {
+            gesture(Qt::ZoomNativeGesture, scale / view->scale() - 1.);
+        };
+        const auto source = view->source();
+        const auto initialScale = view->fitScale();
+        QTRY_COMPARE(photo->width(), source.width() * initialScale);
+        const auto pixel = photo->mapFromScene(anchor) / initialScale;
+        gesture(Qt::BeginNativeGesture);
+        for (double factor : {1.02, 1.08, 1.2, 1.5, 2., 1.3, 1.02}) {
+            pinchTo(initialScale * factor);
+            QCOMPARE(photo->width(), source.width() * initialScale * factor);
+            const auto mapped = photo->mapToScene(pixel * (photo->width() / source.width()));
+            QVERIFY(QLineF(mapped, anchor).length() < .1);
+        }
+        pinchTo(initialScale);
+        gesture(Qt::EndNativeGesture);
+        QTRY_COMPARE(photo->width(), source.width() * initialScale);
+        QTRY_COMPARE(photo->mapToScene(photo->boundingRect().center()), stage->boundingRect().center());
+
+        // A centered pinch should fill the screen and return through fit without flashing.
+        anchor = stage->boundingRect().center();
+        gesture(Qt::BeginNativeGesture);
+        pinchTo((window->height() - 10.) / source.height());
+        QTRY_COMPARE(photo->height(), window->height() - 10.);
+        QVERIFY(photo->y() > 0);
+        QVERIFY(photo->y() + photo->height() < window->height());
+        const double cover = std::max(double(window->width()) / source.width(),
+                                      double(window->height()) / source.height());
+        pinchTo(cover * 1.01);
+        QTRY_VERIFY(photo->mapRectToScene(photo->boundingRect()).contains(stage->boundingRect()));
+        QTRY_VERIFY(!film->isVisible());
+        for (double factor : {.9995, 1.0005, .9995}) {
+            pinchTo(factor * view->fitScale());
+            QVERIFY(!film->isEnabled());
+        }
+        gesture(Qt::EndNativeGesture);
+        QTRY_VERIFY(film->isVisible());
+        QCOMPARE(view->scale(), view->fitScale());
+        QTRY_COMPARE(photo->width(), source.width() * view->fitScale());
+        const auto start = view->center();
+        const auto stripCenter = film->mapToScene(film->boundingRect().center());
+        const auto from = start.toPoint();
+        const auto to = from + QPoint(210, 55);
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        QTest::mouseMove(window, from + QPoint(45, 5));
+        QTest::mouseMove(window, to);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, to);
+        QCOMPARE(session.index(), 5);
+        QCOMPARE(view->center(), start + (to - from));
+        QCOMPARE(view->scale(), view->fitScale());
+        QCOMPARE(film->mapToScene(film->boundingRect().center()), stripCenter);
+        QCOMPARE(play->mapToScene(play->boundingRect().center()).toPoint(), playPoint);
+        if (qEnvironmentVariableIsSet("VSHOT_CAPTURE"))
+            QVERIFY(window->grabWindow().save("drag.png"));
+        QTest::keyClick(window, Qt::Key_0);
+        QCOMPARE(view->center(), start);
+
+        auto *touch = QTest::createTouchDevice();
+        QTest::touchEvent(window, touch).press(0, from, window);
+        QTest::touchEvent(window, touch).move(0, from + QPoint(45, 5), window);
+        QTest::touchEvent(window, touch).move(0, to, window);
+        QTest::touchEvent(window, touch).release(0, to, window);
         QTRY_COMPARE(session.index(), 4);
         QTest::keyClick(window, Qt::Key_G);
         QTRY_VERIFY(window->property("grid").toBool());

@@ -5,6 +5,7 @@ FocusScope {
 
     required property bool shown
     required property bool animate
+    property bool fastFade: false
     readonly property bool held: enabled && (press.active || activeFocus)
 
     enabled: shown
@@ -14,7 +15,7 @@ FocusScope {
     Behavior on opacity {
         enabled: overlay.animate
         NumberAnimation {
-            duration: overlay.shown ? 160 : 320
+            duration: overlay.fastFade ? 120 : overlay.shown ? 160 : 320
             easing.type: Easing.OutQuad
         }
     }

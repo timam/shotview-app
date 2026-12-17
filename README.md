@@ -12,15 +12,24 @@ Install Xcode and select its developer tools. With Homebrew, run the following f
 
 ```sh
 brew install cmake ninja qtbase qtdeclarative qtimageformats qtsvg libraw exiv2 libheif
-cmake --preset release
-cmake --build --preset release
-ctest --preset release
-open build/release/VShot.app --args "$PWD/prototype/photos/IMG_2845.jpg"
+make run
 ```
+
+The Makefile configures the existing CMake presets automatically. Run these commands from the repository root.
+
+| Command | Action |
+| --- | --- |
+| `make run` | Build and launch the release viewer with the sample lake photo |
+| `make dev` | Build and launch the debug viewer with the same photo |
+| `make build` | Build the release viewer and tests |
+| `make test` | Build and run the release test suites |
+| `make clean` | Clean compiled outputs from both presets, keeping CMake configuration and design previews |
+
+To choose another image, use `make run PHOTO="path/to/my photo.jpg"` or `make dev PHOTO="path/to/my photo.jpg"`. Quit VShot before switching builds. If it’s already running, it opens the photo in the existing instance.
 
 VShot always opens as a borderless overlay. Press **F** to switch between fitting the photo between the controls and fitting it to the whole screen. Open the app without a filename for the photo picker button.
 
-Move the pointer to the top edge to reveal VShot’s native menus. The Dock stays hidden while VShot is active. The filename and position flank the bottom buttons. On narrow screens they sit above the filmstrip. **File → Recent Folders** keeps the last eight local folders in VShot’s settings. Choose **Clear Menu** there to erase the list.
+Move the pointer to the top edge to reveal VShot’s native menus. The Dock stays hidden while VShot is active. **File → Recent Folders** keeps the last eight local folders in VShot’s settings. Choose **Clear Menu** there to erase the list.
 
 The deployment target is macOS 14.4 on Apple silicon and Intel. Homebrew bottles on the development machine require macOS 27. To test the minimum OS, build with a Qt SDK and codec libraries targeting 14.4 for the intended architecture.
 
@@ -43,9 +52,10 @@ To add a development build to the current user's Open With menu, run `.\src\plat
 | Action | Input |
 | --- | --- |
 | Open a photo or folder | O, File menu on Mac, Windows header or drop |
-| Browse | Previous and Next beside Play, arrow keys, swipe, or click or scroll over the filmstrip |
-| Zoom and pan | Wheel or pinch over the image, then drag |
-| Fit or actual size | Double-click, 0 or 1 |
+| Browse | Previous and Next beside Play, arrow keys, touchscreen swipe, or click or scroll over the filmstrip |
+| Move the photo | Click and drag at any zoom level. Press 0 to recenter and fit |
+| Zoom | Wheel or pinch over the photo |
+| Fit or actual size | Click the zoom percentage, double-click the photo, or press 0 or 1 |
 | Grid, filmstrip, fit to screen | G, T, F |
 | Slideshow | Space |
 | Favorite, information | H, I |
@@ -55,7 +65,9 @@ To add a development build to the current user's Open With menu, run `.\src\plat
 | Shortcuts | ? |
 | Close | Esc or click the exposed backdrop |
 
-Move over the filmstrip to enlarge the thumbnails. The current photo stays centered above the play button, with smaller previews on either side. Click any thumbnail to open it.
+The bottom row shows your position, folder and filename on the left, thumbnails in the center, and playback, zoom and favorite controls on the right. The selected photo has an amber outline. Hover over a thumbnail to enlarge it or click to open it. On narrow screens the thumbnails move above the row.
+
+Click the zoom percentage to switch between fit and actual size. Press **+** or **−** to zoom in steps. Find rotation and photo information in the **Photo** menu on macOS or **More options** on Windows.
 
 At fit, controls fade after two idle seconds, even with the pointer resting on a thumbnail. Move the pointer to bring them back. Zooming past fit hides them immediately. Move to the top edge for menus or the header, or to the bottom for photo controls. The sides stay clear. Preferences control sorting, RAW/JPEG grouping and slideshow behavior.
 

@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#111218">
   <title>VShot — Photo Viewer</title>
   <link rel="icon" href="mark.svg">
-  <link rel="stylesheet" href="viewer.css?v=8">
+  <link rel="stylesheet" href="viewer.css?v=10">
   <script defer src="thumbnails.js?v=8"></script>
-  <script defer src="viewer.js?v=8"></script>
+  <script defer src="viewer.js?v=10"></script>
 </head>
 <body>
   <div id="ambient"></div>
@@ -20,8 +20,12 @@
         <span data-icon="folder"></span><span id="albumName">Mountain Trails</span><span data-icon="down"></span>
       </button>
     </div>
-    <div id="caption" aria-live="polite">
-      <span id="filename"></span><span id="count"></span>
+    <div id="layouts" role="group" aria-label="Control layout">
+      <button data-layout="compact" aria-pressed="true">Compact</button>
+      <button data-layout="glass" aria-pressed="false">Glass</button>
+      <button data-layout="ribbon" aria-pressed="false">Ribbon</button>
+      <button data-layout="loupe" aria-pressed="false">Loupe</button>
+      <button data-layout="arc" aria-pressed="false">Arc</button>
     </div>
     <div class="right">
       <button id="open" title="Open photos (O)" aria-label="Open photos"><span data-icon="open"></span><span>Open photos</span></button>
@@ -45,30 +49,35 @@
   <main id="viewer">
     <section id="stage" aria-label="Photo viewer">
       <div id="surface"><img id="photo" draggable="false" alt=""></div>
-      <button id="prev" class="arrow" data-icon="left" title="Previous photo (←)"></button>
-      <button id="next" class="arrow" data-icon="right" title="Next photo (→)"></button>
     </section>
     <div id="dock" role="group" aria-label="Photo controls">
-      <div class="tools viewing">
-        <button id="play" data-icon="play" title="Start slideshow (Space)"></button>
-        <span class="divider"></span>
-        <button id="minus" data-icon="minus" title="Zoom out (−)"></button>
-        <button id="zoom" title="Actual size (1)"></button>
-        <button id="plus" data-icon="plus" title="Zoom in (+)"></button>
-        <button id="fit" data-icon="fit" title="Fit to window (0)"></button>
-      </div>
       <div id="reel">
-        <button id="back" data-icon="left" title="Previous photo (←)"></button>
-        <nav id="strip" aria-label="Filmstrip"></nav>
-        <button id="forward" data-icon="right" title="Next photo (→)"></button>
+        <nav id="strip" aria-label="Filmstrip"><div id="track"></div></nav>
       </div>
-      <div class="tools actions">
-        <button id="rotateLeft" data-icon="ccw" title="Rotate left (Shift + R)"></button>
-        <button id="rotateRight" data-icon="cw" title="Rotate right (R)"></button>
-        <span class="divider"></span>
-        <button id="favorite" data-icon="star" title="Add to favorites (H)"></button>
-        <button id="info" data-icon="info" aria-expanded="false" title="Photo information (I)"></button>
+      <div id="tools">
+        <div id="caption" aria-live="polite" aria-atomic="true">
+          <span id="filename"></span><span id="count"></span>
+        </div>
+        <div class="viewing">
+          <button id="minus" data-icon="minus" title="Zoom out (−)"></button>
+          <button id="zoom" title="Actual size (1)"></button>
+          <button id="plus" data-icon="plus" title="Zoom in (+)"></button>
+          <button id="fit" data-icon="fit" title="Fit to window (0)"></button>
+        </div>
+        <div class="transport">
+          <button id="prev" data-icon="left" title="Previous photo (←)"></button>
+          <button id="play" data-icon="play" title="Start slideshow (Space)"></button>
+          <button id="next" data-icon="right" title="Next photo (→)"></button>
+        </div>
+        <div class="actions">
+          <button id="rotateLeft" data-icon="ccw" title="Rotate left (Shift+R)"></button>
+          <button id="rotateRight" data-icon="cw" title="Rotate right (R)"></button>
+          <button id="favorite" data-icon="star" title="Add to favorites (H)"></button>
+          <button id="info" data-icon="info" aria-expanded="false" title="Photo information (I)"></button>
+        </div>
       </div>
+      <div id="peek" aria-hidden="true" hidden><img alt=""><span></span></div>
+      <div id="hint" aria-hidden="true" hidden><span></span><kbd></kbd></div>
     </div>
   </main>
   <section id="library" hidden>

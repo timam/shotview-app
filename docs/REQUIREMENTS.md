@@ -38,7 +38,7 @@ VShot opens local photos directly from the desktop. The [approved prototype](../
 | --- | --- |
 | 21 | Dim the actual desktop through a transparent background. On macOS, keep the Dock hidden while VShot is active and reveal the native menu bar at the top edge. Restore their prior behavior on deactivation or exit. |
 | 22 | Fit the whole photo initially, capped at 100% for smaller images. |
-| 23 | Scroll over the photo to zoom toward the cursor. Scroll over the filmstrip to navigate. |
+| 23 | Keep the photo point under the cursor fixed during a pinch or wheel zoom. Follow pinch and continuous trackpad scrolling directly. Ease discrete zoom steps unless reduced motion is enabled. Keep the same photo selected when the gesture crosses the filmstrip. Start a new scroll over the filmstrip to navigate. Drag the photo with the mouse at any zoom level while the controls stay in place. Press 0 to recenter and fit. A touchscreen swipe at fit navigates between photos. |
 | 24 | Double-click the photo to toggle between fit and 100%. |
 | 25 | Click the exposed backdrop outside the photo to close the viewer. Controls, dialogs and drag releases do not count as backdrop clicks. |
 | 26 | Make sorting configurable. Default to natural filename order, so `IMG_2` precedes `IMG_10`. |
@@ -49,4 +49,4 @@ VShot opens local photos directly from the desktop. The [approved prototype](../
 
 ## Interaction reference
 
-In [fit view](../prototype/previews/preview.png), controls fade after two idle seconds. Zoom past fit to [hide all controls](../prototype/previews/zoom-hidden.png). The top reveals the native menu bar on macOS or the viewer header on Windows. On macOS, place the filename and position beside the bottom buttons, or above the filmstrip on narrow screens. The bottom shows the [filmstrip and tools](../prototype/previews/zoom-preview.png) with Previous and Next beside Play. Keep the sides of the photo clear. Revealing controls must preserve the photo's position and scale.
+In [fit view](../prototype/previews/preview.png), center the photo on the screen with equal top and bottom margins. Keep the controls clear of the photo and fade them after two idle seconds. Zoom past fit to [hide all controls](../prototype/previews/zoom-hidden.png). The top reveals the native menu bar on macOS or the viewer header on Windows. The transparent bottom row shows the photo count (e.g. “12 of 13”), folder and filename on the left, thumbnails in the center, and Previous, Play, Next, zoom and favorite controls on the right. Hover lifts a single thumbnail without moving its click target. On narrow screens the filmstrip sits above the details and buttons. Keep the sides of the photo clear. Revealing controls must preserve the photo's position and scale.

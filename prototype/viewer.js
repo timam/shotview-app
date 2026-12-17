@@ -37,7 +37,8 @@ function icon(name) {
 }
 document.querySelectorAll("[data-icon]").forEach(el=>el.append(icon(el.dataset.icon)));
 function label(button,title) {
-  button.title=title;
+  if(button.closest("#tools")) button.removeAttribute("title");
+  else button.title=title;
   button.setAttribute("aria-label",title);
 }
 document.querySelectorAll("button[title]").forEach(b=>label(b,b.title));
@@ -53,7 +54,7 @@ function entries(panel, data) {
 entries($("shortcuts"),[
   ["Previous / next","←   →"],["Zoom out / in","−   +"],["Fit / actual size","0   /   1"],
   ["Rotate right / left","R   /   Shift R"],["Favorite","H"],["Photo info","I"],["Show or hide filmstrip","T"],
-  ["Slideshow","Space"],["Grid / viewer","G"],["Full screen","F"],["Open photos","O"],["Close or go back","Esc"]
+  ["Cycle control layouts","C"],["Slideshow","Space"],["Grid / viewer","G"],["Full screen","F"],["Open photos","O"],["Close or go back","Esc"]
 ]);
 
 const samples = [["IMG_2841.jpg",455466,"Clouds over green cliffs"],
@@ -71,7 +72,7 @@ const samples = [["IMG_2841.jpg",455466,"Clouds over green cliffs"],
   ["IMG_2853.jpg",567522,"Stars above a mountain ridge"]];
 const previews=typeof samplePreviews==="undefined" ? {} : samplePreviews;
 const albums=[{name:"Mountain Trails", photos:samples.map(([name,size,alt])=>({name,size,alt,src:"photos/"+name,preview:previews[name],turn:0}))}];
-const viewer=$("viewer"), photo=$("photo"), surface=$("surface"), strip=$("strip");
+const viewer=$("viewer"), photo=$("photo"), surface=$("surface"), strip=$("strip"), track=$("track");
 let album=albums[0], photos=album.photos, index=6;
 let scale=1, fitScale=1, fitting=true, panX=0, panY=0;
 let timer, idle, toastTimer, lastAlbum=album;
@@ -125,7 +126,11 @@ function chooseAlbum(a) {
 function thumbnail(p,i,grid) {
   const b=document.createElement("button"), img=new Image();
   b.className=grid ? "tile" : "thumb";
-  b.title=p.name;
+  if(grid) b.title=p.name;
+  else {
+    b.tabIndex=-1;
+    b.style.setProperty("--item",i);
+  }
   img.alt=p.name;
   img.loading=p.preview && !grid ? "eager" : "lazy";
   let fallback=grid ? p.preview : p.preview && p.src;
@@ -148,11 +153,12 @@ function thumbnail(p,i,grid) {
   return b;
 }
 function switchView(grid) {
+  clearPreview();
   closeMenus();stop();
   setZoomOverlay(false);
   viewer.hidden=grid;
   $("library").hidden=!grid;
-  $("caption").hidden=grid;
+  $("layouts").hidden=grid;
   $("hideStrip").hidden=grid;
   $("grid").replaceChildren(icon(grid ? "image":"grid"));
   label($("grid"),grid?"Photo view (G)":"Grid view (G)");
@@ -168,19 +174,25 @@ function showGrid() {
 function showViewer() {
   if(!photos.length) {chooseAlbum(lastAlbum);return showViewer();}
   switchView(false);
-  strip.replaceChildren(...photos.map((p,i)=>thumbnail(p,i,false)));
+  track.replaceChildren(...photos.map((p,i)=>thumbnail(p,i,false)));
+  strip.style.setProperty("--photos",photos.length);
   select(index);
 }
 function markSelected() {
-  strip.querySelector("[aria-current]")?.removeAttribute("aria-current");
-  const b=strip.children[index];
+  const previous=track.querySelector("[aria-current]");
+  if(previous) {
+    previous.removeAttribute("aria-current");
+    previous.tabIndex=-1;
+  }
+  const b=track.children[index];
   b.setAttribute("aria-current","true");
+  b.tabIndex=0;
+  track.style.setProperty("--index",index);
   if(strip.contains(document.activeElement)) b.focus({preventScroll:true});
-  b.scrollIntoView({block:"nearest",inline:"center"});
 }
 function select(n) {
   setZoomOverlay(false);
-  index=(n+photos.length)%photos.length;
+  index=Math.max(0,Math.min(n,photos.length-1));
   const p=current();
   fitting=true;panX=panY=0;
   $("filename").textContent=p.name;
@@ -189,7 +201,9 @@ function select(n) {
   photo.alt=p.alt||p.name;
   photo.src=p.src;
   photo.hidden=!photo.naturalWidth;
-  for(const id of ["prev","next","back","forward","play"]) $(id).disabled=photos.length<2;
+  $("prev").disabled=index===0;
+  $("next").disabled=index===photos.length-1;
+  $("play").disabled=photos.length<2;
   updateFavorite();
   markSelected();
   layout();
@@ -212,7 +226,7 @@ function favorite() {
     return showViewer();
   }
   updateFavorite();
-  strip.children[index].replaceWith(thumbnail(p,index,false));
+  track.children[index].replaceWith(thumbnail(p,index,false));
   markSelected();
 }
 function updateInfo() {
@@ -261,7 +275,7 @@ function layout() {
   $("minus").disabled=scale<=Math.min(.1,fitScale);
   $("plus").disabled=scale>=5;
 }
-new ResizeObserver(()=>{layout(); if(!viewer.hidden && strip.children.length) markSelected();}).observe(stage);
+new ResizeObserver(layout).observe(stage);
 function zoom(to,x=0,y=0) {
   fitting=to===null || (scale>fitScale && to<=fitScale);
   const next=fitting ? fitScale : Math.min(5,Math.max(to,Math.min(.1,fitScale)));
@@ -284,6 +298,46 @@ surface.onwheel=e=>{
   e.preventDefault();
   zoom(scale*Math.exp(-Math.max(-100,Math.min(100,e.deltaY))*.0025),...relative(e));
 };
+// Preview while scrubbing. The main image changes only on release.
+const peek=$("peek");
+let scrubPointer=null;
+function clearPreview() {
+  peek.hidden=true;
+  if(scrubPointer!==null) strip.releasePointerCapture(scrubPointer);
+  scrubPointer=null;
+}
+function previewAt(x) {
+  const bounds=strip.getBoundingClientRect();
+  const fraction=Math.max(0,Math.min(1,(x-bounds.left)/bounds.width));
+  const i=Math.min(photos.length-1,Math.floor(fraction*photos.length));
+  const p=photos[i];
+  if(peek.hidden || peek.dataset.index!==String(i)) {
+    peek.dataset.index=i;
+    peek.firstElementChild.src=p.preview || p.src;
+    peek.lastElementChild.textContent=(i+1)+" · "+p.name;
+  }
+  peek.hidden=false;
+  const left=bounds.left+fraction*bounds.width-peek.offsetWidth/2;
+  peek.style.left=Math.max(6,Math.min(left,dock.clientWidth-peek.offsetWidth-6))+"px";
+  return i;
+}
+strip.onpointerdown=e=>{
+  if(document.body.dataset.layout!=="loupe" || !e.isPrimary || e.button!==0) return;
+  scrubPointer=e.pointerId;
+  strip.setPointerCapture(scrubPointer);
+  previewAt(e.clientX);
+};
+strip.onpointermove=e=>{
+  if(document.body.dataset.layout==="loupe" && e.isPrimary) previewAt(e.clientX);
+};
+strip.onpointerup=e=>{
+  if(e.pointerId!==scrubPointer) return;
+  const i=previewAt(e.clientX);
+  clearPreview();
+  select(i);
+};
+strip.onpointerleave=()=>{if(scrubPointer===null) clearPreview();};
+strip.onpointercancel=clearPreview;
 // A wheel notch changes the selected image. Group smaller trackpad deltas.
 let wheelTravel=0, lastWheel=0, lastStep=-Infinity;
 strip.onwheel=e=>{
@@ -325,22 +379,44 @@ surface.onpointerup=e=>{
 };
 surface.onpointercancel=()=>gesture=null;
 
+const hint=$("hint");
+let hintTimer;
+function clearHint() {
+  clearTimeout(hintTimer);
+  hint.hidden=true;
+}
+for(const button of $("tools").querySelectorAll("button")) {
+  button.onpointerenter=e=>{
+    if(e.pointerType==="touch" || button.disabled) return;
+    clearHint();
+    hintTimer=setTimeout(()=>{
+      const title=button.getAttribute("aria-label");
+      const split=title.lastIndexOf(" (");
+      hint.firstElementChild.textContent=title.slice(0,split);
+      hint.lastElementChild.textContent=title.slice(split+2,-1);
+      hint.hidden=false;
+      const bounds=button.getBoundingClientRect();
+      const x=bounds.left+(bounds.width-hint.offsetWidth)/2;
+      hint.style.left=Math.max(6,Math.min(x,dock.clientWidth-hint.offsetWidth-6))+"px";
+    },600);
+  };
+  button.onpointerleave=button.onpointerdown=clearHint;
+}
 function conceal() {
+  clearPreview();
+  clearHint();
   clearTimeout(idle);
   delete document.body.dataset.edge;
   document.body.classList.add("focus");
 }
 function hideControls() {
-  if(viewer.hidden || gesture || document.querySelector(".popup:not([hidden]),dialog[open],#drop:not([hidden])")) return;
-  if(!timer && matchMedia("(hover:hover)").matches &&
-      document.querySelector(".tools:hover,#reel:hover,header button:hover,.arrow:hover")) return;
+  if(viewer.hidden || gesture || scrubPointer!==null || document.querySelector(".popup:not([hidden]),dialog[open],#drop:not([hidden])")) return;
+  if(document.querySelector("button:active")) return;
   conceal();
 }
-function pointerEdge(x,y) {
+function pointerEdge(y) {
   if(y<=document.querySelector("header").offsetHeight) return "top";
   if(y>=dock.getBoundingClientRect().top-18) return "bottom";
-  if(x<=$("prev").getBoundingClientRect().right+8) return "left";
-  if(x>=$("next").getBoundingClientRect().left-8) return "right";
   return null;
 }
 function wake(event) {
@@ -349,21 +425,19 @@ function wake(event) {
     if(event.type==="wheel" && surface.contains(event.target)) return;
     if(event.type.startsWith("pointer")) {
       if(gesture || event.pointerType==="touch") return;
-      const edge=pointerEdge(event.clientX,event.clientY);
+      const edge=pointerEdge(event.clientY);
       if(!edge) return conceal();
       document.body.dataset.edge=edge;
     } else if(event.type==="focusin") {
       if(event.target.closest("header")) document.body.dataset.edge="top";
       if(event.target.closest("#dock")) document.body.dataset.edge="bottom";
-      if(event.target.id==="prev") document.body.dataset.edge="left";
-      if(event.target.id==="next") document.body.dataset.edge="right";
     }
   } else {
     delete document.body.dataset.edge;
   }
   clearTimeout(idle);
   document.body.classList.remove("focus");
-  idle=setTimeout(hideControls,2000);
+  if(event?.type!=="focusin" || !event.target.matches(":focus-visible")) idle=setTimeout(hideControls,2000);
 }
 function updateStage() {
   const full=document.fullscreenElement || document.webkitFullscreenElement;
@@ -371,7 +445,7 @@ function updateStage() {
 }
 function start() {
   clearTimeout(timer);
-  timer=setTimeout(()=>select(index+1),4000);
+  timer=setTimeout(()=>select((index+1)%photos.length),4000);
   $("play").replaceChildren(icon("pause"));
   label($("play"),"Pause slideshow (Space)");
 }
@@ -384,7 +458,7 @@ function stop() {
 }
 function play() {
   if(timer) return stop();
-  closeMenus();start();updateStage();wake();
+  if(photos.length>1) {closeMenus();start();updateStage();wake();}
 }
 for(const event of ["pointermove","pointerdown","pointerup","wheel","focusin"]) {
   document.addEventListener(event,wake,{passive:true});
@@ -428,6 +502,21 @@ document.ondragover=e=>{e.preventDefault();$("drop").hidden=false;};
 document.ondragleave=e=>{if(!e.relatedTarget) $("drop").hidden=true;};
 document.ondrop=e=>{e.preventDefault();$("drop").hidden=true;openFiles(e.dataTransfer.files);};
 
+function changeLayout() {
+  clearPreview();
+  const buttons=Array.from($("layouts").children);
+  const selected=buttons.find(b=>b.dataset.layout===location.hash.slice(1)) || buttons[0];
+  document.body.dataset.layout=selected.dataset.layout;
+  for(const button of buttons) button.setAttribute("aria-pressed",button===selected);
+  clearHint();
+  wake();
+}
+for(const button of $("layouts").children) {
+  button.onclick=()=>{location.hash=button.dataset.layout;};
+}
+window.addEventListener("hashchange",changeLayout);
+changeLayout();
+
 const actions={
   albums:showAlbums, favorites:()=>chooseAlbum(null), browse:()=>chooseAlbum(lastAlbum),
   open:()=>{closeMenus();stop();$("files").click();},
@@ -436,13 +525,13 @@ const actions={
   more:()=>toggleMenu("options","more"),
   keys:()=>{closeMenus();stop();$("shortcuts").showModal();},
   hideStrip:()=>{
+    clearPreview();
     $("reel").hidden=!$("reel").hidden;
     if(!$("reel").hidden) markSelected();
     $("hideStrip").children[1].textContent=$("reel").hidden?"Show filmstrip":"Hide filmstrip";
     closeMenus();
   },
   info:()=>{toggleMenu("details","info");updateInfo();},
-  back:()=>select(index-1),forward:()=>select(index+1),
   prev:()=>select(index-1),next:()=>select(index+1),
   minus:()=>zoom(scale/1.25),plus:()=>zoom(scale*1.25),
   zoom:()=>zoom(1),fit:()=>zoom(null),
@@ -460,6 +549,11 @@ document.addEventListener("keydown",e=>{
     if(document.querySelector(".popup:not([hidden])")) closeMenus();
     else if(timer) stop();
     else actions.grid();
+    return;
+  }
+  if(key==="c" && !viewer.hidden) {
+    const active=$("layouts").querySelector('[aria-pressed="true"]');
+    (active.nextElementSibling || $("layouts").firstElementChild).click();
     return;
   }
   const global={g:"grid",o:"open",f:"full","?":"keys"};

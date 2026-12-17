@@ -14,7 +14,7 @@ ApplicationWindow {
     readonly property bool hasPhoto: currentPath !== ""
     readonly property bool zoomed: view.scale > view.fitScale
     property bool fitToScreen: false
-    readonly property bool covering: zoomed || view.immersive
+    readonly property bool covering: zoomed || view.immersive || view.repositioned
     readonly property bool compact: width <= 990
     readonly property bool narrow: width <= 740
     readonly property bool shortWindow: height <= 530
@@ -96,7 +96,7 @@ ApplicationWindow {
             menuBar = macMenu.createObject(window);
     }
     onCurrentPathChanged: {
-        if (!session.playing)
+        if (!session.playing || view.repositioned)
             view.fit();
         if (options.visible)
             options.close();
@@ -195,8 +195,16 @@ ApplicationWindow {
 
     component Bar: ViewerOverlay {
         required property int side
-        shown: view.controls === Viewport.All || view.controls === side
-        animate: !window.session.reducedMotion && !window.zoomed
+        readonly property bool requested: !pinch.active && (view.controls === Viewport.All || view.controls === side)
+        property real shadeOpacity: window.covering && shown ? 1 : 0
+        animate: !window.session.reducedMotion
+        fastFade: window.zoomed || pinch.active
+        Behavior on shadeOpacity {
+            enabled: !window.session.reducedMotion
+            NumberAnimation {
+                duration: 120
+            }
+        }
     }
 
     Rectangle {
@@ -302,25 +310,33 @@ ApplicationWindow {
             // Qt refreshes hover events during fades even when the pointer hasn't moved.
             readonly property point cursorPosition: point.position
             onCursorPositionChanged: {
-                if (!panGesture.active && !pinch.active && !window.modalOpen && !window.grid)
+                if (!panGesture.active && !pinch.active && !zoomWheel.zooming && !window.modalOpen && !window.grid)
                     view.pointerMoved(cursorPosition);
             }
         }
 
         Image {
             id: photo
+            property real centerX: view.center.x
+            property real centerY: view.center.y
+            ZoomMotion on centerX {}
+            ZoomMotion on centerY {}
+            ZoomMotion on width {}
             objectName: "mainPhoto"
             visible: !window.grid && window.hasPhoto && (status === Image.Ready || status === Image.Loading)
             retainWhileLoading: true
             cache: false
             source: window.session.imageSource
             width: Math.max(0, view.source.width * view.scale)
-            height: Math.max(0, view.source.height * view.scale)
-            x: view.center.x - width / 2
-            y: view.center.y - height / 2
+            height: view.source.width > 0 ? width * view.source.height / view.source.width : 0
+            x: centerX - width / 2
+            y: centerY - height / 2
             rotation: view.rotation
             Accessible.role: Accessible.Graphic
             Accessible.name: window.session.fileName
+            HoverHandler {
+                cursorShape: Qt.OpenHandCursor
+            }
         }
 
         Item {
@@ -328,13 +344,23 @@ ApplicationWindow {
             anchors.fill: parent
             visible: !window.grid
             WheelHandler {
+                id: zoomWheel
+                property bool zooming: false
+                property bool pixelScroll: false
                 target: null
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                onActiveChanged: {
+                    if (!active)
+                        zooming = false;
+                }
                 onWheel: event => {
-                    if (!stage.overImage(event.x, event.y))
-                        return;
                     const delta = event.pixelDelta.y || event.angleDelta.y;
-                    view.zoomBy(Math.exp(.0025 * Math.max(-100, Math.min(100, delta))), Qt.point(event.x, event.y));
+                    // Keep the gesture on the photo even when the pointer crosses the filmstrip.
+                    if (!delta || (!zooming && !stage.overImage(event.x, event.y)))
+                        return;
+                    pixelScroll = event.pixelDelta.y !== 0;
+                    zooming = true;
+                    view.zoomBy(Math.exp(.0015 * Math.max(-100, Math.min(100, delta))), Qt.point(event.x, event.y));
                 }
             }
             PinchHandler {
@@ -346,13 +372,22 @@ ApplicationWindow {
                 id: panGesture
                 target: null
                 cursorShape: Qt.ClosedHandCursor
-                onTranslationChanged: delta => view.panBy(delta)
+                property bool swipe: false
+                property bool movingPhoto: false
+                onTranslationChanged: delta => {
+                    if (movingPhoto && !pinch.active)
+                        view.panBy(delta);
+                }
                 onActiveChanged: {
-                    if (active)
+                    if (active) {
+                        swipe = !window.zoomed && centroid.device.type === PointerDevice.TouchScreen;
+                        movingPhoto = !swipe && stage.overImage(centroid.pressPosition.x, centroid.pressPosition.y);
                         return;
+                    }
+                    movingPhoto = false;
                     const dx = centroid.position.x - centroid.pressPosition.x;
                     const dy = centroid.position.y - centroid.pressPosition.y;
-                    if (!window.zoomed && !pinch.active && Math.abs(dx) > Math.max(45, Math.abs(dy)))
+                    if (swipe && !pinch.active && Math.abs(dx) > Math.max(45, Math.abs(dy)))
                         window.session.step(-Math.sign(dx));
                 }
             }
@@ -432,14 +467,14 @@ ApplicationWindow {
         Bar {
             id: topBar
             objectName: "viewerHeader"
-            shown: !window.nativeMenus && (view.controls === Viewport.All || view.controls === side)
+            shown: !window.nativeMenus && requested
             readonly property real rowCenter: (height + stage.SafeArea.margins.top) / 2
             width: parent.width
             height: view.headerHeight
             side: Viewport.Top
 
             Rectangle {
-                visible: window.covering
+                opacity: topBar.shadeOpacity
                 width: parent.width
                 height: parent.height * 1.6
                 gradient: Gradient {
@@ -487,7 +522,7 @@ ApplicationWindow {
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: window.narrow ? 62 : topBar.rowCenter - height / 2
-                visible: !window.shortWindow && window.hasPhoto
+                visible: window.grid && !window.shortWindow && window.hasPhoto
                 spacing: 14
                 Caption {
                     width: Math.min(implicitWidth, window.width * (window.narrow ? .72 : .22))
@@ -542,20 +577,24 @@ ApplicationWindow {
 
         Bar {
             id: dock
+            readonly property color accent: "#ffb65c"
             readonly property bool tight: width < 560
+            readonly property bool stacked: film.visible && window.narrow
+            readonly property real inset: Math.max(window.edge, (width - (stacked ? 490 : 1180)) / 2)
+            readonly property real rowCenter: stacked ? height - 30 : height / 2
 
             width: parent.width
             height: view.dockHeight
             anchors.bottom: parent.bottom
             side: Viewport.Bottom
-            shown: !window.grid && window.hasPhoto && (view.controls === Viewport.All || view.controls === side)
+            shown: !window.grid && window.hasPhoto && requested
             Accessible.role: Accessible.Grouping
             Accessible.name: qsTr("Photo controls")
 
             Rectangle {
-                visible: window.covering
+                opacity: dock.shadeOpacity
                 width: parent.width
-                height: parent.height * 1.45
+                height: parent.height + 94
                 anchors.bottom: parent.bottom
                 gradient: Gradient {
                     GradientStop {
@@ -563,92 +602,84 @@ ApplicationWindow {
                         color: "transparent"
                     }
                     GradientStop {
+                        position: .65
+                        color: "#ad07090c"
+                    }
+                    GradientStop {
                         position: 1
-                        color: "#bc000000"
+                        color: "#de07090c"
                     }
                 }
             }
 
-            Caption {
-                id: photoCaption
-                objectName: "photoCaption"
-                visible: window.nativeMenus && !window.shortWindow
-                x: window.narrow ? (dock.width - width - position.width - 12) / 2 : toolbar.x - width - 8
-                y: window.narrow ? 0 : toolbar.y
-                height: window.narrow ? 18 : toolbar.height
-                width: Math.min(implicitWidth, window.narrow ? dock.width - position.width - 40 : toolbar.x - 24, 160)
-                verticalAlignment: Text.AlignVCenter
-                font.pixelSize: 12
-                color: "#caffffff"
-                elide: Text.ElideMiddle
-                text: window.session.fileName
-            }
-            Caption {
-                id: position
-                objectName: "photoPosition"
-                visible: photoCaption.visible
-                x: window.narrow ? photoCaption.x + photoCaption.width + 12 : toolbar.x + toolbar.width + 8
-                y: photoCaption.y
-                height: photoCaption.height
-                verticalAlignment: Text.AlignVCenter
-                font.pixelSize: 12
-                color: "#caffffff"
-                text: (window.session.index + 1) + " / " + window.session.count
+            PhotoDetails {
+                objectName: "photoDetails"
+                x: dock.inset
+                y: dock.rowCenter - height / 2
+                width: Math.max(0, (film.visible && !dock.stacked ? film.x : toolbar.x) - x - 14)
+                compact: window.compact
+                accent: dock.accent
+                current: window.session.index + 1
+                count: window.session.count
+                fileName: window.session.fileName
+                folderName: window.session.folderName || qsTr("Photos")
             }
 
             ListView {
                 id: film
-                y: photoCaption.visible && window.narrow ? photoCaption.height : 0
                 objectName: "filmstrip"
-                readonly property int tileWidth: 46
-                readonly property int stride: tileWidth + spacing
-                readonly property int neighbors: Math.min(5, Math.floor((dock.width - tileWidth - 28) / (2 * stride)))
-                // The first movement can reveal a previously hidden strip.
-                property real reveal: visible && dock.shown && stageHover.hovered && contains(mapFromItem(stage, stageHover.cursorPosition)) ? 1 : 0
+                readonly property int stride: window.compact ? 48 : 56
+                readonly property int sideSpace: dock.stacked ? 0 : Math.max(toolbar.width, 212) + 14
+                readonly property real availableWidth: dock.width - 2 * (dock.inset + sideSpace)
+                readonly property int neighbors: Math.max(0, Math.min(4, Math.floor((availableWidth / stride - 1) / 2)))
                 visible: window.strip && !window.shortWindow
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: tileWidth + 2 * neighbors * stride
-                height: 32
-                spacing: 2
-                Behavior on reveal {
-                    enabled: !window.session.reducedMotion
-                    NumberAnimation {
-                        duration: 180
-                        easing.type: Easing.OutCubic
-                    }
-                }
+                y: (dock.stacked ? 40 : dock.rowCenter) - height / 2
+                width: stride * (2 * neighbors + 1)
+                height: 42
                 // Keep the selection centered across grid and filmstrip visibility changes.
                 model: window.session.photos
                 currentIndex: window.session.index
                 orientation: ListView.Horizontal
                 cacheBuffer: 0
                 interactive: false
-                clip: true
                 keyNavigationEnabled: false
-                preferredHighlightBegin: (width - tileWidth) / 2
-                preferredHighlightEnd: preferredHighlightBegin + tileWidth
+                preferredHighlightBegin: (width - stride) / 2
+                preferredHighlightEnd: preferredHighlightBegin + stride
                 highlightRangeMode: ListView.StrictlyEnforceRange
                 highlightMoveDuration: window.session.reducedMotion ? 0 : 180
                 highlightMoveVelocity: -1
                 Accessible.name: qsTr("Filmstrip")
                 delegate: Thumbnail {
-                    // Follow the moving center while keeping the click targets fixed.
+                    // Animate only the picture and border, keeping pointer targets fixed.
                     readonly property real distance: Math.abs(x - film.contentX - film.preferredHighlightBegin) / film.stride
-                    width: film.tileWidth
+                    property real lift: hovered && dock.shown ? 1 : 0
+                    Behavior on lift {
+                        enabled: !window.session.reducedMotion
+                        NumberAnimation {
+                            duration: 240
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                    visible: distance < film.neighbors + .5
+                    width: film.stride
                     height: film.height
-                    leftInset: Math.min(5.5, 2.5 * distance) + 2 * (1 - film.reveal)
+                    z: lift > 0 ? 2 : selected ? 1 : 0
+                    leftInset: (selected ? -2 : 4) - 9 * lift
                     rightInset: leftInset
-                    topInset: leftInset
-                    bottomInset: leftInset
+                    topInset: (selected ? 0 : 5) - 18 * lift
+                    bottomInset: (selected ? 0 : 5) + 6 * lift
                     small: true
+                    accent: dock.accent
                     hoverEnabled: true
-                    opacity: selected || hovered ? 1 : .64 + .23 * film.reveal
+                    opacity: selected ? 1 : .76 + .24 * lift
                     selected: index === window.session.index
                     onClicked: window.session.select(index)
                 }
                 MouseArea {
                     property real travel: 0
                     anchors.fill: parent
+                    enabled: !zoomWheel.zooming
                     acceptedButtons: Qt.NoButton
                     Timer {
                         id: cooldown
@@ -676,121 +707,104 @@ ApplicationWindow {
                 }
             }
 
-            Item {
+            Row {
                 id: toolbar
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 7
-                width: transport.width + 2 * (zoomTools.width + (dock.tight ? 10 : 36))
-                height: 36
-
+                x: dock.width - dock.inset - width
+                y: dock.rowCenter - height / 2
+                spacing: dock.tight ? 1 : 7
                 Row {
-                    id: zoomTools
-                    anchors.left: parent.left
-                    anchors.leftMargin: dock.tight ? 4 : 12
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: dock.tight ? 0 : 2
-                    DockButton {
-                        glyph: "minus"
-                        hint: qsTr("Zoom out")
-                        keyLabel: qsTr("−")
-                        enabled: view.scale > Math.min(.1, view.fitScale)
-                        onClicked: view.zoomBy(.8, view.center)
-                    }
-                    DockButton {
-                        width: 46
-                        font.pixelSize: 13
-                        font.weight: Font.Medium
-                        font.features: ({
-                                "tnum": 1
-                            })
-                        text: Math.round(view.scale * 100) + "%"
-                        hint: qsTr("Actual size")
-                        keyLabel: qsTr("1")
-                        onClicked: view.actualSize()
-                    }
-                    DockButton {
-                        glyph: "plus"
-                        hint: qsTr("Zoom in")
-                        keyLabel: qsTr("+")
-                        enabled: view.scale < 5
-                        onClicked: view.zoomBy(1.25, view.center)
-                    }
-                    DockButton {
-                        objectName: "fitButton"
-                        glyph: "fit"
-                        hint: qsTr("Fit to window")
-                        keyLabel: qsTr("0")
-                        onClicked: view.fit()
-                    }
-                }
-                Divider {
-                    visible: !dock.tight
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.right: transport.left
-                    anchors.rightMargin: 6
-                }
-                Row {
-                    id: transport
-                    anchors.centerIn: parent
-                    spacing: dock.tight ? 0 : 3
+                    spacing: dock.tight ? 0 : 4
                     StepButton {
                         direction: -1
-                        glyphSize: 20
-                        width: 36
                     }
-                    DockButton {
+                    Button {
+                        id: play
                         objectName: "slideshowButton"
-                        width: 36
-                        glyph: window.session.playing ? "pause" : "play"
-                        glyphSize: 17
-                        outlined: true
+                        width: 38
+                        height: 38
+                        focusPolicy: Qt.TabFocus
                         enabled: window.session.count > 1
-                        hint: window.session.playing ? qsTr("Pause slideshow") : qsTr("Start slideshow")
-                        keyLabel: qsTr("Space")
+                        icon.source: window.session.playing ? "icons/pause.svg" : "icons/play.svg"
+                        icon.color: "#15100a"
+                        icon.width: 16
+                        icon.height: 16
+                        opacity: enabled ? 1 : .34
+                        Accessible.name: window.session.playing ? qsTr("Pause slideshow (Space)") : qsTr("Start slideshow (Space)")
+                        ToolTip.text: Accessible.name
+                        ToolTip.delay: 600
+                        ToolTip.visible: visible && enabled && hovered && !down
+                        background: Rectangle {
+                            radius: height / 2
+                            color: play.down ? "#eaa049" : play.hovered ? "#ffcf8e" : dock.accent
+                            border.width: play.visualFocus ? 2 : 0
+                            border.color: "#91bdff"
+                        }
+                        HoverHandler {
+                            cursorShape: Qt.PointingHandCursor
+                        }
                         onClicked: window.session.togglePlay()
                     }
                     StepButton {
                         direction: 1
-                        glyphSize: 20
-                        width: 36
                     }
                 }
                 Divider {
-                    visible: !dock.tight
+                    visible: !window.compact
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.left: transport.right
-                    anchors.leftMargin: 6
+                    width: 10
                 }
-                Row {
-                    anchors.right: parent.right
-                    anchors.rightMargin: dock.tight ? 4 : 12
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: dock.tight ? 2 : 5
-                    DockButton {
-                        glyph: "ccw"
-                        hint: qsTr("Rotate left")
-                        keyLabel: qsTr("Shift+R")
-                        onClicked: window.session.rotate(-90)
+                FlatDockButton {
+                    id: zoom
+                    objectName: "zoomButton"
+                    readonly property bool fitted: !view.repositioned && Math.abs(view.scale - view.fitScale) < .00001
+                    width: 50
+                    hint: fitted ? qsTr("Actual size") : qsTr("Fit to window")
+                    keyLabel: fitted ? qsTr("1") : qsTr("0")
+                    text: Math.round(view.scale * 100) + "%"
+                    Accessible.name: text + ", " + hint + " (" + keyLabel + ")"
+                    onClicked: fitted ? view.actualSize() : view.fit()
+                    contentItem: Column {
+                        spacing: 3
+                        topPadding: 5
+                        Item {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: 45
+                            height: 7
+                            Repeater {
+                                model: 9
+                                Rectangle {
+                                    required property int index
+                                    x: Math.round(index * 5.5)
+                                    y: 3
+                                    width: 1
+                                    height: 4
+                                    color: zoom.hovered ? "white" : "#bbffffff"
+                                }
+                            }
+                            Rectangle {
+                                // Center fit on the scale and show each doubling to the right.
+                                x: Math.round(21 + Math.max(-21, Math.min(21, 16.5 * Math.log2(view.scale / view.fitScale))))
+                                width: 2
+                                height: 7
+                                color: dock.accent
+                            }
+                        }
+                        Caption {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: zoom.text
+                            color: zoom.down ? "#ffcf8e" : zoom.hovered ? dock.accent : "#fafafa"
+                            style: Text.Outline
+                            styleColor: "#60000000"
+                            font.family: window.nativeMenus ? "Menlo" : "Consolas"
+                            font.pixelSize: 12
+                        }
                     }
-                    DockButton {
-                        glyph: "cw"
-                        hint: qsTr("Rotate right")
-                        keyLabel: qsTr("R")
-                        onClicked: window.session.rotate(90)
-                    }
-                    DockButton {
-                        glyph: window.session.favorite ? "liked" : "star"
-                        hint: window.session.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites")
-                        keyLabel: qsTr("H")
-                        onClicked: window.session.toggleFavorite()
-                    }
-                    DockButton {
-                        glyph: "info"
-                        hint: qsTr("Photo information")
-                        keyLabel: qsTr("I")
-                        onClicked: window.showArticle(false)
-                    }
+                }
+                DockButton {
+                    glyph: window.session.favorite ? "liked" : "star"
+                    hint: window.session.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites")
+                    keyLabel: qsTr("H")
+                    onClicked: window.session.toggleFavorite()
                 }
             }
         }
@@ -860,21 +874,45 @@ ApplicationWindow {
         }
     }
 
+    component ZoomMotion: Behavior {
+        // Trackpad gestures already deliver continuous motion. Only ease discrete steps.
+        readonly property bool direct: pinch.active || panGesture.active || (zoomWheel.zooming && zoomWheel.pixelScroll)
+        enabled: !direct && !window.session.reducedMotion && photo.width > 0 && view.source.width > 0
+        SpringAnimation {
+            spring: 13
+            damping: .71
+            epsilon: .05
+        }
+    }
+
     component DockButton: PhotoButton {
         round: true
         hoverEnabled: true
         glyphSize: 18
-        hintOffset: toolbar.y
+        width: dock.tight ? 30 : 36
+        height: 38
+        hintOffset: dock.stacked ? toolbar.y : 10
         topInset: 2
         bottomInset: 2
         leftInset: 2
         rightInset: 2
     }
 
-    component StepButton: DockButton {
+    component FlatDockButton: DockButton {
+        id: button
+        background: Rectangle {
+            color: "transparent"
+            radius: 6
+            border.width: button.visualFocus ? 2 : 0
+            border.color: "#91bdff"
+        }
+    }
+
+    component StepButton: FlatDockButton {
         required property int direction
         objectName: direction < 0 ? "previousPhoto" : "nextPhoto"
         glyph: direction > 0 ? "right" : "left"
+        glyphSize: down ? 16 : hovered ? 20 : 18
         hint: direction > 0 ? qsTr("Next photo") : qsTr("Previous photo")
         keyLabel: direction > 0 ? "→" : "←"
         enabled: direction > 0 ? window.session.index + 1 < window.session.count : window.session.index > 0
@@ -897,6 +935,7 @@ ApplicationWindow {
     }
     component MenuAction: PhotoButton {
         width: 240
+        height: window.shortWindow ? 32 : 36
         alignLeft: true
         glyphSize: 17
         labelLimit: 185
@@ -928,14 +967,42 @@ ApplicationWindow {
     Panel {
         id: options
         x: window.width - width - window.edge
+        margins: 6
         contentItem: Column {
             Caption {
-                visible: window.hasPhoto && !window.grid
+                visible: window.hasPhoto && !window.grid && !window.shortWindow
                 width: 240
                 padding: 10
                 color: "#bcffffff"
                 elide: Text.ElideMiddle
                 text: window.session.fileName
+            }
+            MenuAction {
+                visible: !window.grid && window.hasPhoto
+                glyph: "ccw"
+                text: qsTr("Rotate left")
+                onClicked: {
+                    window.session.rotate(-90);
+                    options.close();
+                }
+            }
+            MenuAction {
+                visible: !window.grid && window.hasPhoto
+                glyph: "cw"
+                text: qsTr("Rotate right")
+                onClicked: {
+                    window.session.rotate(90);
+                    options.close();
+                }
+            }
+            MenuAction {
+                visible: !window.grid && window.hasPhoto
+                glyph: "info"
+                text: qsTr("Photo information")
+                onClicked: {
+                    options.close();
+                    window.showArticle(false);
+                }
             }
             MenuAction {
                 visible: !window.grid && !window.shortWindow
@@ -1028,7 +1095,7 @@ ApplicationWindow {
                     font.pixelSize: 14
                     textFormat: TextEdit.PlainText
                     wrapMode: TextEdit.Wrap
-                    text: article.help ? qsTr("←  →     Previous / next photo\n−  +        Zoom out / in\n0  1         Fit / actual size\nR            Rotate right (Shift+R for left)\nH            Toggle favorite\nI             Photo information\nT            Toggle filmstrip\nSpace    Slideshow\nG           Grid / viewer\nF            Toggle fit to screen\nO           Open photo\nDelete   Move to trash…\nEsc        Go back or close\n\nScroll to zoom, drag to pan, or double-click to toggle actual size.") : window.session.details || window.session.fileName
+                    text: article.help ? qsTr("←  →     Previous / next photo\n−  +        Zoom out / in\n0  1         Fit / actual size\nR            Rotate right (Shift+R for left)\nH            Toggle favorite\nI             Photo information\nT            Toggle filmstrip\nSpace    Slideshow\nG           Grid / viewer\nF            Toggle fit to screen\nO           Open photo\nDelete   Move to trash…\nEsc        Go back or close\n\nDrag the photo to move it, even at fit. Press 0 to recenter. Scroll to zoom or double-click to toggle actual size.") : window.session.details || window.session.fileName
                 }
             }
         }

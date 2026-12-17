@@ -26,8 +26,9 @@ int Viewport::dockHeight() const
 {
     if (m_surface.height() <= 530)
         return 46;
-    const int caption = m_nativeMenuInset >= 0 && m_surface.width() <= 740 ? 18 : 0;
-    return (m_filmstrip ? 78 : 46) + caption;
+    if (!m_filmstrip)
+        return 46;
+    return m_surface.width() <= 740 ? 116 : 78;
 }
 
 int Viewport::bottomInset() const
@@ -47,7 +48,8 @@ double Viewport::fitScale() const
     const double width = m_surface.width();
     const double height = m_surface.height();
     const double margin = width < 740 ? 16 : std::min(260., width * .2);
-    const double reserved = headerHeight() + bottomInset();
+    // Keep the photo centered on screen while clearing both control areas.
+    const double reserved = 2 * std::max(headerHeight(), bottomInset());
     const auto size = rotatedSize();
     return std::min({1., std::max(1., width - (m_immersive ? 0 : margin)) / size.width(),
                      std::max(1., height - (m_immersive ? 0 : reserved)) / size.height()});
@@ -55,19 +57,18 @@ double Viewport::fitScale() const
 
 void Viewport::layout()
 {
-    const auto fit = fitScale();
     if (m_fitting)
-        m_scale = fit;
+        m_scale = fitScale();
     const auto size = rotatedSize();
-    const double dx = std::max(0., (size.width() * m_scale - m_surface.width()) / 2);
-    const double dy = (size.height() * m_scale - m_surface.height()) / 2;
-    m_pan.setX(std::clamp(m_pan.x(), -dx, dx));
-    // Fit between the controls until the image reaches the window edges.
-    if (dy < 0) {
-        const double offset = m_immersive ? 0 : (headerHeight() - bottomInset()) / 2.;
-        m_pan.setY(std::clamp(offset, dy, -dy));
-    } else {
-        m_pan.setY(std::clamp(m_pan.y(), -dy, dy));
+    const double width = size.width() * m_scale;
+    const double height = size.height() * m_scale;
+    if (!m_fitting || m_repositioned) {
+        // Preserve the zoom anchor even when the photo fits. Keep a portion reachable.
+        const double dx = std::max(0., (m_surface.width() + width) / 2 - std::min(48., width));
+        const double dy = (m_surface.height() + height) / 2 - std::min(48., height);
+        m_pan.setX(std::clamp(m_pan.x(), -dx, dx));
+        m_pan.setY(std::clamp(m_pan.y(), std::min(0., headerHeight() - dy),
+                              std::max(0., dy - dockHeight())));
     }
     emit geometryChanged();
 }
@@ -86,6 +87,8 @@ void Viewport::setSource(QSize size)
         return;
     m_source = size;
     m_fitting = true;
+    m_repositioned = false;
+    m_pan = {};
     layout();
     // Automatic slide changes are not user activity.
     if (!m_immersive)
@@ -97,6 +100,7 @@ void Viewport::setRotation(int degrees)
     if (m_rotation == degrees)
         return;
     m_rotation = degrees;
+    m_repositioned = false;
     m_pan = {};
     layout();
 }
@@ -128,6 +132,8 @@ void Viewport::setNativeMenuInset(int inset)
 void Viewport::fit()
 {
     m_fitting = true;
+    m_repositioned = false;
+    m_pan = {};
     layout();
     wake();
 }
@@ -143,7 +149,7 @@ void Viewport::zoomBy(double factor, QPointF anchor)
         return;
     const double fitted = fitScale();
     const double next = std::clamp(m_scale * factor, std::min(.1, fitted), 5.);
-    if (m_scale > fitted && next <= fitted) {
+    if (m_scale > fitted && (next <= fitted || qFuzzyCompare(next, fitted))) {
         fit();
         return;
     }
@@ -156,11 +162,12 @@ void Viewport::zoomBy(double factor, QPointF anchor)
 
 void Viewport::panBy(QPointF delta)
 {
-    if (m_scale <= fitScale())
+    if (m_source.isEmpty() || m_surface.isEmpty() || delta.isNull())
         return;
+    m_repositioned = true;
     m_pan += delta;
     layout();
-    show(Hidden);
+    show(m_scale > fitScale() ? Hidden : All);
 }
 
 void Viewport::show(Controls controls)
@@ -191,11 +198,13 @@ void Viewport::setPinned(bool value)
 
 void Viewport::pointerMoved(QPointF point)
 {
+    // Keep the dock open across small pointer reversals at its reveal boundary.
+    const int bottomMargin = m_controls == Bottom ? 34 : 18;
     if (m_scale <= fitScale())
         wake();
     else if (m_nativeMenuInset < 0 && point.y() <= headerHeight())
         show(Top);
-    else if (point.y() >= m_surface.height() - dockHeight() - 18)
+    else if (point.y() >= m_surface.height() - dockHeight() - bottomMargin)
         show(Bottom);
     else
         show(Hidden);
