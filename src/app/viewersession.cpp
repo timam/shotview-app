@@ -1,0 +1,534 @@
+#include "viewersession.h"
+#include "platform/motion.h"
+#include "platform/trash.h"
+#include <QDir>
+#include <QGuiApplication>
+#include <QRandomGenerator>
+#include <QScreen>
+#include <QtConcurrentRun>
+#ifdef Q_OS_MACOS
+#include <mach/mach.h>
+#elif defined(Q_OS_WIN)
+#include <qt_windows.h>
+#endif
+
+namespace {
+enum Role { Name = Qt::UserRole + 1, Thumbnail, Favorite, Paired };
+
+int cacheBudgetKiB()
+{
+    quint64 available = 1024 * 1024 * 1024;
+#ifdef Q_OS_MACOS
+    vm_statistics64_data_t stats{};
+    mach_msg_type_number_t length = HOST_VM_INFO64_COUNT;
+    const auto host = mach_host_self();
+    if (host_statistics64(host, HOST_VM_INFO64, reinterpret_cast<host_info64_t>(&stats),
+                          &length) == KERN_SUCCESS)
+        available = (quint64(stats.free_count) + stats.inactive_count) * vm_page_size;
+    mach_port_deallocate(mach_task_self(), host);
+#elif defined(Q_OS_WIN)
+    MEMORYSTATUSEX stats{};
+    stats.dwLength = sizeof(stats);
+    if (GlobalMemoryStatusEx(&stats))
+        available = stats.ullAvailPhys;
+#endif
+    return int(qBound<quint64>(16 * 1024, available / 8192, 256 * 1024));
+}
+
+QSize previewSize()
+{
+    int dimension = 2048;
+    if (qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
+        for (const auto screen : QGuiApplication::screens()) {
+            const auto size = screen->size();
+            dimension = qMax(dimension, qRound(qMax(size.width(), size.height())
+                                               * screen->devicePixelRatio()));
+        }
+    }
+    return {dimension, dimension};
+}
+
+DecodedPhoto decode(const QString &path, QSize bounds, const QColorSpace &target)
+{
+    DecodedPhoto result;
+    result.image = Imaging::load(path, bounds, &result.error, &result.original);
+    if (!result.image.isNull())
+        result.details = Imaging::details(path);
+    result.image = displayImage(std::move(result.image), target);
+    return result;
+}
+}
+
+ViewerSession::ViewerSession()
+{
+    m_pool.setMaxThreadCount(2);
+    m_cache.setMaxCost(cacheBudgetKiB());
+    m_timer.setInterval(1000 * qBound(1, m_settings.value("interval", 4).toInt(), 3600));
+    m_sort = qBound(0, m_settings.value("order", 0).toInt(), 2);
+    m_group = m_settings.value("group").toBool();
+    m_shuffle = m_settings.value("shuffle").toBool();
+    m_repeat = m_settings.value("repeat").toBool();
+    connect(&m_timer, &QTimer::timeout, this, &ViewerSession::advance);
+    connect(&m_animation, &Imaging::Animation::frameReady, this, &ViewerSession::showFrame);
+}
+
+int ViewerSession::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : count();
+}
+
+QHash<int, QByteArray> ViewerSession::roleNames() const
+{
+    return {{Name, "fileName"}, {Thumbnail, "thumbnail"}, {Favorite, "favorite"}, {Paired, "paired"}};
+}
+
+QVariant ViewerSession::data(const QModelIndex &item, int role) const
+{
+    if (!item.isValid() || item.row() >= count())
+        return {};
+    const auto &photo = m_photos.at(item.row());
+    switch (role) {
+    case Name: return QFileInfo(photo.path).fileName();
+    case Thumbnail:
+        return QString("image://photos/%1/").arg(m_profile) + QString::fromLatin1(
+            photo.key().toUtf8().toBase64(QByteArray::Base64UrlEncoding));
+    case Favorite: return m_stars.paths.contains(photo.path);
+    case Paired: return !photo.alternate.isEmpty();
+    default: return {};
+    }
+}
+
+QString ViewerSession::path() const
+{
+    return m_index < 0 ? QString() : m_photos.at(m_index).path;
+}
+
+QString ViewerSession::fileName() const { return QFileInfo(path()).fileName(); }
+QString ViewerSession::folderName() const { return QFileInfo(m_folder).fileName(); }
+bool ViewerSession::reducedMotion() const { return ::reducedMotion(); }
+bool ViewerSession::paired() const
+{
+    return m_index >= 0 && !m_photos.at(m_index).alternate.isEmpty();
+}
+
+bool ViewerSession::canSave() const
+{
+    return rotation() && !m_source.isEmpty() && !m_busy && Imaging::canSave(path());
+}
+
+void ViewerSession::openUrl(const QUrl &url)
+{
+    if (url.isLocalFile())
+        openPath(url.toLocalFile());
+    else
+        fail(tr("Choose a local photo."));
+}
+
+void ViewerSession::openFolder(const QUrl &url)
+{
+    if (!url.isLocalFile() || !QFileInfo(url.toLocalFile()).isDir())
+        return fail(tr("Choose an accessible local folder."));
+    m_timer.stop();
+    emit viewerRequested();
+    m_onlyStars = false;
+    m_folder = QDir(url.toLocalFile()).absolutePath();
+    resetAlbum({}, -1);
+    scan();
+}
+
+void ViewerSession::openPath(const QString &file)
+{
+    const QFileInfo info(file);
+    if (info.isDir())
+        return openFolder(QUrl::fromLocalFile(file));
+    if (file.isEmpty())
+        return;
+    if (!Imaging::extensions().contains(info.suffix().toLower()))
+        return fail(tr("Choose a supported photo format."));
+    m_timer.stop();
+    emit viewerRequested();
+    m_onlyStars = false;
+    m_folder = info.absolutePath();
+    resetAlbum({Photo(info.absoluteFilePath())}, 0);
+    scan();
+}
+
+void ViewerSession::resetAlbum(QList<Photo> photos, int target)
+{
+    beginResetModel();
+    m_photos = std::move(photos);
+    m_index = target;
+    m_seen.clear();
+    endResetModel();
+    if (count() < 2)
+        m_timer.stop();
+    load();
+}
+
+void ViewerSession::scan()
+{
+    const auto request = ++m_scan;
+    if (m_folder.isEmpty())
+        return;
+    (void)QtConcurrent::run(scanFolder, m_folder, m_sort, m_group, m_onlyStars, m_stars.paths)
+        .then(this, [this, request](QList<Photo> photos) {
+            if (request != m_scan)
+                return;
+            const auto selected = path();
+            int row = -1;
+            for (int i = 0; i < photos.size(); ++i) {
+                if (!selected.isEmpty() && photos[i].alternate == selected) {
+                    const auto other = photos[i].path;
+                    photos[i] = Photo(selected);
+                    photos[i].alternate = other;
+                }
+                if (photos[i].path == selected) {
+                    row = i;
+                    break;
+                }
+            }
+            if (row == -1) {
+                if (!selected.isEmpty() && !m_onlyStars && count() == 1) {
+                    // Keep the requested file open even when sibling access is denied.
+                    return;
+                }
+                const int next = photos.isEmpty() ? -1 : qBound(0, m_index, int(photos.size()) - 1);
+                resetAlbum(std::move(photos), next);
+                if (!count() && !m_onlyStars)
+                    fail(tr("No supported photos found. Check folder access."));
+                return;
+            }
+            // A sort or filter refresh must not authorize writes to unseen replacements.
+            photos[row].modified = m_photos.at(m_index).modified;
+            photos[row].bytes = m_photos.at(m_index).bytes;
+            beginResetModel();
+            m_photos = std::move(photos);
+            m_index = row;
+            m_seen.clear();
+            endResetModel();
+            if (count() < 2)
+                m_timer.stop();
+            emit stateChanged();
+            if (!m_busy)
+                preload();
+        });
+}
+
+void ViewerSession::select(int row)
+{
+    if (row < 0 || row >= count() || row == m_index)
+        return;
+    m_direction = row < m_index ? -1 : 1;
+    m_index = row;
+    if (!m_photos.at(row).unchanged()) {
+        m_angles.remove(path());
+        return retry();
+    }
+    load();
+}
+
+void ViewerSession::step(int delta)
+{
+    select(m_index + delta);
+}
+
+void ViewerSession::sendRowChanged()
+{
+    const auto row = createIndex(m_index, 0);
+    emit dataChanged(row, row);
+    emit stateChanged();
+}
+
+void ViewerSession::switchPair()
+{
+    if (!paired())
+        return;
+    const auto old = path();
+    auto &item = m_photos[m_index];
+    item = Photo(item.alternate);
+    item.alternate = old;
+    load();
+    sendRowChanged();
+}
+
+void ViewerSession::setDisplayProfile(const QColorSpace &target)
+{
+    if (target == m_frame->target)
+        return;
+    {
+        QMutexLocker lock(&m_frame->mutex);
+        m_frame->target = target;
+    }
+    ++m_profile;
+    m_cache.clear();
+    if (count()) {
+        emit dataChanged(createIndex(0, 0), createIndex(count() - 1, 0), {Thumbnail});
+        load();
+    }
+}
+
+void ViewerSession::showFrame(const QImage &image)
+{
+    {
+        QMutexLocker lock(&m_frame->mutex);
+        m_frame->image = image;
+    }
+    m_source = image.isNull() ? QString() : QString("image://photos/current/%1").arg(++m_sequence);
+    emit frameChanged();
+}
+
+void ViewerSession::load(bool full)
+{
+    const auto revision = ++m_revision;
+    m_pool.clear();
+    m_animation.stop();
+    m_error.clear();
+    m_busy = m_index >= 0;
+    if (!full) {
+        m_size = {};
+        m_details.clear();
+        m_full = false;
+        showFrame({});
+        emit pathChanged();
+    }
+    emit stateChanged();
+    if (!m_busy)
+        return;
+    const auto photo = m_photos.at(m_index);
+    const auto key = photo.key();
+    m_cache.setMaxCost(cacheBudgetKiB());
+    if (!full && photo.unchanged()) {
+        if (const auto hit = m_cache.object(key))
+            return display(*hit, false);
+    }
+    (void)QtConcurrent::run(&m_pool, decode, photo.path, full ? QSize() : previewSize(), m_frame->target)
+        .then(this, [this, revision, full, key](const DecodedPhoto &result) {
+            if (revision != m_revision)
+                return;
+            if (!full)
+                cache(key, result);
+            display(result, full);
+        });
+}
+
+void ViewerSession::display(const DecodedPhoto &result, bool full)
+{
+    m_busy = false;
+    if (!result.image.isNull()) {
+        m_size = result.original;
+        m_full = full || m_size == result.image.size();
+        m_details = result.details;
+        showFrame(result.image);
+        m_animation.start(path());
+        preload();
+    } else {
+        m_error = result.error.isEmpty() ? tr("Unable to open this photo.") : result.error;
+    }
+    emit stateChanged();
+}
+
+void ViewerSession::cache(const QString &key, const DecodedPhoto &photo)
+{
+    if (!photo.image.isNull())
+        m_cache.insert(key, new DecodedPhoto(photo), photo.image.sizeInBytes() / 1024 + 1);
+}
+
+void ViewerSession::preload()
+{
+    if (m_index < 0 || m_cache.maxCost() < 32 * 1024)
+        return;
+    for (const int offset : {m_direction, -m_direction, 2 * m_direction}) {
+        const int row = m_index + offset;
+        if (row < 0 || row >= count())
+            continue;
+        const auto item = m_photos.at(row);
+        if (m_cache.contains(item.key()))
+            continue;
+        (void)QtConcurrent::run(&m_pool, decode, item.path, previewSize(), m_frame->target)
+            .then(this, [this, revision = m_revision, key = item.key()](const DecodedPhoto &photo) {
+                if (revision == m_revision)
+                    cache(key, photo);
+            });
+        if (m_cache.maxCost() < 128 * 1024)
+            break;
+    }
+}
+
+void ViewerSession::zoomed(bool active)
+{
+    if (active && !m_full && !m_busy && !m_source.isEmpty()) {
+        if (!m_photos.at(m_index).unchanged())
+            return fail(tr("The file changed. Reopen it to zoom further."));
+        load(true);
+    }
+}
+
+void ViewerSession::retry()
+{
+    if (m_index >= 0) {
+        auto &photo = m_photos[m_index];
+        const auto other = photo.alternate;
+        if (!photo.unchanged())
+            m_angles.remove(path());
+        m_cache.remove(photo.key());
+        photo = Photo(photo.path);
+        photo.alternate = other;
+        load();
+        sendRowChanged();
+    } else {
+        scan();
+    }
+}
+
+void ViewerSession::fail(const QString &message)
+{
+    m_error = message;
+    emit stateChanged();
+}
+
+void ViewerSession::clearError() { fail({}); }
+
+void ViewerSession::toggleFavorite()
+{
+    if (m_index < 0)
+        return;
+    if (!m_stars.setFavorite(path(), !favorite()))
+        return fail(tr("Unable to update the local favorites database."));
+    sendRowChanged();
+    if (m_onlyStars)
+        scan();
+}
+
+void ViewerSession::toggleFavorites()
+{
+    m_onlyStars = !m_onlyStars;
+    m_timer.stop();
+    emit stateChanged();
+    scan();
+}
+
+void ViewerSession::rotate(int degrees)
+{
+    if (m_index < 0 || m_busy || degrees % 90)
+        return;
+    m_angles.insert(path(), (rotation() + degrees % 360 + 360) % 360);
+    emit stateChanged();
+}
+
+void ViewerSession::save()
+{
+    if (!canSave())
+        return fail(tr("Select a rotated, writable JPEG to save."));
+    if (!m_photos.at(m_index).unchanged())
+        return fail(tr("The file changed. Reopen it before saving."));
+    QString message;
+    if (!Imaging::saveRotation(path(), rotation(), &message))
+        return fail(message);
+    m_angles.remove(path());
+    retry();
+    scan();
+}
+
+void ViewerSession::trash()
+{
+    if (m_index < 0 || m_busy || m_source.isEmpty())
+        return;
+    const auto current = path();
+    if (!m_photos.at(m_index).unchanged())
+        return fail(tr("The file changed. Reopen it before deleting."));
+    QString message;
+    if (!moveToTrash(current, &message))
+        return fail(message);
+    m_timer.stop();
+    m_angles.remove(current);
+    const bool starFailed = favorite() && !m_stars.setFavorite(current, false);
+    auto items = m_photos;
+    if (paired())
+        items[m_index] = Photo(items.at(m_index).alternate);
+    else
+        items.removeAt(m_index);
+    const int next = qMin(m_index, int(items.size()) - 1);
+    resetAlbum(std::move(items), next);
+    ++m_scan;
+    if (starFailed)
+        fail(tr("Moved to Trash, but the favorite could not be removed."));
+}
+
+void ViewerSession::togglePlay()
+{
+    if (playing())
+        m_timer.stop();
+    else if (count() > 1) {
+        m_seen.clear();
+        m_timer.start();
+    }
+    emit stateChanged();
+}
+
+void ViewerSession::setActive(bool active)
+{
+    if (!active && playing())
+        togglePlay();
+}
+
+void ViewerSession::advance()
+{
+    if (m_busy)
+        return;
+    if (m_shuffle) {
+        m_seen.insert(m_index);
+        if (m_seen.size() >= count()) {
+            if (!m_repeat)
+                return togglePlay();
+            m_seen = {m_index};
+        }
+        int row = QRandomGenerator::global()->bounded(count());
+        while (m_seen.contains(row))
+            row = (row + 1) % count();
+        select(row);
+    } else if (m_index + 1 < count()) {
+        step(1);
+    } else if (m_repeat) {
+        select(0);
+    } else {
+        togglePlay();
+    }
+}
+
+void ViewerSession::setInterval(int seconds)
+{
+    m_timer.setInterval(qBound(1, seconds, 3600) * 1000);
+    m_settings.setValue("interval", interval());
+    emit preferencesChanged();
+}
+
+void ViewerSession::setSortMode(int order)
+{
+    m_sort = qBound(0, order, 2);
+    m_settings.setValue("order", m_sort);
+    emit preferencesChanged();
+    scan();
+}
+
+void ViewerSession::setGroupRaw(bool group)
+{
+    m_group = group;
+    m_settings.setValue("group", group);
+    emit preferencesChanged();
+    scan();
+}
+
+void ViewerSession::setShuffle(bool shuffle)
+{
+    m_shuffle = shuffle;
+    m_seen.clear();
+    m_settings.setValue("shuffle", shuffle);
+    emit preferencesChanged();
+}
+
+void ViewerSession::setRepeat(bool repeat)
+{
+    m_repeat = repeat;
+    m_settings.setValue("repeat", repeat);
+    emit preferencesChanged();
+}

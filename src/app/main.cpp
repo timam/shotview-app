@@ -1,0 +1,94 @@
+#include "app/viewersession.h"
+#include "platform/desktop.h"
+#include "platform/singleinstance.h"
+
+#include <QColorSpace>
+#include <QCommandLineParser>
+#include <QDir>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QIcon>
+#include <QQmlApplicationEngine>
+#include <QQuickImageProvider>
+#include <QQuickWindow>
+#include <QStandardPaths>
+#include <QScreen>
+#include <QSurfaceFormat>
+
+#ifdef Q_OS_WIN
+QColorSpace monitorProfile(const QString &device);
+#endif
+
+int main(int argc, char **argv)
+{
+    auto format = QSurfaceFormat::defaultFormat();
+#ifdef Q_OS_MACOS
+    format.setColorSpace(QColorSpace::DisplayP3);
+#else
+    format.setColorSpace(QColorSpace::SRgb);
+#endif
+    QSurfaceFormat::setDefaultFormat(format);
+    QQuickWindow::setDefaultAlphaBuffer(true);
+    QGuiApplication app(argc, argv);
+    app.setWindowIcon(QIcon(":/qt/qml/VShot/icons/mark.svg"));
+    app.setOrganizationName("SyncShot");
+    app.setApplicationName("VShot");
+
+    QCommandLineParser parser;
+    parser.addHelpOption();
+    parser.addOption({"windowed", "Start in a regular window."});
+    parser.addPositionalArgument("photo", "Open a local photo.", "[photo ...]");
+    parser.process(app);
+    const auto files = parser.positionalArguments();
+    const QString path = files.isEmpty() ? QString() : QFileInfo(files.last()).absoluteFilePath();
+    const QString directory = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    if (directory.isEmpty() || !QDir().mkpath(directory)) {
+        qCritical("Cannot create VShot's application data folder. Check its permissions.");
+        return 1;
+    }
+    SingleInstance instance(directory);
+    switch (instance.start(path)) {
+    case SingleInstance::Failed:
+        qCritical("Cannot contact VShot. Close any running viewer and try again.");
+        return 1;
+    case SingleInstance::Forwarded:
+        return 0;
+    case SingleInstance::Primary:
+        break;
+    }
+
+    ViewerSession session;
+    QQmlApplicationEngine engine;
+    engine.addImageProvider("photos", session.imageProvider());
+    engine.setInitialProperties({{"session", QVariant::fromValue(&session)}});
+    engine.loadFromModule("VShot", "Main");
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+    if (!window)
+        return 1;
+
+    Desktop desktop(*window);
+    QObject::connect(&session, &ViewerSession::closeRequested, window, &QWindow::close);
+    QObject::connect(&session, &ViewerSession::windowToggleRequested, &desktop, &Desktop::toggle);
+    QObject::connect(&app, &QGuiApplication::applicationStateChanged, &session,
+                     [&session](Qt::ApplicationState state) {
+                         session.setActive(state == Qt::ApplicationActive);
+                     });
+    QObject::connect(&instance, &SingleInstance::openRequested, &desktop,
+                     [&](const QString &file) {
+                         if (!file.isEmpty())
+                             session.openPath(file);
+                         desktop.activate();
+                     });
+    desktop.show(parser.isSet("windowed"));
+#ifdef Q_OS_WIN
+    const auto updateProfile = [&session](QScreen *screen) {
+        if (screen)
+            session.setDisplayProfile(monitorProfile(screen->name()));
+    };
+    QObject::connect(window, &QWindow::screenChanged, &session, updateProfile);
+    updateProfile(window->screen());
+#endif
+    session.setActive(app.applicationState() == Qt::ApplicationActive);
+    instance.ready();
+    return app.exec();
+}

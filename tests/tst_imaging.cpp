@@ -1,0 +1,283 @@
+#include "imaging/imaging.h"
+
+#include <QColorSpace>
+#include <QDir>
+#include <QFile>
+#include <QImageReader>
+#include <QImageWriter>
+#include <QTemporaryDir>
+#include <QSignalSpy>
+#include <QTest>
+#include <QTransform>
+#include <QtConcurrentRun>
+
+#include <utility>
+
+class ImagingTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void samplePhotos()
+    {
+        const QDir dir(SAMPLE_DIR);
+        const auto names = dir.entryList({"*.jpg"});
+        QCOMPARE(names.size(), 13);
+        for (const auto &name : names) {
+            QString error;
+            const QString path = dir.filePath(name);
+            const auto image = Imaging::load(path, {128, 128}, &error);
+            QVERIFY2(!image.isNull(), qPrintable(error));
+            QVERIFY(image.width() <= 128 && image.height() <= 128);
+            QVERIFY(image.colorSpace().isValid());
+            QVERIFY(Imaging::details(path).contains(name));
+        }
+    }
+
+    void colorAndScale()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("photo.png");
+        QImage image(40, 20, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        image.setColorSpace(QColorSpace::DisplayP3);
+        QVERIFY(image.save(path));
+        const auto loaded = Imaging::load(path, {80, 60}, nullptr);
+        QCOMPARE(loaded.size(), image.size());
+        QCOMPARE(loaded.colorSpace(), image.colorSpace());
+        QCOMPARE(Imaging::load(path, {24, 24}, nullptr).size(), QSize(24, 12));
+    }
+
+    void bitmapAndTiff()
+    {
+        QTemporaryDir dir;
+        QImage image(40, 20, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        for (const auto &suffix : {"bmp", "tiff"}) {
+            if (!QImageWriter::supportedImageFormats().contains(suffix))
+                QFAIL("Image plugin unavailable");
+            const auto path = dir.filePath(QString("test.") + suffix);
+            QVERIFY(image.save(path));
+            const auto decoded = Imaging::load(path, {}, nullptr);
+            QCOMPARE(decoded.size(), image.size());
+            QCOMPARE(decoded.pixelColor(0, 0), QColor(Qt::red));
+        }
+    }
+
+    void heif_data()
+    {
+        QTest::addColumn<QString>("suffix");
+        QTest::addColumn<QByteArray>("bytes");
+        // Solid red RGB test patterns encoded with heif-enc.
+        QTest::newRow("avif") << QString("avif") << QByteArray::fromBase64(
+            "AAAAHGZ0eXBhdmlmAAAAAG1pZjFhdmlmbWlhZgAAAOptZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0"
+            "AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAAEAAQAAAAABDgABAAAAAAAAACkAAAAjaWluZgAAAAAA"
+            "AQAAABVpbmZlAgAAAAABAABhdjAxAAAAAA5waXRtAAAAAAABAAAAamlwcnAAAABLaXBjbwAAAAxhdjFD"
+            "gQAMAAAAABNjb2xybmNseAABAA0ABoAAAAAUaXNwZQAAAAAAAAAgAAAAGAAAABBwaXhpAAAAAAMICAgA"
+            "AAAXaXBtYQAAAAAAAAABAAEEgQIDBAAAADFtZGF0EgAKCRgRP3aICGg0IDIaGUeHhiGHnnnmgAAAizy9"
+            "aoPNStwI9GqGgYg=");
+        QTest::newRow("heic") << QString("heic") << QByteArray::fromBase64(
+            "AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAAAVVtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0"
+            "AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAAEAAQAAAAABeQABAAAAAAAAACkAAAAjaWluZgAAAAAA"
+            "AQAAABVpbmZlAgAAAAABAABodmMxAAAAAA5waXRtAAAAAAABAAAA1WlwcnAAAAC2aXBjbwAAAHdodmND"
+            "AQNwAAAAkAAAAAAAHvAA/P34+AAADwNgAAEAGEABDAH//wNwAAADAJAAAAMAAAMAHroCQGEAAQAqQgEB"
+            "A3AAAAMAkAAAAwAAAwAeoBAgIFlupJKa5uAhoMCAAAAMgAAAAwCEYgABAAdEAcFysCJAAAAAE2NvbHJu"
+            "Y2x4AAEADQAGgAAAABRpc3BlAAAAAAAAAIAAAACAAAAAEHBpeGkAAAAAAwgICAAAABdpcG1hAAAAAAAA"
+            "AAEAAQSBAgMEAAAAMW1kYXQAAAAlKAGvE4DmqHDT//4mlH/9OueH6eXS0nm9kO5rs7ZgRS2lAAAPmA==");
+    }
+
+    void heif()
+    {
+        QFETCH(QString, suffix);
+        QFETCH(QByteArray, bytes);
+        QTemporaryDir dir;
+        const auto path = dir.filePath("test." + suffix);
+        QFile file(path);
+        QVERIFY(file.open(QFile::WriteOnly));
+        QCOMPARE(file.write(bytes), bytes.size());
+        file.close();
+        QString error;
+        const auto photo = Imaging::load(path, {}, &error);
+        if (photo.isNull()) {
+            QVERIFY(error.contains("HEIF/AVIF"));
+            QFAIL("HEIF/AVIF codec unavailable");
+        }
+        QCOMPARE(photo.size(), suffix == "heic" ? QSize(128, 128) : QSize(32, 24));
+        QVERIFY(photo.pixelColor(0, 0).red() > 240);
+    }
+
+    void metadata()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("camera.jpg");
+        QImage image(4, 4, QImage::Format_RGB32);
+        image.fill(Qt::green);
+        QVERIFY(image.save(path));
+        QFile file(path);
+        QVERIFY(file.open(QFile::ReadWrite));
+        auto jpeg = file.readAll();
+        // TIFF IFD0 with one inline ASCII camera make.
+        jpeg.insert(2, QByteArray::fromHex(
+            "ffe100224578696600004d4d002a000000080001010f0002000000045154360000000000"));
+        QVERIFY(file.seek(0));
+        QCOMPARE(file.write(jpeg), jpeg.size());
+        file.close();
+        QVERIFY(Imaging::details(path).contains("Camera  QT6"));
+    }
+
+    void rotation()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("disposable.jpg");
+        QImage source(24, 12, QImage::Format_RGB32);
+        source.fill(Qt::green);
+        source.setPixelColor(0, 0, Qt::blue);
+        source.setColorSpace(QColorSpace::DisplayP3);
+        source.setText("Description", "preserve");
+        QVERIFY(source.save(path));
+        QVERIFY(Imaging::canSave(path));
+
+        QString error;
+        QFile file(path);
+        QVERIFY(file.open(QFile::ReadOnly));
+        const auto original = file.readAll();
+        file.close();
+        const QImage before = Imaging::load(path, {}, &error);
+        QVERIFY2(Imaging::saveRotation(path, 90, &error), qPrintable(error));
+        const QImage after = Imaging::load(path, {}, &error);
+        QSize fullSize;
+        QCOMPARE(Imaging::load(path, {20, 10}, &error, &fullSize).size(), QSize(5, 10));
+        QCOMPARE(fullSize, QSize(12, 24));
+        QCOMPARE(after, before.transformed(QTransform().rotate(90)));
+        QCOMPARE(after.colorSpace(), before.colorSpace());
+        QCOMPARE(after.text("Description"), before.text("Description"));
+        QVERIFY2(Imaging::saveRotation(path, -90, &error), qPrintable(error));
+        QCOMPARE(Imaging::load(path, {}, &error), before);
+        QVERIFY(file.open(QFile::ReadOnly));
+        auto restored = file.readAll();
+        const int app1 = restored.indexOf("Exif") - 4;
+        QVERIFY(app1 >= 0);
+        restored.remove(app1, 36);
+        QCOMPARE(restored, original);
+        file.close();
+
+        // An existing EXIF block with an invalid IFD pointer must be left intact.
+        auto damaged = original;
+        damaged.insert(2, QByteArray::fromHex("ffe1001045786966000049492a00ffffffff"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QCOMPARE(file.write(damaged), damaged.size());
+        file.close();
+        QVERIFY(!Imaging::saveRotation(path, 90, &error));
+        QVERIFY(file.open(QFile::ReadOnly));
+        QCOMPARE(file.readAll(), damaged);
+    }
+
+    void rawOnWorker()
+    {
+        // A synthetic 64 × 64 Bayer DNG with two brightness levels and no embedded preview.
+        const auto bytes = qUncompress(QByteArray::fromBase64(
+            "AAAiAHic7c/NDsFAFIbhb6Yi2PhnQ0LsXAU7tgSJq2m650JcyFwWpjqN2VjQxOo9k0m/tHPOM91ul2pI"
+            "GumumoxCmSKv8hhla5JX7vidhJzvesiLVGob6ydJx/1GnZB365O6YY6s1It6h1EeRda4PD+TJtGZS5bk"
+            "I/y2umbmNd9f0vZckX2b+mX2DQP3vsPUFTMfD2nuWmr6nPoXZ1fMH+rfVf6VPjy/+f5THSquW8WFj4+P"
+            "j4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+PX9l/AmecCiM="));
+        QTemporaryDir dir;
+        const auto path = dir.filePath("pattern.dng");
+        QFile file(path);
+        QVERIFY(file.open(QFile::WriteOnly));
+        QCOMPARE(file.write(bytes), bytes.size());
+        file.close();
+        auto job = QtConcurrent::run([path] {
+            QString error;
+            auto image = Imaging::load(path, {}, &error);
+            return std::pair(image, error);
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(job.isFinished(), 10000);
+        const auto [image, error] = job.result();
+        if (error.contains("Install LibRaw"))
+            QFAIL("LibRaw unavailable");
+        QVERIFY2(!image.isNull(), qPrintable(error));
+        QCOMPARE(image.size(), QSize(64, 64));
+        QVERIFY(qGray(image.pixel(48, 32)) > qGray(image.pixel(16, 32)));
+    }
+
+    void invalidRawOnWorker()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("invalid.dng");
+        QVERIFY(QFile::copy(QString(SAMPLE_DIR) + "/IMG_2845.jpg", path));
+        auto job = QtConcurrent::run([path] {
+            QString error;
+            return Imaging::load(path, {}, &error).isNull() && !error.isEmpty();
+        });
+        QTRY_VERIFY(job.isFinished());
+        QVERIFY(job.result());
+    }
+
+    void rejectInvalidInput()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("invalid.jpg");
+        QFile file(path);
+        QVERIFY(file.open(QFile::WriteOnly));
+        QCOMPARE(file.write("invalid"), 7);
+        file.close();
+        QString error;
+        QVERIFY(Imaging::load(path, {}, &error).isNull());
+        QVERIFY(!error.isEmpty());
+        QVERIFY(!Imaging::saveRotation(path, 90, &error));
+        QVERIFY(!error.isEmpty());
+        QVERIFY(file.open(QFile::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("invalid"));
+    }
+
+    void animation_data()
+    {
+        QTest::addColumn<QString>("suffix");
+        QTest::addColumn<QByteArray>("bytes");
+        // Two 1 × 1 frames, red then blue, looping at 50 ms per frame.
+        QTest::newRow("gif") << QString("gif") << QByteArray::fromBase64(
+            "R0lGODlhAQABAIAAAP8AAAAA/yH/C05FVFNDQVBFMi4wAwEAAAAh+QQABQAAACwAAAAAAQABAAAC"
+            "AkQBACH5BAAFAAAALAAAAAABAAEAAAICTAEAOw==");
+        QTest::newRow("webp") << QString("webp") << QByteArray::fromBase64(
+            "UklGRoQAAABXRUJQVlA4WAoAAAACAAAAAAAAAAAAQU5JTQYAAAAAAAAAAABBTk1GKAAAAAAAAAAAA"
+            "AAAAAAAADIAAAJWUDhMDwAAAC8AAAAABxD9j/4HIqL/AQBBTk1GKAAAAAAAAAAAAAAAAAAAADIAA"
+            "AJWUDhMDwAAAC8AAAAABxDR//4HIqL/AQA=");
+        QTest::newRow("apng") << QString("png") << QByteArray::fromBase64(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACGFjVEwAAAACAAAAAPONk3AAAAAaZmNU"
+            "TAAAAAAAAAABAAAAAQAAAAAAAAAAAAEAFAAATMe+qgAAAA1JREFUeJxj+M/A8B8ABQAB/4mZPR0AAAAa"
+            "ZmNUTAAAAAEAAAABAAAAAQAAAAAAAAAAAAEAFAAA17RUfgAAABFmZEFUAAAAAnicY2Bg+P8fAAMCAf/1"
+            "e6XXAAAAAElFTkSuQmCC");
+    }
+
+    void animation()
+    {
+        QFETCH(QString, suffix);
+        QFETCH(QByteArray, bytes);
+        if (!QImageReader::supportedImageFormats().contains(suffix.toLatin1()))
+            QFAIL("Image plugin unavailable");
+        QTemporaryDir dir;
+        const QString path = dir.filePath("animation." + suffix);
+        QFile file(path);
+        QVERIFY(file.open(QFile::WriteOnly));
+        QCOMPARE(file.write(bytes), bytes.size());
+        file.close();
+        QString error;
+        QVERIFY(!Imaging::saveRotation(path, 90, &error));
+        Imaging::Animation animation;
+        QSignalSpy frames(&animation, &Imaging::Animation::frameReady);
+        animation.start(path);
+        QTRY_VERIFY_WITH_TIMEOUT(frames.size() >= 3, 2000);
+        animation.stop();
+        QCOMPARE(frames.at(0).first().value<QImage>().pixelColor(0, 0), QColor(Qt::red));
+        QCOMPARE(frames.at(1).first().value<QImage>().pixelColor(0, 0), QColor(Qt::blue));
+        QCOMPARE(frames.at(2).first().value<QImage>().pixelColor(0, 0), QColor(Qt::red));
+        const auto count = frames.size();
+        QTest::qWait(120);
+        QCOMPARE(frames.size(), count);
+        QVERIFY(file.open(QFile::ReadOnly));
+        QCOMPARE(file.readAll(), bytes);
+    }
+};
+
+QTEST_GUILESS_MAIN(ImagingTest)
+#include "tst_imaging.moc"

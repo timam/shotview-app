@@ -1,0 +1,36 @@
+#pragma once
+
+#include <QImage>
+#include <QObject>
+#include <QSize>
+#include <QString>
+#include <QStringList>
+#include <QTimer>
+
+namespace Imaging {
+
+// An empty maximum requests native pixels. originalSize includes EXIF orientation.
+// Results retain the source color space. Untagged images are treated as sRGB.
+QImage load(const QString &path, QSize maxSize, QString *error, QSize *originalSize = nullptr);
+QString details(const QString &path);
+QStringList extensions();
+// The final JPEG layout and file contents are checked again before atomic replacement.
+bool canSave(const QString &path);
+bool saveRotation(const QString &path, int clockwiseDegrees, QString *error);
+
+class Animation final : public QObject
+{
+    Q_OBJECT
+public:
+    using QObject::QObject;
+    void start(const QString &path);
+    void stop();
+
+signals:
+    void frameReady(const QImage &image);
+
+private:
+    QTimer *m_playback = nullptr;
+};
+
+} // namespace Imaging

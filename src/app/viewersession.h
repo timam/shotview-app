@@ -1,0 +1,144 @@
+#pragma once
+
+#include "imaging/imaging.h"
+#include "models/album.h"
+#include "models/photoprovider.h"
+
+#include <QAbstractListModel>
+#include <QCache>
+#include <QSettings>
+#include <QThreadPool>
+#include <QTimer>
+#include <QUrl>
+
+struct DecodedPhoto {
+    QImage image;
+    QSize original;
+    QString error;
+    QString details;
+};
+
+class ViewerSession : public QAbstractListModel
+{
+    Q_OBJECT
+    Q_PROPERTY(QObject *photos READ photos CONSTANT)
+    Q_PROPERTY(QString path READ path NOTIFY pathChanged)
+    Q_PROPERTY(QString folderName READ folderName NOTIFY stateChanged)
+    Q_PROPERTY(QString fileName READ fileName NOTIFY pathChanged)
+    Q_PROPERTY(QString imageSource READ imageSource NOTIFY frameChanged)
+    Q_PROPERTY(QString details READ details NOTIFY stateChanged)
+    Q_PROPERTY(QString error READ error NOTIFY stateChanged)
+    Q_PROPERTY(QSize imageSize READ imageSize NOTIFY stateChanged)
+    Q_PROPERTY(int index READ index NOTIFY stateChanged)
+    Q_PROPERTY(int count READ count NOTIFY stateChanged)
+    Q_PROPERTY(int rotation READ rotation NOTIFY stateChanged)
+    Q_PROPERTY(bool favorite READ favorite NOTIFY stateChanged)
+    Q_PROPERTY(bool favoritesOnly READ favoritesOnly NOTIFY stateChanged)
+    Q_PROPERTY(bool paired READ paired NOTIFY stateChanged)
+    Q_PROPERTY(bool playing READ playing NOTIFY stateChanged)
+    Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
+    Q_PROPERTY(bool canSave READ canSave NOTIFY stateChanged)
+    Q_PROPERTY(bool reducedMotion READ reducedMotion CONSTANT)
+    Q_PROPERTY(int interval READ interval WRITE setInterval NOTIFY preferencesChanged)
+    Q_PROPERTY(int sortMode READ sortMode WRITE setSortMode NOTIFY preferencesChanged)
+    Q_PROPERTY(bool groupRaw READ groupRaw WRITE setGroupRaw NOTIFY preferencesChanged)
+    Q_PROPERTY(bool shuffle READ shuffle WRITE setShuffle NOTIFY preferencesChanged)
+    Q_PROPERTY(bool repeat READ repeat WRITE setRepeat NOTIFY preferencesChanged)
+
+public:
+    ViewerSession();
+    void openPath(const QString &file);
+    void setActive(bool active);
+    void setDisplayProfile(const QColorSpace &target);
+    QQuickImageProvider *imageProvider() { return new PhotoProvider(m_frame); }
+    QObject *photos() { return this; }
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &item, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    QString path() const;
+    QString folderName() const;
+    QString fileName() const;
+    QString imageSource() const { return m_source; }
+    QString details() const { return m_details; }
+    QString error() const { return m_error; }
+    QSize imageSize() const { return m_size; }
+    int index() const { return m_index; }
+    int count() const { return m_photos.size(); }
+    int rotation() const { return m_angles.value(path()); }
+    bool favorite() const { return m_stars.paths.contains(path()); }
+    bool favoritesOnly() const { return m_onlyStars; }
+    bool paired() const;
+    bool playing() const { return m_timer.isActive(); }
+    bool busy() const { return m_busy; }
+    bool canSave() const;
+    bool reducedMotion() const;
+    int interval() const { return m_timer.interval() / 1000; }
+    int sortMode() const { return m_sort; }
+    bool groupRaw() const { return m_group; }
+    bool shuffle() const { return m_shuffle; }
+    bool repeat() const { return m_repeat; }
+    void setInterval(int seconds);
+    void setSortMode(int order);
+    void setGroupRaw(bool group);
+    void setShuffle(bool shuffle);
+    void setRepeat(bool repeat);
+
+    Q_INVOKABLE void openUrl(const QUrl &url);
+    Q_INVOKABLE void openFolder(const QUrl &url);
+    Q_INVOKABLE void select(int row);
+    Q_INVOKABLE void step(int delta);
+    Q_INVOKABLE void toggleFavorite();
+    Q_INVOKABLE void toggleFavorites();
+    Q_INVOKABLE void rotate(int degrees);
+    Q_INVOKABLE void save();
+    Q_INVOKABLE void trash();
+    Q_INVOKABLE void togglePlay();
+    Q_INVOKABLE void toggleWindow() { emit windowToggleRequested(); }
+    Q_INVOKABLE void switchPair();
+    Q_INVOKABLE void retry();
+    Q_INVOKABLE void closeViewer() { emit closeRequested(); }
+    Q_INVOKABLE void clearError();
+    Q_INVOKABLE void zoomed(bool active);
+
+signals:
+    void viewerRequested();
+    void pathChanged();
+    void stateChanged();
+    void frameChanged();
+    void preferencesChanged();
+    void windowToggleRequested();
+    void closeRequested();
+
+private:
+    void scan();
+    void resetAlbum(QList<Photo> photos, int target);
+    void load(bool full = false);
+    void display(const DecodedPhoto &result, bool full);
+    void showFrame(const QImage &image);
+    void preload();
+    void advance();
+    void fail(const QString &message);
+    void cache(const QString &key, const DecodedPhoto &photo);
+    void sendRowChanged();
+
+    FavoritesStore m_stars;
+    QSettings m_settings;
+    QList<Photo> m_photos;
+    QHash<QString, int> m_angles;
+    QString m_folder, m_source, m_error, m_details;
+    QSize m_size;
+    int m_index = -1;
+    int m_direction = 1;
+    int m_sort = 0;
+    bool m_onlyStars = false, m_group = false, m_shuffle = false, m_repeat = false;
+    bool m_busy = false, m_full = false;
+    quint64 m_profile = 0;
+    quint64 m_scan = 0, m_revision = 0, m_sequence = 0;
+    std::shared_ptr<DisplayFrame> m_frame = std::make_shared<DisplayFrame>();
+    Imaging::Animation m_animation;
+    QTimer m_timer;
+    QSet<int> m_seen;
+    QCache<QString, DecodedPhoto> m_cache;
+    QThreadPool m_pool;
+};

@@ -1,0 +1,83 @@
+#pragma once
+
+#include <QObject>
+#include <QPointF>
+#include <QSize>
+#include <QTimer>
+#include <QtQml/qqmlregistration.h>
+
+class Viewport : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(QSize surface READ surface WRITE setSurface NOTIFY geometryChanged)
+    Q_PROPERTY(QSize source READ source WRITE setSource NOTIFY geometryChanged)
+    Q_PROPERTY(int rotation READ rotation WRITE setRotation NOTIFY geometryChanged)
+    Q_PROPERTY(bool immersive READ immersive WRITE setImmersive NOTIFY geometryChanged)
+    Q_PROPERTY(bool filmstrip READ filmstrip WRITE setFilmstrip NOTIFY geometryChanged)
+    Q_PROPERTY(bool pinned READ pinned WRITE setPinned NOTIFY pinnedChanged)
+    Q_PROPERTY(int headerHeight READ headerHeight NOTIFY geometryChanged)
+    Q_PROPERTY(int dockHeight READ dockHeight NOTIFY geometryChanged)
+    Q_PROPERTY(double arrowInset READ arrowInset NOTIFY geometryChanged)
+    Q_PROPERTY(double scale READ scale NOTIFY geometryChanged)
+    Q_PROPERTY(double fitScale READ fitScale NOTIFY geometryChanged)
+    Q_PROPERTY(QPointF center READ center NOTIFY geometryChanged)
+    Q_PROPERTY(Controls controls READ controls NOTIFY controlsChanged)
+
+public:
+    enum Controls { Hidden, All, Top, Bottom, Left, Right };
+    Q_ENUM(Controls)
+
+    explicit Viewport(QObject *parent = nullptr);
+
+    QSize surface() const { return m_surface; }
+    QSize source() const { return m_source; }
+    int rotation() const { return m_rotation; }
+    bool immersive() const { return m_immersive; }
+    bool filmstrip() const { return m_filmstrip; }
+    bool pinned() const { return m_pinned; }
+    int headerHeight() const;
+    int dockHeight() const;
+    double arrowInset() const;
+    double scale() const { return m_scale; }
+    double fitScale() const;
+    QPointF center() const { return QPointF(m_surface.width(), m_surface.height()) / 2 + m_pan; }
+    Controls controls() const { return m_controls; }
+
+    void setSurface(QSize size);
+    void setSource(QSize size);
+    void setRotation(int degrees);
+    void setImmersive(bool value);
+    void setFilmstrip(bool value);
+    void setPinned(bool value);
+
+    Q_INVOKABLE void fit();
+    Q_INVOKABLE void actualSize();
+    Q_INVOKABLE void zoomBy(double factor, QPointF anchor);
+    Q_INVOKABLE void panBy(QPointF delta);
+    Q_INVOKABLE void pointerMoved(QPointF point);
+    Q_INVOKABLE void wake();
+
+signals:
+    void geometryChanged();
+    void controlsChanged();
+    void pinnedChanged();
+
+private:
+    int bottomInset() const;
+    QSize rotatedSize() const;
+    void layout();
+    void show(Controls controls);
+
+    QSize m_surface;
+    QSize m_source;
+    int m_rotation = 0;
+    bool m_immersive = false;
+    bool m_filmstrip = true;
+    bool m_pinned = false;
+    bool m_fitting = true;
+    double m_scale = 1;
+    QPointF m_pan;
+    Controls m_controls = All;
+    QTimer m_idle;
+};
