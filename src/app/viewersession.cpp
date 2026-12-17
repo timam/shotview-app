@@ -48,12 +48,14 @@ QSize previewSize()
     return {dimension, dimension};
 }
 
-DecodedPhoto decode(const QString &path, QSize bounds, const QColorSpace &target)
+DecodedPhoto decode(const Photo &photo, QSize bounds, const QColorSpace &target)
 {
     DecodedPhoto result;
-    result.image = Imaging::load(path, bounds, &result.error, &result.original);
+    result.image = Imaging::load(photo.path, bounds, &result.error, &result.original);
     if (!result.image.isNull())
-        result.details = Imaging::details(path);
+        result.details = Imaging::details(photo.path);
+    if (!photo.version.isEmpty() && !photo.unchanged())
+        return {{}, {}, ViewerSession::tr("The file changed. Retry to load the new photo."), {}};
     result.image = displayImage(std::move(result.image), target);
     return result;
 }
@@ -231,8 +233,9 @@ void ViewerSession::scan()
                 return;
             }
             // A sort or filter refresh must not authorize writes to unseen replacements.
-            photos[row].modified = m_photos.at(m_index).modified;
-            photos[row].bytes = m_photos.at(m_index).bytes;
+            auto selectedPhoto = m_photos.at(m_index);
+            selectedPhoto.alternate = photos.at(row).alternate;
+            photos[row] = selectedPhoto;
             beginResetModel();
             m_photos = std::move(photos);
             m_index = row;
@@ -252,10 +255,8 @@ void ViewerSession::select(int row)
         return;
     m_direction = row < m_index ? -1 : 1;
     m_index = row;
-    if (!m_photos.at(row).unchanged()) {
-        m_angles.remove(path());
+    if (!m_photos.at(row).unchanged())
         return retry();
-    }
     load();
 }
 
@@ -333,7 +334,7 @@ void ViewerSession::load(bool full)
         if (const auto hit = m_cache.object(key))
             return display(*hit, false);
     }
-    (void)QtConcurrent::run(&m_pool, decode, photo.path, full ? QSize() : previewSize(), m_frame->target)
+    (void)QtConcurrent::run(&m_pool, decode, photo, full ? QSize() : previewSize(), m_frame->target)
         .then(this, [this, revision, full, key](const DecodedPhoto &result) {
             if (revision != m_revision)
                 return;
@@ -376,7 +377,7 @@ void ViewerSession::preload()
         const auto item = m_photos.at(row);
         if (m_cache.contains(item.key()))
             continue;
-        (void)QtConcurrent::run(&m_pool, decode, item.path, previewSize(), m_frame->target)
+        (void)QtConcurrent::run(&m_pool, decode, item, previewSize(), m_frame->target)
             .then(this, [this, revision = m_revision, key = item.key()](const DecodedPhoto &photo) {
                 if (revision == m_revision)
                     cache(key, photo);
@@ -401,13 +402,14 @@ void ViewerSession::retry()
         auto &photo = m_photos[m_index];
         const auto other = photo.alternate;
         if (!photo.unchanged())
-            m_angles.remove(path());
+            m_angles.remove(photo.key());
         m_cache.remove(photo.key());
         photo = Photo(photo.path);
         photo.alternate = other;
         load();
         sendRowChanged();
-    } else {
+    } else if (!m_folder.isEmpty()) {
+        clearError();
         scan();
     }
 }
@@ -441,9 +443,14 @@ void ViewerSession::toggleFavorites()
 
 void ViewerSession::rotate(int degrees)
 {
-    if (m_index < 0 || m_busy || degrees % 90)
+    if (m_index < 0 || m_busy || m_source.isEmpty() || degrees % 90)
         return;
-    m_angles.insert(path(), (rotation() + degrees % 360 + 360) % 360);
+    const auto key = m_photos.at(m_index).key();
+    const int angle = (rotation() + degrees % 360 + 360) % 360;
+    if (angle)
+        m_angles.insert(key, angle);
+    else
+        m_angles.remove(key);
     emit stateChanged();
 }
 
@@ -451,12 +458,11 @@ void ViewerSession::save()
 {
     if (!canSave())
         return fail(tr("Select a rotated, writable JPEG to save."));
-    if (!m_photos.at(m_index).unchanged())
-        return fail(tr("The file changed. Reopen it before saving."));
+    const auto &photo = m_photos.at(m_index);
     QString message;
-    if (!Imaging::saveRotation(path(), rotation(), &message))
+    if (!Imaging::saveRotation(photo, rotation(), &message))
         return fail(message);
-    m_angles.remove(path());
+    m_angles.remove(photo.key());
     retry();
     scan();
 }
@@ -472,7 +478,7 @@ void ViewerSession::trash()
     if (!moveToTrash(current, &message))
         return fail(message);
     m_timer.stop();
-    m_angles.remove(current);
+    m_angles.remove(m_photos.at(m_index).key());
     const bool starFailed = favorite() && !m_stars.setFavorite(current, false);
     auto items = m_photos;
     if (paired())

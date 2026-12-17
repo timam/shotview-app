@@ -1,0 +1,335 @@
+#include "viewerfixture.h"
+#include "core/viewport.h"
+#include "platform/desktop.h"
+
+#include <QBuffer>
+#include <QImageReader>
+#include <QQuickItem>
+#include <QSaveFile>
+#include <QScreen>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QTest>
+
+namespace {
+QByteArray jpeg(Qt::GlobalColor color)
+{
+    QImage image(96, 48, QImage::Format_RGB32);
+    image.fill(color);
+    QBuffer buffer;
+    if (!buffer.open(QIODevice::WriteOnly) || !image.save(&buffer, "JPEG"))
+        return {};
+    return buffer.data();
+}
+
+bool replaceFile(const QString &path, const QByteArray &data)
+{
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())
+        return false;
+    QFile output(path);
+    return output.open(QIODevice::ReadWrite)
+        && output.setFileTime(QDateTime::fromSecsSinceEpoch(1717000000), QFileDevice::FileModificationTime);
+}
+
+QByteArray contents(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+}
+
+class EndToEndTest : public QObject
+{
+    Q_OBJECT
+    QTemporaryDir dir;
+    std::unique_ptr<ViewerSession> session;
+    std::unique_ptr<QQmlApplicationEngine> engine;
+    QQuickWindow *window = nullptr;
+    std::unique_ptr<Desktop> desktop;
+    QByteArray first = jpeg(Qt::red);
+    QByteArray second = jpeg(Qt::blue);
+
+    void click(const char *name)
+    {
+        auto *item = window->findChild<QQuickItem *>(name);
+        QVERIFY2(item, name);
+        QTRY_VERIFY(item->isVisible() && item->isEnabled());
+        QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(item->boundingRect().center()).toPoint());
+    }
+
+    void open(const QString &path)
+    {
+        session->openUrl(QUrl::fromLocalFile(path));
+        QTRY_VERIFY(!session->busy() && !session->imageSource().isEmpty());
+        QTRY_VERIFY(window->findChild<QQuickItem *>("mainPhoto")->isVisible());
+    }
+
+private slots:
+    void initTestCase()
+    {
+        QStandardPaths::setTestModeEnabled(true);
+        qmlRegisterType<Viewport>("VShot", 1, 0, "Viewport");
+        QVERIFY(dir.isValid());
+        QVERIFY(!first.isEmpty() && !second.isEmpty() && first != second);
+        // Pad with JPEG comments so the two different images have identical lengths.
+        const auto length = qMax(first.size(), second.size()) + 4;
+        for (auto *bytes : {&first, &second}) {
+            const auto size = length - bytes->size();
+            QVERIFY(size < 256);
+            QByteArray comment(size, ' ');
+            comment.replace(0, 3, QByteArray::fromHex("fffe00"));
+            comment[3] = char(size - 2);
+            bytes->insert(2, comment);
+        }
+    }
+
+    void init()
+    {
+        QSettings().clear();
+        session = std::make_unique<ViewerSession>();
+        engine = std::make_unique<QQmlApplicationEngine>();
+        window = loadViewer(*engine, *session);
+        QVERIFY(window);
+        desktop = std::make_unique<Desktop>(*window);
+        desktop->show();
+        QTRY_VERIFY(window->isExposed());
+    }
+
+    void cleanup()
+    {
+        desktop.reset();
+        engine.reset();
+        session.reset();
+    }
+
+    void fillEachDisplay()
+    {
+        open(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"));
+        auto *start = window->screen();
+        auto screens = start->virtualSiblings();
+        screens.removeAll(start);
+        screens.append(start);
+        auto *stage = window->findChild<QQuickItem *>("photoStage");
+        auto *photo = window->findChild<QQuickItem *>("mainPhoto");
+        QVERIFY(stage && photo);
+        for (auto *screen : screens) {
+            const auto bounds = screen->geometry();
+            window->setGeometry(bounds.adjusted(40, 40, -40, -40));
+            QTRY_COMPARE(window->screen(), screen);
+            QTRY_COMPARE(window->geometry(), bounds);
+            QTRY_COMPARE(stage->size(), QSizeF(bounds.size()));
+            QTRY_COMPARE(photo->mapToScene(photo->boundingRect().center()), stage->boundingRect().center());
+            QTest::keyClick(window, Qt::Key_F);
+            QCOMPARE(window->geometry(), bounds);
+            QTest::keyClick(window, Qt::Key_F);
+            qInfo() << "Verified photo and overlay on" << bounds;
+        }
+    }
+
+    void browseAndPlay()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        QVERIFY(QDir(folder.path()).mkdir("nested"));
+        for (const auto name : {"1.jpg", "2.jpg", "10.jpg", "nested/3.jpg"})
+            QVERIFY(replaceFile(folder.filePath(name), first));
+        open(folder.filePath("2.jpg"));
+        QTRY_COMPARE(session->count(), 3);
+        QCOMPARE(session->index(), 1);
+        QTest::keyClick(window, Qt::Key_Left);
+        QTest::keyClick(window, Qt::Key_Left);
+        QCOMPARE(session->fileName(), "1.jpg");
+        QTest::keyClick(window, Qt::Key_G);
+        QVERIFY(window->property("grid").toBool());
+        QTest::keyClick(window, Qt::Key_Right);
+        QTest::keyClick(window, Qt::Key_Return);
+        QVERIFY(!window->property("grid").toBool());
+        QTRY_VERIFY(!session->busy());
+        QCOMPARE(session->fileName(), "2.jpg");
+        QTest::keyClick(window, Qt::Key_I);
+        QTRY_VERIFY(window->property("modalOpen").toBool());
+        QVERIFY(session->details().contains("2.jpg"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!window->property("modalOpen").toBool());
+        session->setInterval(1);
+        QTest::keyClick(window, Qt::Key_Space);
+        QVERIFY(session->playing());
+        QTRY_COMPARE_WITH_TIMEOUT(session->fileName(), "10.jpg", 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(!session->playing(), 3000);
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(session->fileName(), "10.jpg");
+        for (const auto name : {"1.jpg", "2.jpg", "10.jpg", "nested/3.jpg"})
+            QCOMPARE(contents(folder.filePath(name)), first);
+    }
+
+    void favoriteAndRotationAcrossRestart()
+    {
+        const auto path = dir.filePath("favorite.jpg");
+        QVERIFY(replaceFile(path, first));
+        open(path);
+        QTest::keyClick(window, Qt::Key_H);
+        QVERIFY(session->favorite());
+        QTest::keyClick(window, Qt::Key_R);
+        QCOMPARE(contents(path), first);
+        QTest::keySequence(window, QKeySequence::Save);
+        QTRY_VERIFY(!session->busy() && session->rotation() == 0);
+        QCOMPARE(QImageReader(path).transformation(), QImageIOHandler::TransformationRotate90);
+        const auto saved = contents(path);
+        QVERIFY(saved.endsWith(first.mid(first.indexOf(QByteArray::fromHex("ffda")))));
+        QSignalSpy close(session.get(), &ViewerSession::closeRequested);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(close.count(), 1);
+        cleanup();
+        init();
+        open(path);
+        QVERIFY(session->favorite());
+        QCOMPARE(session->imageSize(), QSize(48, 96));
+        QTest::keyClick(window, Qt::Key_H);
+        QVERIFY(!session->favorite());
+        QCOMPARE(contents(path), saved);
+    }
+
+    void confirmAndCancelTrash()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        const auto path = folder.filePath("VShot disposable test.jpg");
+        QVERIFY(replaceFile(path, first));
+        open(path);
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QTRY_VERIFY(window->property("modalOpen").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!window->property("modalOpen").toBool());
+        QCOMPARE(contents(path), first);
+        if (qEnvironmentVariableIntValue("VSHOT_TEST_TRASH") == 1) {
+            QCOMPARE(session->path(), path);
+            QTest::keyClick(window, Qt::Key_Delete);
+            click("confirmTrash");
+            QTRY_COMPARE(session->count(), 0);
+            QVERIFY(!QFile::exists(path));
+            QVERIFY(window->findChild<QQuickItem *>("openPhotos")->isVisible());
+        }
+    }
+
+    void tenThousandPhotos()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        for (int i = 1; i <= 10000; ++i) {
+            QFile file(folder.filePath(QString::number(i) + ".jpg"));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            auto bytes = first;
+            const auto number = QByteArray::number(i).rightJustified(5, '0');
+            bytes.insert(2, QByteArray::fromHex("fffe0007") + number);
+            QCOMPARE(file.write(bytes), bytes.size());
+        }
+        open(folder.filePath("9999.jpg"));
+        QTRY_COMPARE_WITH_TIMEOUT(session->count(), 10000, 30000);
+        QCOMPARE(session->index(), 9998);
+        QTest::keyClick(window, Qt::Key_Right);
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(session->fileName(), "10000.jpg");
+        QTest::keyClick(window, Qt::Key_G);
+        QTest::keyClick(window, Qt::Key_Left);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!session->busy() && !session->imageSource().isEmpty());
+        QCOMPARE(session->fileName(), "9999.jpg");
+        const auto *strip = window->findChild<QQuickItem *>("filmstrip");
+        QTRY_COMPARE(strip->property("currentIndex").toInt(), 9998);
+    }
+
+    void replacement_data()
+    {
+        QTest::addColumn<bool>("trash");
+        QTest::newRow("save") << false;
+        QTest::newRow("trash") << true;
+    }
+
+    void replacement()
+    {
+        QFETCH(bool, trash);
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        const auto path = folder.filePath("target.jpg");
+        QVERIFY(replaceFile(path, first));
+        open(path);
+        const auto before = QFileInfo(path).lastModified();
+        QTest::keyClick(window, Qt::Key_R);
+        QVERIFY(session->canSave());
+        if (trash) {
+            QTest::keyClick(window, Qt::Key_Backspace);
+            QTRY_VERIFY(window->property("modalOpen").toBool());
+        }
+        QVERIFY(replaceFile(path, second));
+        QCOMPARE(QFileInfo(path).lastModified(), before);
+        QCOMPARE(second.size(), first.size());
+        if (trash)
+            click("confirmTrash");
+        else
+            QTest::keySequence(window, QKeySequence::Save);
+        QTRY_VERIFY_WITH_TIMEOUT(session->error().contains("file changed"), 1000);
+        QCOMPARE(contents(path), second);
+        open(path);
+        QCOMPARE(session->rotation(), 0);
+        QVERIFY(!session->canSave());
+        std::unique_ptr<QQuickImageProvider> provider(session->imageProvider());
+        const auto frame = provider->requestImage("current/test", nullptr, {});
+        QVERIFY(frame.pixelColor(0, 0).blue() > 240);
+    }
+
+    void reopenChangedPhoto()
+    {
+        const auto path = dir.filePath("changed.jpg");
+        QVERIFY(replaceFile(path, first));
+        open(path);
+        QTest::keyClick(window, Qt::Key_R);
+        open(path);
+        QCOMPARE(session->rotation(), 90);
+        QVERIFY(QFile::remove(path));
+        QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"), path));
+        QTest::keySequence(window, QKeySequence::Save);
+        QTRY_VERIFY_WITH_TIMEOUT(!session->error().isEmpty(), 1000);
+        open(path);
+        QCOMPARE(session->rotation(), 0);
+        QVERIFY(!session->canSave());
+        QCOMPARE(contents(path), contents(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg")));
+    }
+
+    void recoverDamagedPhoto()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        const auto path = folder.filePath("bad.jpg");
+        QVERIFY(replaceFile(path, "broken"));
+        session->openPath(path);
+        QTRY_VERIFY(!session->error().isEmpty());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(session->error().isEmpty());
+        auto *openButton = window->findChild<QQuickItem *>("openPhotos");
+        QVERIFY(openButton);
+        QTRY_VERIFY(!window->findChild<QQuickItem *>("filmstrip")->isVisible());
+        QVERIFY(openButton->isVisible() && openButton->isEnabled());
+        QVERIFY(replaceFile(path, first));
+        click("retryPhoto");
+        QTRY_VERIFY(!session->busy() && !session->imageSource().isEmpty());
+        QVERIFY(!openButton->isVisible());
+    }
+
+    void recoverEmptyFolder()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        session->openFolder(QUrl::fromLocalFile(folder.path()));
+        QTRY_VERIFY(!session->error().isEmpty());
+        QVERIFY(replaceFile(folder.filePath("arrived.jpg"), second));
+        click("retryError");
+        QTRY_COMPARE(session->fileName(), "arrived.jpg");
+        QTRY_VERIFY(!session->busy() && !session->imageSource().isEmpty());
+        QVERIFY(session->error().isEmpty());
+    }
+};
+
+QTEST_MAIN(EndToEndTest)
+#include "tst_e2e.moc"

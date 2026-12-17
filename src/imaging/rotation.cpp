@@ -1,4 +1,5 @@
 #include "imaging.h"
+#include "models/album.h"
 
 #include <QBuffer>
 #include <QByteArrayView>
@@ -103,8 +104,9 @@ bool canSave(const QString &path)
         && file.isFile() && !file.isSymLink() && file.isWritable() && file.size() <= maxJpegBytes;
 }
 
-bool saveRotation(const QString &path, int clockwiseDegrees, QString *error)
+bool saveRotation(const Photo &photo, int clockwiseDegrees, QString *error)
 {
+    const auto &path = photo.path;
     if (error)
         error->clear();
     const auto fail = [error](const QString &message) {
@@ -114,6 +116,9 @@ bool saveRotation(const QString &path, int clockwiseDegrees, QString *error)
     };
     if (!canSave(path) || clockwiseDegrees % 90)
         return fail("Saving requires a writable JPEG and a quarter-turn rotation.");
+    const QString changed = "The file changed. Reopen it before saving.";
+    if (!photo.unchanged())
+        return fail(changed);
     QFile input(path);
     if (!input.open(QFile::ReadOnly))
         return fail(input.errorString());
@@ -137,7 +142,6 @@ bool saveRotation(const QString &path, int clockwiseDegrees, QString *error)
     QSaveFile output(path);
     if (!output.open(QFile::WriteOnly) || output.write(updated) != updated.size())
         return fail(output.errorString());
-    const QString changed = "The file changed. Reopen it before saving.";
     if (!canSave(path) || !input.open(QFile::ReadOnly) || input.size() != original.size())
         return fail(changed);
     QByteArrayView remaining(original);
@@ -150,6 +154,8 @@ bool saveRotation(const QString &path, int clockwiseDegrees, QString *error)
     if (!input.atEnd())
         return fail(changed);
     input.close();
+    if (!photo.unchanged())
+        return fail(changed);
     if (!output.commit())
         return fail(output.errorString());
     return true;

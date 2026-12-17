@@ -93,6 +93,31 @@ private slots:
 #endif
     }
 
+    void moveBetweenDisplays()
+    {
+        QWindow window;
+        Desktop desktop(window);
+        desktop.show();
+        QTRY_VERIFY(window.isExposed());
+        if (QGuiApplication::platformName() == "cocoa")
+            QTRY_VERIFY(window.isActive());
+        auto *start = window.screen();
+        auto screens = start->virtualSiblings();
+        screens.removeAll(start);
+        screens.append(start);
+        for (auto *screen : screens) {
+            const QRect bounds = screen->geometry();
+            qInfo() << "Testing overlay at" << bounds << "DPR" << screen->devicePixelRatio();
+            window.setGeometry(bounds.adjusted(30, 40, -30, -40));
+            QTRY_COMPARE(window.screen(), screen);
+            // A window manager may restore the old frame after the display changes.
+            window.setGeometry(bounds.adjusted(0, 0, -120, -80));
+            QTRY_COMPARE_WITH_TIMEOUT(window.geometry(), bounds, 1500);
+            QCOMPARE(window.frameGeometry(), bounds);
+            QVERIFY(window.flags().testFlag(Qt::FramelessWindowHint));
+        }
+    }
+
     void rejectNonFiles()
     {
         QTemporaryDir dir;

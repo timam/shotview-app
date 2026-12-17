@@ -23,6 +23,7 @@ The Makefile configures the existing CMake presets automatically. Run these comm
 | `make dev` | Build and launch the debug viewer with the same photo |
 | `make build` | Build the release viewer and tests |
 | `make test` | Build and run the release test suites |
+| `make qa` | Run the release suites and QML lint, then exercise the native viewer on connected displays |
 | `make clean` | Clean compiled outputs from both presets, keeping CMake configuration and design previews |
 
 To choose another image, use `make run PHOTO="path/to/my photo.jpg"` or `make dev PHOTO="path/to/my photo.jpg"`. Quit VShot before switching builds. If it’s already running, it opens the photo in the existing instance.
@@ -73,7 +74,13 @@ At fit, controls fade after two idle seconds, even with the pointer resting on a
 
 Viewing leaves files unchanged. Rotation stays in memory until you explicitly save. VShot updates JPEG orientation without recompressing the photo. It declines unsupported metadata layouts, symlinks, files over 256 MiB and non-JPEG saves. Check the exact target before confirming deletion, especially for grouped photos. Favorites are stored by absolute path in a local SQLite database. Thumbnails persist separately in the application cache.
 
+After a display move or resize, the overlay fills the destination screen. Photo scaling still follows the current fit or zoom setting. If the file on disk changes, reopen it before saving or moving it to Trash. A replacement starts with its own orientation. Retry reloads a failed image or rescans an empty folder.
+
 ## Development and verification
+
+Run `make qa` from an interactive Mac desktop. It opens test windows, moves the overlay between displays, and sends one generated JPEG to the system Trash. It never empties Trash. Leave the windows focused until the tests finish. For a headless run use `make test`. To run just the end-to-end suite after building, use `ctest --preset release -R '^e2e$'`.
+
+The end-to-end suite loads the viewer QML and exercises controls against temporary files and a separate test database. It covers browsing, grid navigation, playback, favorites across viewer restarts, JPEG rotation, Trash confirmation, file replacement, damaged images and empty folders. Its 10,000 small JPEGs have distinct numbered comments and identical pixels. This checks large folder navigation. Use a real photo library to assess full-resolution decoding performance.
 
 Replace `release` with `debug` for a debug build. Run `cmake --build --preset release --target VShot_qmllint` for QML linting. The test suite uses temporary files, Qt test storage and a local socket. Offscreen tests cover navigation, zoom, file handling and image formats, including a synthetic DNG. Set `VSHOT_CAPTURE=1` for fit and zoom captures or `VSHOT_BENCHMARK=1` for 30 warm opens and 100 cached transitions when running `ctest --preset release -V -R viewer`. The offscreen benchmark includes rendering and excludes monitor scanout.
 

@@ -422,20 +422,30 @@ ApplicationWindow {
         }
 
         Column {
-            visible: !window.hasPhoto && !window.session.busy
+            visible: !window.session.busy && (!window.hasPhoto || (!window.grid && !window.session.imageSource && !window.session.error))
             anchors.centerIn: parent
             spacing: 18
             Caption {
                 anchors.horizontalCenter: parent.horizontalCenter
                 font.pixelSize: 23
-                text: window.session.favoritesOnly ? qsTr("No favorites yet") : qsTr("Open or drop a photo")
+                text: window.hasPhoto ? qsTr("Couldn’t open photo") : window.session.favoritesOnly ? qsTr("No favorites yet") : qsTr("Open or drop a photo")
+            }
+            PhotoButton {
+                objectName: "retryPhoto"
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: window.hasPhoto
+                outlined: true
+                text: qsTr("Retry")
+                onClicked: window.session.retry()
             }
             PhotoButton {
                 anchors.horizontalCenter: parent.horizontalCenter
                 outlined: true
                 glyph: "open"
-                text: window.session.favoritesOnly ? qsTr("Browse photos") : qsTr("Open photos")
-                onClicked: window.session.favoritesOnly ? window.session.toggleFavorites() : window.openPhoto()
+                objectName: "openPhotos"
+                readonly property bool emptyFavorites: !window.hasPhoto && window.session.favoritesOnly
+                text: emptyFavorites ? qsTr("Browse photos") : qsTr("Open photos")
+                onClicked: emptyFavorites ? window.session.toggleFavorites() : window.openPhoto()
             }
         }
 
@@ -834,8 +844,9 @@ ApplicationWindow {
                 }
                 PhotoButton {
                     anchors.verticalCenter: parent.verticalCenter
+                    objectName: "retryError"
                     text: qsTr("Retry")
-                    enabled: window.hasPhoto && !window.session.busy
+                    enabled: window.session.canRetry
                     onClicked: window.session.retry()
                 }
                 PhotoButton {
@@ -1139,6 +1150,7 @@ ApplicationWindow {
                     onClicked: confirm.close()
                 }
                 PhotoButton {
+                    objectName: "confirmTrash"
                     text: window.trashLabel
                     enabled: window.currentPath === confirm.targetPath && !window.session.busy
                     onClicked: {

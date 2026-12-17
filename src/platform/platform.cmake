@@ -1,6 +1,7 @@
 target_sources(vshotcore PRIVATE
     src/platform/singleinstance.cpp src/platform/singleinstance.h
     src/platform/desktop.cpp src/platform/desktop.h
+    src/platform/fileversion.cpp src/platform/fileversion.h
     src/platform/trash.cpp src/platform/trash.h
     src/platform/motion.h
 )

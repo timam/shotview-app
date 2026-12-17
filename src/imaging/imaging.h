@@ -7,6 +7,8 @@
 #include <QStringList>
 #include <QTimer>
 
+struct Photo;
+
 namespace Imaging {
 
 // An empty maximum requests native pixels. originalSize includes EXIF orientation.
@@ -16,7 +18,7 @@ QString details(const QString &path);
 QStringList extensions();
 // The final JPEG layout and file contents are checked again before atomic replacement.
 bool canSave(const QString &path);
-bool saveRotation(const QString &path, int clockwiseDegrees, QString *error);
+bool saveRotation(const Photo &photo, int clockwiseDegrees, QString *error);
 
 class Animation final : public QObject
 {

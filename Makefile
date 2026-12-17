@@ -1,4 +1,4 @@
-.PHONY: build run dev test clean
+.PHONY: build run dev test qa clean
 
 export PHOTO ?= prototype/photos/IMG_2846.jpg
 
@@ -20,6 +20,12 @@ endif
 
 test: build
 	ctest --preset release --no-tests=error
+
+qa: test
+	cmake --build --preset release --target VShot_qmllint
+	build/release/tst_platform
+	build/release/tst_viewer navigation
+	cmake -E env VSHOT_TEST_TRASH=1 build/release/tst_e2e
 
 clean:
 ifneq ($(wildcard build/debug/build.ninja),)

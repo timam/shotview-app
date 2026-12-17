@@ -8,6 +8,7 @@
 
 struct Photo {
     QString path;
+    QString version;
     QDateTime modified;
     qint64 bytes;
     QString alternate;

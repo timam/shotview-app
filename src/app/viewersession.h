@@ -38,6 +38,7 @@ class ViewerSession : public QAbstractListModel
     Q_PROPERTY(bool paired READ paired NOTIFY stateChanged)
     Q_PROPERTY(bool playing READ playing NOTIFY stateChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
+    Q_PROPERTY(bool canRetry READ canRetry NOTIFY stateChanged)
     Q_PROPERTY(bool canSave READ canSave NOTIFY stateChanged)
     Q_PROPERTY(bool reducedMotion READ reducedMotion CONSTANT)
     Q_PROPERTY(int interval READ interval WRITE setInterval NOTIFY preferencesChanged)
@@ -67,12 +68,13 @@ public:
     QSize imageSize() const { return m_size; }
     int index() const { return m_index; }
     int count() const { return m_photos.size(); }
-    int rotation() const { return m_angles.value(path()); }
+    int rotation() const { return m_index < 0 ? 0 : m_angles.value(m_photos.at(m_index).key()); }
     bool favorite() const { return m_stars.paths.contains(path()); }
     bool favoritesOnly() const { return m_onlyStars; }
     bool paired() const;
     bool playing() const { return m_timer.isActive(); }
     bool busy() const { return m_busy; }
+    bool canRetry() const { return !m_busy && (m_index >= 0 || !m_folder.isEmpty()); }
     bool canSave() const;
     bool reducedMotion() const;
     int interval() const { return m_timer.interval() / 1000; }

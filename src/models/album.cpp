@@ -1,4 +1,5 @@
 #include "album.h"
+#include "platform/fileversion.h"
 #include "imaging/imaging.h"
 #include <QCollator>
 #include <QDir>
@@ -7,7 +8,7 @@
 #include <QStandardPaths>
 #include <QUuid>
 
-Photo::Photo(const QString &file) : path(file)
+Photo::Photo(const QString &file) : path(file), version(fileVersion(file))
 {
     const QFileInfo info(path);
     modified = info.lastModified();
@@ -16,12 +17,13 @@ Photo::Photo(const QString &file) : path(file)
 
 QString Photo::key() const
 {
-    return QString::number(modified.toMSecsSinceEpoch()) + '/' + QString::number(bytes) + '/' + path;
+    return version + ':' + QString::number(modified.toMSecsSinceEpoch())
+        + '/' + QString::number(bytes) + '/' + path;
 }
 
 bool Photo::unchanged() const
 {
-    return modified.isValid() && Photo(path).key() == key();
+    return !version.isEmpty() && modified.isValid() && Photo(path).key() == key();
 }
 
 QList<Photo> scanFolder(const QString &folder, int sortMode, bool groupRaw,

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QTimer>
 #include <QWindow>
 
 class Desktop : public QObject
@@ -19,5 +20,6 @@ private:
 
     QWindow &m_window;
     QMetaObject::Connection m_geometryChanged;
+    QTimer m_refit;
     bool m_overlay = false;
 };

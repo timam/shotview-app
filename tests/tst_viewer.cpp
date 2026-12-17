@@ -2,12 +2,10 @@
 #import <AppKit/AppKit.h>
 #endif
 
-#include "app/viewersession.h"
+#include "viewerfixture.h"
 #include "core/viewport.h"
 #include "platform/desktop.h"
 #include <QQuickItem>
-#include <QQmlApplicationEngine>
-#include <QQuickWindow>
 #include <QNativeGestureEvent>
 #include <QSignalSpy>
 #include <QStandardPaths>
@@ -38,15 +36,8 @@ private slots:
         qmlRegisterType<Viewport>("VShot", 1, 0, "Viewport");
         ViewerSession session;
         QQmlApplicationEngine engine;
-        auto paths = engine.importPathList();
-        paths.removeAll(QCoreApplication::applicationDirPath());
-        engine.setImportPathList(paths);
-        engine.addImageProvider("photos", session.imageProvider());
-        engine.setInitialProperties({{"session", QVariant::fromValue<QObject *>(&session)}});
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
-        engine.load(QUrl::fromLocalFile(QStringLiteral(SAMPLE_DIR "/../..") + "/src/ui/Main.qml"));
-        QCOMPARE(engine.rootObjects().size(), 1);
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *window = loadViewer(engine, session);
         QVERIFY(window);
         Desktop desktop(*window);
         if (QGuiApplication::platformName() == "cocoa") {
@@ -244,7 +235,7 @@ private slots:
         }
         const auto zoomPoint = zoomButton->mapToScene(zoomButton->boundingRect().center()).toPoint();
         const auto fittedWidth = photo->width();
-        const auto fullWidth = view->source().width();
+        const qreal fullWidth = view->source().width();
         QTest::mousePress(window, Qt::LeftButton, {}, zoomPoint);
         QCOMPARE(zoomBackground->property("color").value<QColor>().alpha(), 0);
         QTest::mouseRelease(window, Qt::LeftButton, {}, zoomPoint);

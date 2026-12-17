@@ -10,6 +10,18 @@ void setDesktopPresentation(bool enabled);
 
 Desktop::Desktop(QWindow &window) : m_window(window)
 {
+    // The window manager can apply a final move or resize after screenChanged.
+    m_refit.setSingleShot(true);
+    m_refit.setInterval(50);
+    connect(&m_refit, &QTimer::timeout, this, &Desktop::fillScreen);
+    const auto refit = [this] {
+        if (m_overlay && m_window.isVisible())
+            m_refit.start();
+    };
+    connect(&window, &QWindow::xChanged, this, refit);
+    connect(&window, &QWindow::yChanged, this, refit);
+    connect(&window, &QWindow::widthChanged, this, refit);
+    connect(&window, &QWindow::heightChanged, this, refit);
     connect(&window, &QWindow::screenChanged, this, &Desktop::followScreen);
     connect(&window, &QWindow::visibleChanged, this, &Desktop::updatePresentation);
     connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, &Desktop::updatePresentation);
@@ -63,8 +75,11 @@ void Desktop::followScreen(QScreen *screen)
 
 void Desktop::fillScreen()
 {
-    if (m_overlay && m_window.screen())
-        m_window.setGeometry(m_window.screen()->geometry());
+    if (!m_overlay || !m_window.screen() || m_window.windowState() == Qt::WindowMinimized)
+        return;
+    const auto bounds = m_window.screen()->geometry();
+    if (m_window.geometry() != bounds)
+        m_window.setGeometry(bounds);
 }
 
 void Desktop::updatePresentation()
