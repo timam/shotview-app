@@ -220,6 +220,12 @@ private slots:
         QVERIFY2(!image.isNull(), qPrintable(error));
         QCOMPARE(image.size(), QSize(64, 64));
         QVERIFY(qGray(image.pixel(48, 32)) > qGray(image.pixel(16, 32)));
+
+        QSize original;
+        const auto fit = Imaging::load(path, {31, 24}, nullptr, &original);
+        QCOMPARE(original, image.size());
+        QCOMPARE(fit.size(), QSize(24, 24));
+        QVERIFY(qGray(fit.pixel(18, 12)) > qGray(fit.pixel(6, 12)));
     }
 
     void invalidRawOnWorker()
@@ -257,6 +263,11 @@ private slots:
         QCOMPARE(preview.size(), size.scaled({320, 320}, Qt::KeepAspectRatio));
         QVERIFY(preview.colorSpace().isValid());
         QString error;
+        QSize originalFit;
+        const auto fit = Imaging::load(path, {1920, 1080}, &error, &originalFit);
+        QVERIFY2(!fit.isNull(), qPrintable(error));
+        QCOMPARE(originalFit, size);
+        QCOMPARE(fit.size(), size.scaled({1920, 1080}, Qt::KeepAspectRatio));
         const auto full = Imaging::load(path, {}, &error);
         QVERIFY2(!full.isNull(), qPrintable(error));
         QCOMPARE(full.size(), size);

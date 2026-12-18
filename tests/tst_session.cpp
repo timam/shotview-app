@@ -164,6 +164,7 @@ private slots:
         QVERIFY(thumbnail.colorSpace().isValid());
         QVERIFY(qRed(thumbnail.pixel(0, 0)) > 240);
 
+        QVERIFY(QFile::copy(file.fileName(), dir.filePath("second.dng")));
         ViewerSession session;
         std::unique_ptr<QQuickImageProvider> provider(session.imageProvider());
         QList<QSize> frames;
@@ -175,6 +176,13 @@ private slots:
             QCOMPARE(session.busy(), frames.size() == 1);
         });
         session.openPath(file.fileName());
+        QTRY_VERIFY(!session.busy());
+        QVERIFY2(session.error().isEmpty(), qPrintable(session.error()));
+        QCOMPARE(frames, QList<QSize>({{48, 32}, {64, 64}}));
+        QTRY_COMPARE(session.count(), 2);
+        frames.clear();
+        session.step(1);
+        QCOMPARE(session.fileName(), "second.dng");
         QTRY_VERIFY(!session.busy());
         QVERIFY2(session.error().isEmpty(), qPrintable(session.error()));
         QCOMPARE(frames, QList<QSize>({{48, 32}, {64, 64}}));

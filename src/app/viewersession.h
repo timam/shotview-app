@@ -16,6 +16,7 @@ struct DecodedPhoto {
     QSize original;
     QString error;
     QString details;
+    bool preview = false;
 };
 
 class ViewerSession : public QAbstractListModel

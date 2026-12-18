@@ -48,6 +48,16 @@ QSize previewSize()
     return {dimension, dimension};
 }
 
+DecodedPhoto decodePreview(const Photo &photo, const QColorSpace &target)
+{
+    DecodedPhoto result;
+    result.preview = true;
+    // Fit the common 1620 x 1080 camera preview without decoding multi-megapixel JPEGs at full size.
+    auto image = Imaging::rawPreview(photo.path, {1620, 1620}, &result.original);
+    result.image = displayImage(std::move(image), target);
+    return result;
+}
+
 DecodedPhoto decode(const Photo &photo, QSize bounds, const QColorSpace &target)
 {
     DecodedPhoto result;
@@ -338,22 +348,11 @@ void ViewerSession::load(bool full)
             return display(*hit, false);
         if (Imaging::isRaw(photo.path)) {
             // Keep first frames responsive even when both decode workers are developing older RAWs.
-            (void)QtConcurrent::run(&m_previewPool, [photo, target = m_frame->target] {
-                DecodedPhoto preview;
-                auto image = Imaging::rawPreview(photo.path, {2048, 2048}, &preview.original);
-                preview.image = displayImage(std::move(image), target);
-                return preview;
-            }).then(this, [this, revision, photo](const DecodedPhoto &preview) {
-                if (revision != m_revision)
-                    return;
-                if (!preview.image.isNull() && photo.unchanged()) {
-                    m_size = preview.original;
-                    showFrame(preview.image);
-                    emit stateChanged();
-                }
-                if (revision == m_revision)
-                    startDecode(photo, false);
-            });
+            (void)QtConcurrent::run(&m_previewPool, decodePreview, photo, m_frame->target)
+                .then(this, [this, revision](const DecodedPhoto &preview) {
+                    if (revision == m_revision)
+                        display(preview, false);
+                });
             return;
         }
     }
@@ -374,6 +373,18 @@ void ViewerSession::startDecode(const Photo &photo, bool full)
 
 void ViewerSession::display(const DecodedPhoto &result, bool full)
 {
+    if (result.preview) {
+        const auto revision = m_revision;
+        const auto photo = m_photos.at(m_index);
+        if (!result.image.isNull() && photo.unchanged()) {
+            m_size = result.original;
+            showFrame(result.image);
+            emit stateChanged();
+        }
+        if (revision == m_revision)
+            startDecode(photo, m_zoomed);
+        return;
+    }
     m_busy = false;
     if (!result.image.isNull()) {
         m_size = result.original;
@@ -407,14 +418,16 @@ void ViewerSession::preload()
         if (row < 0 || row >= count())
             continue;
         const auto item = m_photos.at(row);
-        // Avoid developing large RAW neighbors that the user may never select.
-        if (m_cache.contains(item.key()) || Imaging::isRaw(item.path))
+        if (m_cache.contains(item.key()))
             continue;
-        (void)QtConcurrent::run(&m_pool, decode, item, previewSize(), m_frame->target)
-            .then(this, [this, revision = m_revision, key = item.key()](const DecodedPhoto &photo) {
-                if (revision == m_revision)
-                    cache(key, photo);
-            });
+        // Only unpack the preview of a RAW neighbor until the user selects it.
+        auto job = Imaging::isRaw(item.path)
+            ? QtConcurrent::run(&m_pool, decodePreview, item, m_frame->target)
+            : QtConcurrent::run(&m_pool, decode, item, previewSize(), m_frame->target);
+        (void)job.then(this, [this, revision = m_revision, key = item.key()](const DecodedPhoto &photo) {
+            if (revision == m_revision)
+                cache(key, photo);
+        });
         if (m_cache.maxCost() < 128 * 1024)
             break;
     }

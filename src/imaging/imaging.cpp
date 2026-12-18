@@ -107,7 +107,7 @@ QImage readPreview(const libraw_thumbnail_t &thumb, QSize bounds)
     return reader.read();
 }
 
-QImage develop(const QString &path)
+QImage develop(const QString &path, QSize bounds, QSize *originalSize)
 {
     QByteArray dng;
     auto raw = openRaw(path);
@@ -120,6 +120,16 @@ QImage develop(const QString &path)
             return {};
         raw->imgdata.params.use_camera_wb = 1;
     }
+    const auto &sizes = raw->imgdata.sizes;
+    QSize original(sizes.width, sizes.height);
+    if (sizes.flip & 4)
+        original.transpose();
+    // A Bayer block already contains all three colors. Skip full demosaicing
+    // only when one output pixel per block still covers the requested view.
+    const bool half = !bounds.isEmpty() && raw->imgdata.idata.filters > 1000
+        && !raw->is_fuji_rotated() && sizes.pixel_aspect == 1.0
+        && (original.width() >= 2LL * bounds.width() || original.height() >= 2LL * bounds.height());
+    raw->imgdata.params.half_size = half;
     if (raw->unpack() || raw->dcraw_process())
         return {};
     int width = 0, height = 0, channels = 0, bits = 0;
@@ -129,6 +139,13 @@ QImage develop(const QString &path)
     QImage result(width, height, QImage::Format_RGB888);
     if (result.isNull() || raw->copy_mem_image(result.bits(), result.bytesPerLine(), 0))
         return {};
+    if (half) {
+        if (originalSize)
+            *originalSize = original;
+        // Odd sensor dimensions round up in half-size mode. Fit the original aspect ratio.
+        return result.scaled(original.scaled(bounds, Qt::KeepAspectRatio),
+                             Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    }
     return result;
 }
 
@@ -239,7 +256,7 @@ QImage load(const QString &path, QSize maxSize, QString *error, QSize *originalS
     const auto type = QFileInfo(path).suffix().toLower();
     QImage image;
     if (rawTypes.contains(type)) {
-        image = develop(path);
+        image = develop(path, maxSize, originalSize);
         if (image.isNull())
             fail(error, "Cannot develop this RAW photo. Check the file and LibRaw camera support.");
 #ifdef Q_OS_MACOS

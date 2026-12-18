@@ -93,7 +93,9 @@ Click the zoom percentage to switch between fit and actual size. Press **+** or 
 
 At fit, controls fade after two idle seconds, even with the pointer resting on a thumbnail. Move the pointer to bring them back. Zooming past fit hides them immediately. Move to the top edge for menus or the header, or to the bottom for photo controls. The sides stay clear. Preferences control sorting, RAW/JPEG grouping and slideshow behavior.
 
-For RAW files such as Canon CR3, VShot shows the camera’s embedded preview while it develops the RAW image in the background. Color and framing may shift slightly when the developed image appears. Files without a usable preview open directly through the RAW decoder.
+For RAW files such as Canon CR3, VShot shows the camera’s embedded preview while it develops the RAW image in the background. It also prepares nearby RAW previews in memory for quicker navigation. Color and framing may shift slightly when the developed image appears. Files without a usable preview open directly through the RAW decoder.
+
+For large Bayer RAW photos, VShot can develop at half width and height when that still covers the fit view. Zooming past fit requests the original resolution. The current image stays visible while the extra detail loads.
 
 For GoPro GPR stills, VShot generates a preview at one quarter of the sensor width and height, then develops the full image in memory with the camera’s white balance. This works with single-tile VC-5 files up to 64 MiB and 64 megapixels. Samples from HERO5 through HERO11 Black and Fusion have been tested on macOS.
 
