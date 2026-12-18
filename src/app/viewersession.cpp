@@ -76,6 +76,11 @@ ViewerSession::ViewerSession()
     m_pool.setMaxThreadCount(2);
     m_previewPool.setMaxThreadCount(1);
     m_cache.setMaxCost(cacheBudgetKiB());
+    m_settleTimer.setSingleShot(true);
+    m_settleTimer.setInterval(140);
+    connect(&m_settleTimer, &QTimer::timeout, this, [this] {
+        startDecode(m_photos.at(m_index), m_zoomed);
+    });
     m_timer.setInterval(1000 * qBound(1, m_settings.value("interval", 4).toInt(), 3600));
     m_sort = qBound(0, m_settings.value("order", 0).toInt(), 2);
     m_group = m_settings.value("group").toBool();
@@ -203,6 +208,7 @@ void ViewerSession::resetAlbum(QList<Photo> photos, int target)
     beginResetModel();
     m_photos = std::move(photos);
     m_index = target;
+    m_direction = 0;
     m_seen.clear();
     endResetModel();
     if (count() < 2)
@@ -255,8 +261,7 @@ void ViewerSession::scan()
             if (count() < 2)
                 m_timer.stop();
             emit stateChanged();
-            if (!m_busy)
-                preload();
+            preload();
         });
 }
 
@@ -324,6 +329,8 @@ void ViewerSession::showFrame(const QImage &image)
 void ViewerSession::load(bool full)
 {
     const auto revision = ++m_revision;
+    m_settleTimer.stop();
+    m_preloadRows.clear();
     m_pool.clear();
     m_previewPool.clear();
     m_animation.stop();
@@ -343,15 +350,18 @@ void ViewerSession::load(bool full)
     const auto photo = m_photos.at(m_index);
     const auto key = photo.key();
     m_cache.setMaxCost(cacheBudgetKiB());
+    preload();
     if (!full && photo.unchanged()) {
         if (const auto hit = m_cache.object(key))
             return display(*hit, false);
         if (Imaging::isRaw(photo.path)) {
             // Keep first frames responsive even when both decode workers are developing older RAWs.
             (void)QtConcurrent::run(&m_previewPool, decodePreview, photo, m_frame->target)
-                .then(this, [this, revision](const DecodedPhoto &preview) {
-                    if (revision == m_revision)
-                        display(preview, false);
+                .then(this, [this, revision, key](const DecodedPhoto &preview) {
+                    if (revision != m_revision)
+                        return;
+                    cache(key, preview);
+                    display(preview, false);
                 });
             return;
         }
@@ -381,7 +391,12 @@ void ViewerSession::display(const DecodedPhoto &result, bool full)
             showFrame(result.image);
             emit stateChanged();
         }
-        if (revision == m_revision)
+        if (revision != m_revision)
+            return;
+        // Give repeated arrow presses a chance to skip expensive development.
+        if (m_direction && !playing() && !m_zoomed && !m_source.isEmpty())
+            m_settleTimer.start();
+        else
             startDecode(photo, m_zoomed);
         return;
     }
@@ -394,7 +409,6 @@ void ViewerSession::display(const DecodedPhoto &result, bool full)
         m_animation.start(path());
         if (m_zoomed && !m_full)
             return zoomed(true);
-        preload();
     } else {
         if (!full)
             showFrame({});
@@ -409,34 +423,66 @@ void ViewerSession::cache(const QString &key, const DecodedPhoto &photo)
         m_cache.insert(key, new DecodedPhoto(photo), photo.image.sizeInBytes() / 1024 + 1);
 }
 
+QList<int> preloadRows(int index, int count, int direction, qsizetype cacheKiB)
+{
+    // Budget 16 MiB per 2048-square RGBA preview and reserve one for the current photo.
+    const auto limit = cacheKiB / (16 * 1024) - 1;
+    if (index < 0 || index >= count || limit < 1)
+        return {};
+    QList<int> rows;
+    for (const int offset : {1, -1, 2, -2, 3, 4, 5}) {
+        if (!direction && offset > 2)
+            break;
+        const int row = index + (direction < 0 ? -offset : offset);
+        if (row < 0 || row >= count)
+            continue;
+        rows.append(row);
+        if (rows.size() == limit)
+            break;
+    }
+    return rows;
+}
+
 void ViewerSession::preload()
 {
-    if (m_index < 0 || m_cache.maxCost() < 32 * 1024)
-        return;
-    for (const int offset : {m_direction, -m_direction, 2 * m_direction}) {
-        const int row = m_index + offset;
-        if (row < 0 || row >= count())
-            continue;
+    m_preloadRows = preloadRows(m_index, count(), m_direction, m_cache.maxCost());
+    preloadNext();
+}
+
+void ViewerSession::preloadNext()
+{
+    // A slow camera preview shouldn't hold up all the photos behind it.
+    // Keep the foreground pools free and replace queued rows on each step.
+    const int workers = m_cache.maxCost() >= 128 * 1024 ? 2 : 1;
+    while (m_preloading.size() < workers && !m_preloadRows.isEmpty()) {
+        const int row = m_preloadRows.takeFirst();
         const auto item = m_photos.at(row);
-        if (m_cache.contains(item.key()))
+        const auto key = item.key();
+        if (m_cache.contains(key) || m_preloading.contains(key))
             continue;
-        // Only unpack the preview of a RAW neighbor until the user selects it.
-        auto job = Imaging::isRaw(item.path)
-            ? QtConcurrent::run(&m_pool, decodePreview, item, m_frame->target)
-            : QtConcurrent::run(&m_pool, decode, item, previewSize(), m_frame->target);
-        (void)job.then(this, [this, revision = m_revision, key = item.key()](const DecodedPhoto &photo) {
-            if (revision == m_revision)
+        m_preloading.insert(key);
+        (void)QtConcurrent::run([item, bounds = previewSize(), target = m_frame->target] {
+            if (Imaging::isRaw(item.path))
+                return decodePreview(item, target);
+            const auto size = bounds.boundedTo({2048, 2048});
+            auto result = decode(item, size, target);
+            result.preview = size != bounds && result.image.size() != result.original;
+            return result;
+        }).then(this, [this, profile = m_profile, row, key](const DecodedPhoto &photo) {
+            m_preloading.remove(key);
+            if (profile != m_profile)
+                return preload();
+            if (row < count() && m_photos.at(row).key() == key && !m_cache.contains(key))
                 cache(key, photo);
+            preloadNext();
         });
-        if (m_cache.maxCost() < 128 * 1024)
-            break;
     }
 }
 
 void ViewerSession::zoomed(bool active)
 {
     m_zoomed = active;
-    if (active && !m_full && !m_busy && !m_source.isEmpty()) {
+    if (active && !m_full && (!m_busy || m_settleTimer.isActive()) && !m_source.isEmpty()) {
         if (!m_photos.at(m_index).unchanged())
             return fail(tr("The file changed. Reopen it to zoom further."));
         load(true);

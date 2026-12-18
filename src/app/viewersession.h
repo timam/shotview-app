@@ -6,6 +6,7 @@
 
 #include <QAbstractListModel>
 #include <QCache>
+#include <QSet>
 #include <QSettings>
 #include <QThreadPool>
 #include <QTimer>
@@ -18,6 +19,9 @@ struct DecodedPhoto {
     QString details;
     bool preview = false;
 };
+
+// Nearest rows first. Direction is zero on open, then +1 or -1 while browsing.
+QList<int> preloadRows(int index, int count, int direction, qsizetype cacheKiB);
 
 class ViewerSession : public QAbstractListModel
 {
@@ -125,6 +129,7 @@ private:
     void display(const DecodedPhoto &result, bool full);
     void showFrame(const QImage &image);
     void preload();
+    void preloadNext();
     void advance();
     void fail(const QString &message);
     void cache(const QString &key, const DecodedPhoto &photo);
@@ -137,7 +142,7 @@ private:
     QString m_folder, m_source, m_error, m_details;
     QSize m_size;
     int m_index = -1;
-    int m_direction = 1;
+    int m_direction = 0;
     int m_sort = 0;
     bool m_onlyStars = false, m_group = false, m_shuffle = false, m_repeat = false;
     bool m_busy = false, m_full = false, m_zoomed = false;
@@ -146,8 +151,11 @@ private:
     std::shared_ptr<DisplayFrame> m_frame = std::make_shared<DisplayFrame>();
     Imaging::Animation m_animation;
     QTimer m_timer;
+    QTimer m_settleTimer;
     QSet<int> m_seen;
     QCache<QString, DecodedPhoto> m_cache;
+    QList<int> m_preloadRows;
+    QSet<QString> m_preloading;
     QThreadPool m_pool;
     QThreadPool m_previewPool;
 };

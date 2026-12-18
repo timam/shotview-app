@@ -93,7 +93,9 @@ Click the zoom percentage to switch between fit and actual size. Press **+** or 
 
 At fit, controls fade after two idle seconds, even with the pointer resting on a thumbnail. Move the pointer to bring them back. Zooming past fit hides them immediately. Move to the top edge for menus or the header, or to the bottom for photo controls. The sides stay clear. Preferences control sorting, RAW/JPEG grouping and slideshow behavior.
 
-For RAW files such as Canon CR3, VShot shows the camera’s embedded preview while it develops the RAW image in the background. It also prepares nearby RAW previews in memory for quicker navigation. Color and framing may shift slightly when the developed image appears. Files without a usable preview open directly through the RAW decoder.
+When you open a photo, VShot prepares up to two photos on either side. As you browse, it looks up to five photos ahead in your current direction and two behind. It prepares fewer photos when memory is limited.
+
+For RAW files such as Canon CR3, VShot shows the camera’s embedded preview while it develops the RAW image in the background. When you hold an arrow key, VShot prioritizes previews and waits for a brief pause before developing the selected photo. Zooming requests detail immediately. Color and framing may shift slightly when the developed image appears. Files without a usable preview open directly through the RAW decoder.
 
 For large Bayer RAW photos, VShot can develop at half width and height when that still covers the fit view. Zooming past fit requests the original resolution. The current image stays visible while the extra detail loads.
 

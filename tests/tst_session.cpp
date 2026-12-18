@@ -67,6 +67,19 @@ private slots:
         QVERIFY(!s.playing());
     }
 
+    void adaptivePreloading()
+    {
+        constexpr int budget = 128 * 1024;
+        QCOMPARE(preloadRows(5, 11, 0, budget), QList<int>({6, 4, 7, 3}));
+        QCOMPARE(preloadRows(5, 11, 1, budget), QList<int>({6, 4, 7, 3, 8, 9, 10}));
+        QCOMPARE(preloadRows(5, 11, -1, budget), QList<int>({4, 6, 3, 7, 2, 1, 0}));
+        QCOMPARE(preloadRows(0, 11, -1, budget), QList<int>({1, 2}));
+        QCOMPARE(preloadRows(10, 11, 1, budget), QList<int>({9, 8}));
+        QCOMPARE(preloadRows(5, 11, -1, 32 * 1024), QList<int>({4}));
+        QVERIFY(preloadRows(5, 11, 1, 16 * 1024).isEmpty());
+        QVERIFY(preloadRows(-1, 0, 0, budget).isEmpty());
+    }
+
     void persistentFavorites()
     {
         {
@@ -165,6 +178,7 @@ private slots:
         QVERIFY(qRed(thumbnail.pixel(0, 0)) > 240);
 
         QVERIFY(QFile::copy(file.fileName(), dir.filePath("second.dng")));
+        QVERIFY(QFile::copy(file.fileName(), dir.filePath("third.dng")));
         ViewerSession session;
         std::unique_ptr<QQuickImageProvider> provider(session.imageProvider());
         QList<QSize> frames;
@@ -179,13 +193,27 @@ private slots:
         QTRY_VERIFY(!session.busy());
         QVERIFY2(session.error().isEmpty(), qPrintable(session.error()));
         QCOMPARE(frames, QList<QSize>({{48, 32}, {64, 64}}));
-        QTRY_COMPARE(session.count(), 2);
+        QTRY_COMPARE(session.count(), 3);
         frames.clear();
         session.step(1);
         QCOMPARE(session.fileName(), "second.dng");
+        QTRY_VERIFY(!session.imageSource().isEmpty());
+        QVERIFY(session.busy());
+        QCOMPARE(frames, QList<QSize>({{48, 32}}));
+        frames.clear();
+        session.step(1);
+        QCOMPARE(session.fileName(), "third.dng");
         QTRY_VERIFY(!session.busy());
         QVERIFY2(session.error().isEmpty(), qPrintable(session.error()));
         QCOMPARE(frames, QList<QSize>({{48, 32}, {64, 64}}));
+        frames.clear();
+        session.step(-1);
+        // The skipped preview is still available synchronously on reversal.
+        QCOMPARE(frames, QList<QSize>({{48, 32}}));
+        session.zoomed(true);
+        QTRY_VERIFY(!session.busy());
+        QCOMPARE(frames, QList<QSize>({{48, 32}, {64, 64}}));
+        QVERIFY(session.details().contains("second.dng"));
         QVERIFY(file.open(QFile::ReadOnly));
         QCOMPARE(file.readAll(), bytes);
     }
