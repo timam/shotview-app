@@ -418,9 +418,11 @@ ApplicationWindow {
             }
         }
 
-        BusyIndicator {
+        PhotoLoading {
+            objectName: "photoLoading"
             anchors.centerIn: parent
-            running: window.session.busy && !photo.visible && !window.grid
+            waiting: window.session.busy && !photo.visible && !window.grid
+            animate: !window.session.reducedMotion
         }
 
         Column {

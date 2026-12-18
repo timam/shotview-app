@@ -5,6 +5,7 @@
 #include "viewerfixture.h"
 #include "core/viewport.h"
 #include "platform/desktop.h"
+#include <QQmlComponent>
 #include <QQuickItem>
 #include <QNativeGestureEvent>
 #include <QSignalSpy>
@@ -14,11 +15,48 @@
 #include <QElapsedTimer>
 #include <QColorSpace>
 #include <QSurfaceFormat>
+#include <memory>
 
 class ViewerTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void photoLoading()
+    {
+        QQuickWindow window;
+        QQmlEngine engine;
+        QQmlComponent component(&engine, QUrl::fromLocalFile(
+            QStringLiteral(SAMPLE_DIR "/../../src/ui/PhotoLoading.qml")));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> object(component.createWithInitialProperties(
+            {{"waiting", false}, {"animate", true}}));
+        auto *dots = qobject_cast<QQuickItem *>(object.get());
+        QVERIFY(dots);
+        dots->setParentItem(window.contentItem());
+        window.show();
+        QVERIFY(!dots->isVisible());
+
+        dots->setProperty("waiting", true);
+        QVERIFY(!dots->isVisible());
+        dots->setProperty("waiting", false);
+        QTest::qWait(200);
+        QVERIFY(!dots->isVisible());
+
+        dots->setProperty("waiting", true);
+        QTRY_VERIFY_WITH_TIMEOUT(dots->isVisible(), 1000);
+        QTRY_VERIFY(dots->property("phase").toReal() > 0);
+        dots->setProperty("waiting", false);
+        QVERIFY(!dots->isVisible());
+
+        dots->setProperty("animate", false);
+        dots->setProperty("waiting", true);
+        QTRY_VERIFY_WITH_TIMEOUT(dots->isVisible(), 1000);
+        const auto phase = dots->property("phase");
+        QTest::qWait(80);
+        QCOMPARE(dots->property("phase"), phase);
+        QCOMPARE(dots->opacity(), 1.0);
+    }
+
     void displayConversion()
     {
         QImage image(1, 1, QImage::Format_RGB32);
@@ -59,6 +97,8 @@ private slots:
         QVERIFY(view);
         QTRY_COMPARE(view->source(), QSize(2000,1333));
         const auto *photo = window->findChild<QQuickItem *>("mainPhoto");
+        const auto *loading = window->findChild<QQuickItem *>("photoLoading");
+        QVERIFY(loading && !loading->isVisible());
         const auto *film = window->findChild<QQuickItem *>("filmstrip");
         const auto *play = window->findChild<QQuickItem *>("slideshowButton");
         QVERIFY(photo && film && play);
