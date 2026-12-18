@@ -6,6 +6,15 @@ build:
 	cmake --preset release -DBUILD_TESTING=ON
 	cmake --build --preset release
 
+ifneq ($(OS),Windows_NT)
+.PHONY: install
+install:
+	@test "$$(uname -s)" = Darwin || { echo "This installer requires macOS."; exit 1; }
+	cmake --preset release
+	cmake --build --preset release --target VShot
+	sh src/platform/macos/install.sh
+endif
+
 run: preset = release
 dev: preset = debug
 run dev:

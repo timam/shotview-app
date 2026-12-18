@@ -1,0 +1,41 @@
+#!/bin/sh
+# Register supported formats through Info.plist. Leave defaults to the user.
+set -eu
+
+destination=${APPLICATIONS_DIR:-/Applications}
+target="$destination/VShot.app"
+bundle_id() {
+    plutil -extract CFBundleIdentifier raw "$1/Contents/Info.plist"
+}
+
+check_target() {
+    if [ -L "$target" ] || { [ -e "$target" ] && [ "$(bundle_id "$target")" != com.syncshot.VShot ]; }; then
+        echo "Cannot replace an unrelated app or symlink at $target" >&2
+        exit 1
+    fi
+}
+
+check_target
+stage=$(mktemp -d "$destination/.vshot-install.XXXXXXXX")
+app="$stage/VShot.app"
+cleanup() {
+    if [ -d "$stage/previous.app" ] && [ ! -e "$target" ]; then
+        mv "$stage/previous.app" "$target" || return
+    fi
+    rm -rf "$stage"
+}
+trap cleanup EXIT
+cmake --install build/release --prefix "$stage"
+test "$(bundle_id "$app")" = com.syncshot.VShot
+test "$(plutil -extract CFBundleDocumentTypes.0.CFBundleTypeRole raw "$app/Contents/Info.plist")" = Viewer
+test "$(plutil -extract CFBundleDocumentTypes.0.LSHandlerRank raw "$app/Contents/Info.plist")" = Alternate
+printf '[Paths]\nPrefix = .\nPlugins = PlugIns\nQmlImports = Resources/qml\n' > "$app/Contents/Resources/qt.conf"
+codesign --force --deep --sign - --timestamp=none "$app"
+codesign --verify --deep --strict "$app"
+
+check_target
+if [ -d "$target" ]; then
+    mv "$target" "$stage/previous.app"
+fi
+mv "$app" "$target"
+echo "Installed $target. No changes requested to default viewers."

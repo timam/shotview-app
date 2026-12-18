@@ -9,6 +9,7 @@ ApplicationWindow {
     id: window
 
     required property var session
+    property var defaultViewer: null
     readonly property bool nativeMenus: Qt.platform.os === "osx"
     readonly property string currentPath: session.path
     readonly property bool hasPhoto: currentPath !== ""
@@ -148,6 +149,7 @@ ApplicationWindow {
     Preferences {
         id: preferences
         session: window.session
+        defaultViewer: window.defaultViewer
     }
 
     Dialogs.MessageDialog {

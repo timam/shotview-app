@@ -21,12 +21,21 @@ The Makefile configures the existing CMake presets automatically. Run these comm
 | --- | --- |
 | `make run` | Build and launch the release viewer with the sample lake photo |
 | `make dev` | Build and launch the debug viewer with the same photo |
+| `make install` | Install or update the local Mac build in `/Applications` without requesting default-app changes |
 | `make build` | Build the release viewer and tests |
 | `make test` | Build and run the release test suites |
 | `make qa` | Run the release suites and QML lint, then exercise the native viewer on connected displays |
 | `make clean` | Clean compiled outputs from both presets, keeping CMake configuration and design previews |
 
 To choose another image, use `make run PHOTO="path/to/my photo.jpg"` or `make dev PHOTO="path/to/my photo.jpg"`. Quit VShot before switching builds. If it’s already running, it opens the photo in the existing instance.
+
+#### Install and choose a default viewer
+
+Quit VShot and run `make install`. The installer checks the bundle before replacing an existing copy. Finder lists VShot under **Open With**. Installation and updates never ask macOS to change your default apps. If VShot is already your default, there is no setup step to repeat.
+
+To change a default, open **VShot → Preferences** (⌘,). Under **Default photo viewer**, choose a format and click **Make Default**. macOS may ask you to confirm. VShot only requests the selected format, skips formats it already opens by default, and never queues additional requests. For a one-off open, use **Open With → VShot** in Finder.
+
+The installer signs the app locally. macOS may ask separately for access to protected folders after a rebuild.
 
 VShot always opens as a borderless overlay. Press **F** to switch between fitting the photo between the controls and fitting it to the whole screen. Open the app without a filename for the photo picker button.
 

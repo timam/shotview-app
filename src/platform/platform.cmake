@@ -6,8 +6,13 @@ target_sources(vshotcore PRIVATE
     src/platform/motion.h
 )
 if(APPLE)
-    target_sources(vshotcore PRIVATE src/platform/macos/presentation.mm)
-    target_link_libraries(vshotcore PRIVATE "-framework AppKit")
+    target_sources(vshotcore PRIVATE
+        src/platform/macos/presentation.mm
+        src/platform/macos/defaultviewer.mm src/platform/macos/defaultviewer.h
+    )
+    target_link_libraries(vshotcore PRIVATE "-framework AppKit" "-framework UniformTypeIdentifiers")
+    target_sources(VShot PRIVATE src/platform/macos/VShot.icns)
+    set_source_files_properties(src/platform/macos/VShot.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     set_target_properties(VShot PROPERTIES
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_LIST_DIR}/macos/Info.plist.in"
     )

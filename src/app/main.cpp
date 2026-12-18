@@ -1,6 +1,9 @@
 #include "app/viewersession.h"
 #include "platform/desktop.h"
 #include "platform/singleinstance.h"
+#ifdef Q_OS_MACOS
+#include "platform/macos/defaultviewer.h"
+#endif
 
 #include <QColorSpace>
 #include <QCommandLineParser>
@@ -57,9 +60,14 @@ int main(int argc, char **argv)
     }
 
     ViewerSession session;
+    QVariantMap properties{{"session", QVariant::fromValue(&session)}};
+#ifdef Q_OS_MACOS
+    DefaultViewer defaultViewer;
+    properties.insert("defaultViewer", QVariant::fromValue(&defaultViewer));
+#endif
     QQmlApplicationEngine engine;
     engine.addImageProvider("photos", session.imageProvider());
-    engine.setInitialProperties({{"session", QVariant::fromValue(&session)}});
+    engine.setInitialProperties(properties);
     engine.loadFromModule("VShot", "Main");
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
     if (!window)

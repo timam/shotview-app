@@ -1,6 +1,9 @@
 #include "viewerfixture.h"
 #include "core/viewport.h"
 #include "platform/desktop.h"
+#ifdef Q_OS_MACOS
+#include "platform/macos/defaultviewer.h"
+#endif
 
 #include <QBuffer>
 #include <QImageReader>
@@ -13,6 +16,20 @@
 #include <QTest>
 
 namespace {
+#ifdef Q_OS_MACOS
+class FakeDefaultViewer final : public DefaultViewer
+{
+public:
+    using DefaultViewer::DefaultViewer;
+    using DefaultViewer::finished;
+    std::optional<Formats> remaining = Formats{{"JPEG", "public.jpeg"}, {"PNG", "public.png"}};
+    QStringList requests;
+
+    std::optional<Formats> availableFormats() const override { return remaining; }
+    void request(const QString &identifier) override { requests.append(identifier); }
+};
+#endif
+
 QByteArray jpeg(Qt::GlobalColor color)
 {
     QImage image(96, 48, QImage::Format_RGB32);
@@ -56,7 +73,8 @@ class EndToEndTest : public QObject
         auto *item = window->findChild<QQuickItem *>(name);
         QVERIFY2(item, name);
         QTRY_VERIFY(item->isVisible() && item->isEnabled());
-        QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(item->boundingRect().center()).toPoint());
+        QTest::mouseClick(item->window(), Qt::LeftButton, {},
+                          item->mapToScene(item->boundingRect().center()).toPoint());
     }
 
     void open(const QString &path)
@@ -103,6 +121,53 @@ private slots:
         engine.reset();
         session.reset();
     }
+
+#ifdef Q_OS_MACOS
+    void defaultViewer()
+    {
+        auto *viewer = new FakeDefaultViewer(window);
+        window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
+        auto *picker = window->findChild<QQuickItem *>("formatPicker");
+        auto *button = window->findChild<QQuickItem *>("makeDefault");
+        QVERIFY(picker && button);
+        QVERIFY(viewer->formats().isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(window, "showPreferences"));
+        QTRY_VERIFY(picker->window()->isExposed());
+        QCOMPARE(picker->property("count").toInt(), 2);
+        QVERIFY(!button->isEnabled());
+        picker->forceActiveFocus();
+        QTest::keyClick(picker->window(), Qt::Key_Down);
+        QCOMPARE(picker->property("currentText").toString(), "JPEG");
+        QVERIFY(viewer->requests.isEmpty());
+        click("makeDefault");
+        QCOMPARE(viewer->requests, QStringList{"public.jpeg"});
+        QVERIFY(!button->isEnabled());
+        viewer->makeDefault("PNG");
+        viewer->finished(); // Declined.
+        QCOMPARE(viewer->requests.size(), 1);
+        QCOMPARE(viewer->formats().size(), 2);
+        QVERIFY(viewer->status().contains("JPEG"));
+
+        picker->setProperty("currentIndex", 1);
+        click("makeDefault");
+        QCOMPARE(viewer->requests.last(), "public.png");
+        viewer->remaining->remove("PNG");
+        viewer->finished();
+        QCOMPARE(viewer->formats(), QStringList{"JPEG"});
+        QVERIFY(!button->isEnabled());
+        viewer->makeDefault("PNG");
+        viewer->remaining->clear(); // Changed externally while Preferences was open.
+        viewer->makeDefault("JPEG");
+        QVERIFY(!picker->isVisible());
+        QVERIFY(viewer->status().contains("all supported"));
+        QCOMPARE(viewer->requests.size(), 2);
+        viewer->remaining.reset();
+        viewer->refresh();
+        QVERIFY(viewer->status().contains("Couldn’t check"));
+        QTest::keyClick(picker->window(), Qt::Key_Escape);
+        QTRY_VERIFY(!picker->window()->isVisible());
+    }
+#endif
 
     void fillEachDisplay()
     {

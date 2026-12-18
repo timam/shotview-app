@@ -8,6 +8,8 @@
     <string>com.syncshot.VShot</string>
     <key>CFBundleName</key>
     <string>VShot</string>
+    <key>CFBundleIconFile</key>
+    <string>VShot.icns</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -32,14 +34,106 @@
                 <string>public.jpeg</string>
                 <string>public.png</string>
                 <string>com.microsoft.bmp</string>
+                <string>com.compuserve.gif</string>
                 <string>org.webmproject.webp</string>
+                <string>public.tiff</string>
+                <string>public.avif</string>
                 <string>public.heic</string>
                 <string>public.heif</string>
-                <string>public.tiff</string>
-                <string>com.compuserve.gif</string>
-                <string>public.avif</string>
+                <string>com.sony.arw-raw-image</string>
+                <string>com.canon.cr2-raw-image</string>
+                <string>com.canon.cr3-raw-image</string>
+                <string>com.adobe.raw-image</string>
+                <string>com.nikon.raw-image</string>
+                <string>com.nikon.nrw-raw-image</string>
+                <string>com.olympus.raw-image</string>
+                <string>com.pentax.raw-image</string>
+                <string>com.fuji.raw-image</string>
+                <string>com.panasonic.raw-image</string>
+                <string>com.panasonic.rw2-raw-image</string>
+                <string>com.sony.sr2-raw-image</string>
+                <string>com.samsung.raw-image</string>
+                <string>com.hasselblad.3fr-raw-image</string>
+                <string>com.epson.raw-image</string>
+                <string>com.phaseone.raw-image</string>
+                <string>com.leafamerica.raw-image</string>
+                <string>com.konicaminolta.raw-image</string>
+                <string>com.syncshot.vshot.jfif</string>
+                <string>com.syncshot.vshot.apng</string>
+                <string>com.syncshot.vshot.kdc</string>
+                <string>com.syncshot.vshot.x3f</string>
+            </array>
+        </dict>
+    </array>
+    <key>UTImportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.jpeg</string>
+            </array>
+            <key>UTTypeDescription</key>
+            <string>JPEG File Interchange Format</string>
+            <key>UTTypeIdentifier</key>
+            <string>com.syncshot.vshot.jfif</string>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>jfif</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.png</string>
+            </array>
+            <key>UTTypeDescription</key>
+            <string>Animated PNG</string>
+            <key>UTTypeIdentifier</key>
+            <string>com.syncshot.vshot.apng</string>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>apng</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeConformsTo</key>
+            <array>
                 <string>public.camera-raw-image</string>
             </array>
+            <key>UTTypeDescription</key>
+            <string>Kodak RAW image</string>
+            <key>UTTypeIdentifier</key>
+            <string>com.syncshot.vshot.kdc</string>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>kdc</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.camera-raw-image</string>
+            </array>
+            <key>UTTypeDescription</key>
+            <string>Sigma RAW image</string>
+            <key>UTTypeIdentifier</key>
+            <string>com.syncshot.vshot.x3f</string>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>x3f</string>
+                </array>
+            </dict>
         </dict>
     </array>
 </dict>
