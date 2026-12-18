@@ -35,6 +35,25 @@ private slots:
         }
     }
 
+#ifdef Q_OS_MACOS
+    void radiancePhoto()
+    {
+        QTemporaryDir dir;
+        QFile file(dir.filePath("test.hdr"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        const QByteArray hdr = QByteArray("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 2 +X 2\n")
+            + QByteArray::fromHex("80000081008000810000808180808081");
+        QCOMPARE(file.write(hdr), hdr.size());
+        file.close();
+        QSize original;
+        const auto image = Imaging::load(file.fileName(), {1, 1}, nullptr, &original);
+        QCOMPARE(original, QSize(2, 2));
+        QCOMPARE(image.size(), QSize(1, 1));
+        QVERIFY(image.colorSpace().isValid());
+        QVERIFY(Imaging::details(file.fileName()).contains("test.hdr"));
+    }
+#endif
+
     void colorAndScale()
     {
         QTemporaryDir dir;
@@ -189,6 +208,8 @@ private slots:
         file.close();
         auto job = QtConcurrent::run([path] {
             QString error;
+            if (!Imaging::rawPreview(path, {320, 320}).isNull())
+                return std::pair(QImage(), QString("Unexpected embedded JPEG"));
             auto image = Imaging::load(path, {}, &error);
             return std::pair(image, error);
         });
@@ -222,6 +243,7 @@ private slots:
         QVERIFY(file.open(QFile::WriteOnly));
         QCOMPARE(file.write("invalid"), 7);
         file.close();
+        QVERIFY(Imaging::details(path).contains("invalid.jpg"));
         QString error;
         QVERIFY(Imaging::load(path, {}, &error).isNull());
         QVERIFY(!error.isEmpty());

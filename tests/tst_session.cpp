@@ -142,6 +142,46 @@ private slots:
         QCOMPARE(session.imageSize(), QSize(12, 12));
     }
 
+    void rawPreviewThenDevelopment()
+    {
+        // Synthetic 64 x 64 Bayer DNG with a distinct, solid red 48 x 32 JPEG preview.
+        const auto bytes = qUncompress(QByteArray::fromBase64(
+            "AAAkWnja7ZpLTsMwFEWv45DaSdrY6YcJSIVOEKOKDQBCqihDECCxmqpz2AELgFUwQFkDnwkrIdj5gNvC"
+            "oFRCDN6NnFw5773jZHzH410IAD28wwdDJVb6A2sd7zFeeGUWr7xdQeUHEyBhnpkEXJwdQ1X+9PASupoD"
+            "D0id3q7jew5rva7vAxtOzfWU2xFmebiZsmK+OaSXZqU3bWjX3jR0sq8zbGblzDwHtrIQ0viJ2bjKyvld"
+            "O2sbf6j6q/DDc5n3v9L5itf9ihfxiU984hOf+MQnPvGJT3ziE5/4xCc+8YlPfOITn/jEJz7xiU984hOf"
+            "+MRfmR9/5j6Yk/sYOrmPvpP7EE7uo+HkPgKz6nzHzuD7fAd38h19J9+xx2bzHf9T+VP+BnUyGo+KUAmz"
+            "R81fcQTuWdk7N/ID30oEwVogRRhKIWUYJ3EYtSIpm7rZSpTSKozTdqraxis7hNlO7gvTqCIZqaWVP0AL"
+            "81eHnGl4mnHN8kd0i6POSJjtjlr4zWa3x9h8dUPaar1Y/YKYM8PhGvu4VdndZL4kyZ8/AFMNLO0="));
+        QTemporaryDir dir;
+        QFile file(dir.filePath("preview.DNG"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QCOMPARE(file.write(bytes), bytes.size());
+        file.close();
+
+        const auto thumbnail = Imaging::rawPreview(file.fileName(), {24, 24});
+        QCOMPARE(thumbnail.size(), QSize(24, 16));
+        QVERIFY(thumbnail.colorSpace().isValid());
+        QVERIFY(qRed(thumbnail.pixel(0, 0)) > 240);
+
+        ViewerSession session;
+        std::unique_ptr<QQuickImageProvider> provider(session.imageProvider());
+        QList<QSize> frames;
+        connect(&session, &ViewerSession::frameChanged, this, [&] {
+            if (session.imageSource().isEmpty())
+                return;
+            frames << provider->requestImage("current/test", nullptr, {}).size();
+            QCOMPARE(session.imageSize(), QSize(64, 64));
+            QCOMPARE(session.busy(), frames.size() == 1);
+        });
+        session.openPath(file.fileName());
+        QTRY_VERIFY(!session.busy());
+        QVERIFY2(session.error().isEmpty(), qPrintable(session.error()));
+        QCOMPARE(frames, QList<QSize>({{48, 32}, {64, 64}}));
+        QVERIFY(file.open(QFile::ReadOnly));
+        QCOMPARE(file.readAll(), bytes);
+    }
+
     void largeImage()
     {
         QTemporaryDir dir;
@@ -159,6 +199,25 @@ private slots:
         session.zoomed(true);
         QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 15000);
         QCOMPARE(provider->requestImage("current/test", nullptr, {}).size(), session.imageSize());
+    }
+
+    void groupOnlyRawWithJpeg()
+    {
+        QTemporaryDir dir;
+        for (const auto suffix : {"jpg", "hif", "crw"}) {
+            QFile file(dir.filePath(QString("test.") + suffix));
+            QVERIFY(file.open(QFile::WriteOnly));
+        }
+        const auto photos = scanFolder(dir.path(), 0, true, false, {});
+        QCOMPARE(photos.size(), 2);
+        for (const auto &photo : photos) {
+            if (photo.path.endsWith(".hif"))
+                QVERIFY(photo.alternate.isEmpty());
+            else {
+                QVERIFY(photo.path.endsWith(".jpg"));
+                QVERIFY(photo.alternate.endsWith(".crw"));
+            }
+        }
     }
 
     void groupedTarget()

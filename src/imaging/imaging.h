@@ -14,6 +14,9 @@ namespace Imaging {
 // An empty maximum requests native pixels. originalSize includes EXIF orientation.
 // Results retain the source color space. Untagged images are treated as sRGB.
 QImage load(const QString &path, QSize maxSize, QString *error, QSize *originalSize = nullptr);
+bool isRaw(const QString &path);
+// Embedded camera preview for immediate display only. load() still develops the sensor data.
+QImage rawPreview(const QString &path, QSize bounds, QSize *originalSize = nullptr);
 QString details(const QString &path);
 QStringList extensions();
 // The final JPEG layout and file contents are checked again before atomic replacement.

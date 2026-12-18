@@ -64,6 +64,7 @@ DecodedPhoto decode(const Photo &photo, QSize bounds, const QColorSpace &target)
 ViewerSession::ViewerSession()
 {
     m_pool.setMaxThreadCount(2);
+    m_previewPool.setMaxThreadCount(1);
     m_cache.setMaxCost(cacheBudgetKiB());
     m_timer.setInterval(1000 * qBound(1, m_settings.value("interval", 4).toInt(), 3600));
     m_sort = qBound(0, m_settings.value("order", 0).toInt(), 2);
@@ -314,6 +315,7 @@ void ViewerSession::load(bool full)
 {
     const auto revision = ++m_revision;
     m_pool.clear();
+    m_previewPool.clear();
     m_animation.stop();
     m_error.clear();
     m_busy = m_index >= 0;
@@ -321,6 +323,7 @@ void ViewerSession::load(bool full)
         m_size = {};
         m_details.clear();
         m_full = false;
+        m_zoomed = false;
         showFrame({});
         emit pathChanged();
     }
@@ -333,9 +336,34 @@ void ViewerSession::load(bool full)
     if (!full && photo.unchanged()) {
         if (const auto hit = m_cache.object(key))
             return display(*hit, false);
+        if (Imaging::isRaw(photo.path)) {
+            // Keep first frames responsive even when both decode workers are developing older RAWs.
+            (void)QtConcurrent::run(&m_previewPool, [photo, target = m_frame->target] {
+                DecodedPhoto preview;
+                auto image = Imaging::rawPreview(photo.path, {2048, 2048}, &preview.original);
+                preview.image = displayImage(std::move(image), target);
+                return preview;
+            }).then(this, [this, revision, photo](const DecodedPhoto &preview) {
+                if (revision != m_revision)
+                    return;
+                if (!preview.image.isNull() && photo.unchanged()) {
+                    m_size = preview.original;
+                    showFrame(preview.image);
+                    emit stateChanged();
+                }
+                if (revision == m_revision)
+                    startDecode(photo, false);
+            });
+            return;
+        }
     }
+    startDecode(photo, full);
+}
+
+void ViewerSession::startDecode(const Photo &photo, bool full)
+{
     (void)QtConcurrent::run(&m_pool, decode, photo, full ? QSize() : previewSize(), m_frame->target)
-        .then(this, [this, revision, full, key](const DecodedPhoto &result) {
+        .then(this, [this, revision = m_revision, full, key = photo.key()](const DecodedPhoto &result) {
             if (revision != m_revision)
                 return;
             if (!full)
@@ -353,8 +381,12 @@ void ViewerSession::display(const DecodedPhoto &result, bool full)
         m_details = result.details;
         showFrame(result.image);
         m_animation.start(path());
+        if (m_zoomed && !m_full)
+            return zoomed(true);
         preload();
     } else {
+        if (!full)
+            showFrame({});
         m_error = result.error.isEmpty() ? tr("Unable to open this photo.") : result.error;
     }
     emit stateChanged();
@@ -375,7 +407,8 @@ void ViewerSession::preload()
         if (row < 0 || row >= count())
             continue;
         const auto item = m_photos.at(row);
-        if (m_cache.contains(item.key()))
+        // Avoid developing large RAW neighbors that the user may never select.
+        if (m_cache.contains(item.key()) || Imaging::isRaw(item.path))
             continue;
         (void)QtConcurrent::run(&m_pool, decode, item, previewSize(), m_frame->target)
             .then(this, [this, revision = m_revision, key = item.key()](const DecodedPhoto &photo) {
@@ -389,6 +422,7 @@ void ViewerSession::preload()
 
 void ViewerSession::zoomed(bool active)
 {
+    m_zoomed = active;
     if (active && !m_full && !m_busy && !m_source.isEmpty()) {
         if (!m_photos.at(m_index).unchanged())
             return fail(tr("The file changed. Reopen it to zoom further."));

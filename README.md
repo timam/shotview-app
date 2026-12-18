@@ -29,6 +29,16 @@ The Makefile configures the existing CMake presets automatically. Run these comm
 
 To choose another image, use `make run PHOTO="path/to/my photo.jpg"` or `make dev PHOTO="path/to/my photo.jpg"`. Quit VShot before switching builds. If it’s already running, it opens the photo in the existing instance.
 
+#### Sigma X3F
+
+Sigma decoding requires a LibRaw build with `USE_X3FTOOLS`. To use a local build, point the release preset at its headers and thread-safe library before running `make install`. The CMake cache retains this choice until the build directory is removed.
+
+```sh
+cmake --preset release \
+  -DLIBRAW_INCLUDE_DIR="$PWD/build/libraw-x3f/include" \
+  -DLIBRAW_LIBRARY="$PWD/build/libraw-x3f/lib/libraw_r.dylib"
+```
+
 #### Install and choose a default viewer
 
 Quit VShot and run `make install`. The installer checks the bundle before replacing an existing copy. Finder lists VShot under **Open With**. Installation and updates never ask macOS to change your default apps. If VShot is already your default, there is no setup step to repeat.
@@ -80,6 +90,12 @@ The bottom row shows your position, folder and filename on the left, thumbnails 
 Click the zoom percentage to switch between fit and actual size. Press **+** or **−** to zoom in steps. Find rotation and photo information in the **Photo** menu on macOS or **More options** on Windows.
 
 At fit, controls fade after two idle seconds, even with the pointer resting on a thumbnail. Move the pointer to bring them back. Zooming past fit hides them immediately. Move to the top edge for menus or the header, or to the bottom for photo controls. The sides stay clear. Preferences control sorting, RAW/JPEG grouping and slideshow behavior.
+
+For RAW files such as Canon CR3, VShot shows the camera’s embedded preview while it develops the RAW image in the background. Color and framing may shift slightly when the developed image appears. Files without a usable preview open directly through the RAW decoder.
+
+Camera support depends on LibRaw and the camera's compression mode. The viewer recognizes 3FR, ARW, CR2, CR3, CRW, DCR, DNG, ERF, FFF, IIQ, KDC, MDC, MOS, MRW, NEF, NRW, ORF, ORI, PEF, RAF, RAW, RW2, RWL, SR2, SRF, SRW, STI and X3F. GoPro GPR and ARRI ARI are unsupported.
+
+The viewer also accepts HIF alongside HEIC and HEIF. On macOS, Image I/O adds JPEG 2000 (JP2), JPEG XL, Photoshop composites (PSD), OpenEXR and Radiance HDR. These are single-image previews rendered for SDR displays. VShot does not expose individual layers or HDR display controls.
 
 Viewing leaves files unchanged. Rotation stays in memory until you explicitly save. VShot updates JPEG orientation without recompressing the photo. It declines unsupported metadata layouts, symlinks, files over 256 MiB and non-JPEG saves. Check the exact target before confirming deletion, especially for grouped photos. Favorites are stored by absolute path in a local SQLite database. Thumbnails persist separately in the application cache.
 

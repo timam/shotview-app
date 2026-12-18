@@ -32,15 +32,14 @@ QList<Photo> scanFolder(const QString &folder, int sortMode, bool groupRaw,
     const auto formats = Imaging::extensions();
     QList<Photo> photos;
     QHash<QString,int> raw, jpeg;
-    const QStringList ordinary = {"png","apng","bmp","gif","heic","heif","tiff","tif","avif","webp"};
     for (const auto &info : QDir(folder).entryInfoList(QDir::Files, QDir::NoSort)) {
         const QString ext = info.suffix().toLower();
         const auto path = info.absoluteFilePath();
         if (!formats.contains(ext) || (favoritesOnly && !favorites.contains(path)))
             continue;
-        if (groupRaw && !ordinary.contains(ext)) {
+        const bool isJpeg = ext == "jpeg" || ext == "jpg" || ext == "jpe" || ext == "jfif";
+        if (groupRaw && (isJpeg || Imaging::isRaw(path))) {
             const auto name = info.completeBaseName().toCaseFolded();
-            const bool isJpeg = ext == "jpeg" || ext == "jpg" || ext == "jpe" || ext == "jfif";
             auto &opposite = isJpeg ? raw : jpeg;
             if (auto it = opposite.find(name); it != opposite.end()) {
                 auto &entry = photos[*it];

@@ -120,6 +120,7 @@ private:
     void scan();
     void resetAlbum(QList<Photo> photos, int target);
     void load(bool full = false);
+    void startDecode(const Photo &photo, bool full);
     void display(const DecodedPhoto &result, bool full);
     void showFrame(const QImage &image);
     void preload();
@@ -138,7 +139,7 @@ private:
     int m_direction = 1;
     int m_sort = 0;
     bool m_onlyStars = false, m_group = false, m_shuffle = false, m_repeat = false;
-    bool m_busy = false, m_full = false;
+    bool m_busy = false, m_full = false, m_zoomed = false;
     quint64 m_profile = 0;
     quint64 m_scan = 0, m_revision = 0, m_sequence = 0;
     std::shared_ptr<DisplayFrame> m_frame = std::make_shared<DisplayFrame>();
@@ -147,4 +148,5 @@ private:
     QSet<int> m_seen;
     QCache<QString, DecodedPhoto> m_cache;
     QThreadPool m_pool;
+    QThreadPool m_previewPool;
 };

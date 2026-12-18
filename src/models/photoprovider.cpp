@@ -40,7 +40,10 @@ QImage PhotoProvider::requestImage(const QString &id, QSize *size, const QSize &
     if (cachePath.isEmpty() || !image.load(file, "PNG")) {
         QString error;
         const auto path = QString::fromUtf8(key).section('/', 2);
-        image = Imaging::load(path, {320, 320}, &error);
+        if (Imaging::isRaw(path))
+            image = Imaging::rawPreview(path, {320, 320});
+        if (image.isNull())
+            image = Imaging::load(path, {320, 320}, &error);
         if (!cachePath.isEmpty() && !image.isNull()) {
             QSaveFile out(file);
             if (out.open(QIODevice::WriteOnly) && image.save(&out, "PNG") && out.commit()) {

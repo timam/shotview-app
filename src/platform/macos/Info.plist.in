@@ -40,6 +40,18 @@
                 <string>public.avif</string>
                 <string>public.heic</string>
                 <string>public.heif</string>
+                <string>com.adobe.photoshop-image</string>
+                <string>public.jpeg-xl</string>
+                <string>com.ilm.openexr-image</string>
+                <string>public.radiance</string>
+                <string>public.jpeg-2000</string>
+                <string>com.canon.crw-raw-image</string>
+                <string>com.kodak.raw-image</string>
+                <string>com.hasselblad.fff-raw-image</string>
+                <string>com.leica.rwl-raw-image</string>
+                <string>com.sony.raw-image</string>
+                <string>com.syncshot.vshot.mdc</string>
+                <string>com.syncshot.vshot.sti</string>
                 <string>com.sony.arw-raw-image</string>
                 <string>com.canon.cr2-raw-image</string>
                 <string>com.canon.cr3-raw-image</string>
@@ -115,6 +127,40 @@
                 <key>public.filename-extension</key>
                 <array>
                     <string>kdc</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.camera-raw-image</string>
+            </array>
+            <key>UTTypeDescription</key>
+            <string>Minolta RD-175 RAW image</string>
+            <key>UTTypeIdentifier</key>
+            <string>com.syncshot.vshot.mdc</string>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>mdc</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.camera-raw-image</string>
+            </array>
+            <key>UTTypeDescription</key>
+            <string>Sinar RAW image</string>
+            <key>UTTypeIdentifier</key>
+            <string>com.syncshot.vshot.sti</string>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>sti</string>
                 </array>
             </dict>
         </dict>
