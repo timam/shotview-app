@@ -235,6 +235,53 @@ private slots:
         QVERIFY(job.result());
     }
 
+    void goPro_data()
+    {
+        QTest::addColumn<QString>("sample");
+        QTest::addColumn<QSize>("size");
+        QTest::newRow("hero5") << QString("Hero5/GOPR2657.GPR") << QSize(4000, 3000);
+        QTest::newRow("hero9") << QString("HERO9/GOPR0002.GPR") << QSize(5568, 4176);
+        QTest::newRow("fusion") << QString("Fusion/GPFR7066.GPR") << QSize(3104, 3000);
+    }
+
+    void goPro()
+    {
+        QFETCH(QString, sample);
+        QFETCH(QSize, size);
+        const auto path = QDir(QStringLiteral(GPR_SAMPLE_DIR)).filePath(sample);
+        QVERIFY(Imaging::extensions().contains("gpr"));
+        QVERIFY(Imaging::isRaw(path));
+        QSize original;
+        const auto preview = Imaging::rawPreview(path, {320, 320}, &original);
+        QCOMPARE(original, size);
+        QCOMPARE(preview.size(), size.scaled({320, 320}, Qt::KeepAspectRatio));
+        QVERIFY(preview.colorSpace().isValid());
+        QString error;
+        const auto full = Imaging::load(path, {}, &error);
+        QVERIFY2(!full.isNull(), qPrintable(error));
+        QCOMPARE(full.size(), size);
+        QVERIFY(full.colorSpace().isValid());
+        QVERIFY(!Imaging::details(path).isEmpty());
+    }
+
+    void truncatedGoPro()
+    {
+        QFile sample(QStringLiteral(GPR_SAMPLE_DIR "/HERO7/GOPR9231.GPR"));
+        QVERIFY(sample.open(QFile::ReadOnly));
+        const auto partial = sample.read(65536);
+        QTemporaryDir dir;
+        QFile file(dir.filePath("partial.gpr"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QCOMPARE(file.write(partial), partial.size());
+        file.close();
+        QString error;
+        QVERIFY(Imaging::rawPreview(file.fileName(), {320, 320}).isNull());
+        QVERIFY(Imaging::load(file.fileName(), {}, &error).isNull());
+        QVERIFY(!error.isEmpty());
+        QVERIFY(file.open(QFile::ReadOnly));
+        QCOMPARE(file.readAll(), partial);
+    }
+
     void rejectInvalidInput()
     {
         QTemporaryDir dir;

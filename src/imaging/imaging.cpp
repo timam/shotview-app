@@ -1,4 +1,5 @@
 #include "imaging.h"
+#include "gopro.h"
 
 #include <QBuffer>
 #include <QColorSpace>
@@ -26,7 +27,7 @@ namespace {
 
 const QStringList rawTypes{"arw", "cr2", "cr3", "dng", "nef", "nrw", "orf", "pef", "raf", "raw",
                            "rw2", "sr2", "srw", "3fr", "erf", "iiq", "kdc", "mos", "mrw", "x3f",
-                           "crw", "dcr", "fff", "mdc", "ori", "rwl", "srf", "sti"};
+                           "crw", "dcr", "fff", "mdc", "ori", "rwl", "srf", "sti", "gpr"};
 const QStringList heifTypes{"avif", "heic", "heif", "hif"};
 #ifdef Q_OS_MACOS
 const QStringList imageIOTypes{"psd", "jxl", "exr", "hdr", "jp2"};
@@ -54,6 +55,29 @@ std::unique_ptr<LibRaw> openRaw(const QString &path)
     if (qint64(sizes.raw_width) * sizes.raw_height > 128'000'000)
         return {};
     return raw;
+}
+
+int previewIndex(const libraw_thumbnail_list_t &list, QSize bounds)
+{
+    // Prefer a screen preview over both the tiny EXIF thumbnail and the full-size JPEG.
+    const int target = qMin(1280, qMax(bounds.width(), bounds.height()));
+    int best = -1;
+    int edge = 0;
+    for (int i = 0; i < qMin(list.thumbcount, LIBRAW_THUMBNAIL_MAXCOUNT); ++i) {
+        const auto &item = list.thumblist[i];
+        if ((item.tformat != LIBRAW_INTERNAL_THUMBNAIL_JPEG
+             && item.tformat != LIBRAW_INTERNAL_THUMBNAIL_PPM
+             && item.tformat != LIBRAW_INTERNAL_THUMBNAIL_X3F)
+            || item.tlength > 32 * 1024 * 1024
+            || qint64(item.twidth) * item.theight > 128'000'000)
+            continue;
+        const int length = qMax(item.twidth, item.theight);
+        if (best < 0 || (edge < target ? length > edge : length >= target && length < edge)) {
+            best = i;
+            edge = length;
+        }
+    }
+    return best;
 }
 
 QImage readPreview(const libraw_thumbnail_t &thumb, QSize bounds)
@@ -85,8 +109,18 @@ QImage readPreview(const libraw_thumbnail_t &thumb, QSize bounds)
 
 QImage develop(const QString &path)
 {
+    QByteArray dng;
     auto raw = openRaw(path);
-    if (!raw || raw->unpack() || raw->dcraw_process())
+    if (!raw)
+        return {};
+    if (path.endsWith(".gpr", Qt::CaseInsensitive)) {
+        const auto &sizes = raw->imgdata.sizes;
+        dng = decodeGoPro(path, {sizes.raw_width, sizes.raw_height}, GoProOutput::UncompressedDng);
+        if (dng.isEmpty() || raw->open_buffer(dng.data(), dng.size()))
+            return {};
+        raw->imgdata.params.use_camera_wb = 1;
+    }
+    if (raw->unpack() || raw->dcraw_process())
         return {};
     int width = 0, height = 0, channels = 0, bits = 0;
     raw->get_mem_image_format(&width, &height, &channels, &bits);
@@ -153,32 +187,33 @@ QImage rawPreview(const QString &path, QSize bounds, QSize *originalSize)
     if (sizes.flip & 4)
         original.transpose();
 
-    // Prefer a screen preview over both the tiny EXIF thumbnail and the full-size JPEG.
-    const auto &list = raw->imgdata.thumbs_list;
-    const int target = qMin(1280, qMax(bounds.width(), bounds.height()));
-    int best = -1;
-    int edge = 0;
-    for (int i = 0; i < qMin(list.thumbcount, LIBRAW_THUMBNAIL_MAXCOUNT); ++i) {
-        const auto &item = list.thumblist[i];
-        if ((item.tformat != LIBRAW_INTERNAL_THUMBNAIL_JPEG
-             && item.tformat != LIBRAW_INTERNAL_THUMBNAIL_PPM
-             && item.tformat != LIBRAW_INTERNAL_THUMBNAIL_X3F)
-            || item.tlength > 32 * 1024 * 1024
-            || qint64(item.twidth) * item.theight > 128'000'000)
-            continue;
-        const int length = qMax(item.twidth, item.theight);
-        if (best < 0 || (edge < target ? length > edge : length >= target && length < edge)) {
-            best = i;
-            edge = length;
-        }
+    int flip = sizes.flip;
+    QImage image;
+    if (path.endsWith(".gpr", Qt::CaseInsensitive)) {
+        const QSize sensor(sizes.raw_width, sizes.raw_height);
+        const auto rgb = decodeGoPro(path, sensor, GoProOutput::PreviewRgb);
+        const QSize size(sensor.width() / 4, sensor.height() / 4);
+        if (size.isEmpty() || rgb.size() != qint64(size.width()) * size.height() * 3)
+            return {};
+        image = QImage(reinterpret_cast<const uchar *>(rgb.constData()), size.width(), size.height(),
+                       3 * size.width(), QImage::Format_RGB888).copy();
+        // The SDK's RGB preview reverses columns before applying EXIF orientation.
+        flip ^= 1;
+        if (flip & 4)
+            bounds.transpose();
+        if (image.width() > bounds.width() || image.height() > bounds.height())
+            image = image.scaled(bounds, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    } else {
+        const auto &list = raw->imgdata.thumbs_list;
+        const int best = previewIndex(list, bounds);
+        if (best < 0 || raw->unpack_thumb_ex(best))
+            return {};
+        if (list.thumblist[best].tflip <= 7)
+            flip = list.thumblist[best].tflip;
+        if (flip & 4)
+            bounds.transpose();
+        image = readPreview(raw->imgdata.thumbnail, bounds);
     }
-    if (best < 0 || raw->unpack_thumb_ex(best))
-        return {};
-    const auto &thumb = raw->imgdata.thumbnail;
-    const int flip = list.thumblist[best].tflip <= 7 ? list.thumblist[best].tflip : sizes.flip;
-    if (flip & 4)
-        bounds.transpose();
-    auto image = readPreview(thumb, bounds);
     if (image.isNull())
         return {};
     // LibRaw applies horizontal and vertical flips before swapping axes.

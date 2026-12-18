@@ -14,7 +14,7 @@ $command = '"{0}" -- "%1"' -f $path
 $classes = 'HKCU:\Software\Classes'
 $id = 'SyncShot.VShot.Photo'
 $handler = "$classes\$id"
-$extensions = 'jpg jpeg jpe jfif png apng bmp gif webp tif tiff avif heic heif hif arw cr2 cr3 dng nef nrw orf pef raf raw rw2 sr2 srw 3fr erf iiq kdc mos mrw x3f crw dcr fff mdc ori rwl srf sti' -split ' '
+$extensions = 'jpg jpeg jpe jfif png apng bmp gif webp tif tiff avif heic heif hif arw cr2 cr3 dng nef nrw orf pef raf raw rw2 sr2 srw 3fr erf iiq kdc mos mrw x3f crw dcr fff mdc ori rwl srf sti gpr' -split ' '
 
 if (Test-Path -LiteralPath $handler) {
     $current = (Get-Item -LiteralPath "$handler\shell\open\command").GetValue('')

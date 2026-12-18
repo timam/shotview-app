@@ -4,7 +4,9 @@ VShot opens local photos over a dimmed desktop on macOS and Windows. Browse the 
 
 ## Build the desktop viewer
 
-Use a C++20 compiler, CMake 3.25+, Ninja and Qt 6.9+ with Qt Quick, Quick Controls, SVG, image formats, Qt Test and the SQLite driver. The tested development toolchain is Apple Clang 21, Qt 6.12.1, CMake 4.5.1, LibRaw 0.22.3, Exiv2 0.28.9 and libheif 1.23.7 on an Apple silicon Mac.
+Use C11 and C++20 compilers, CMake 3.25+, Ninja and Qt 6.9+ with Qt Quick, Quick Controls, SVG, image formats, Qt Test and the SQLite driver. The tested development toolchain is Apple Clang 21, Qt 6.12.1, CMake 4.5.1, LibRaw 0.22.3, Exiv2 0.28.9 and libheif 1.23.7 on an Apple silicon Mac.
+
+On first configuration, CMake downloads the pinned [GoPro GPR SDK](https://github.com/gopro/gpr/tree/446c736a38fb14f51343605c0780d347dc602f89) and verifies its SHA-256 hash. For an offline build, use `cmake --preset release -DFETCHCONTENT_SOURCE_DIR_GOPRO=/absolute/path/to/extracted/gpr` with the complete source tree, including test samples. The install step packages the VC-5 decoder helper beside the VShot executable and includes the SDK’s MIT license.
 
 ### macOS
 
@@ -93,7 +95,9 @@ At fit, controls fade after two idle seconds, even with the pointer resting on a
 
 For RAW files such as Canon CR3, VShot shows the camera’s embedded preview while it develops the RAW image in the background. Color and framing may shift slightly when the developed image appears. Files without a usable preview open directly through the RAW decoder.
 
-Camera support depends on LibRaw and the camera's compression mode. The viewer recognizes 3FR, ARW, CR2, CR3, CRW, DCR, DNG, ERF, FFF, IIQ, KDC, MDC, MOS, MRW, NEF, NRW, ORF, ORI, PEF, RAF, RAW, RW2, RWL, SR2, SRF, SRW, STI and X3F. GoPro GPR and ARRI ARI are unsupported.
+For GoPro GPR stills, VShot generates a preview at one quarter of the sensor width and height, then develops the full image in memory with the camera’s white balance. This works with single-tile VC-5 files up to 64 MiB and 64 megapixels. Samples from HERO5 through HERO11 Black and Fusion have been tested on macOS.
+
+Camera support depends on LibRaw and the camera's compression mode. The viewer recognizes 3FR, ARW, CR2, CR3, CRW, DCR, DNG, ERF, FFF, GPR, IIQ, KDC, MDC, MOS, MRW, NEF, NRW, ORF, ORI, PEF, RAF, RAW, RW2, RWL, SR2, SRF, SRW, STI and X3F. ARRI ARI is unsupported.
 
 The viewer also accepts HIF alongside HEIC and HEIF. On macOS, Image I/O adds JPEG 2000 (JP2), JPEG XL, Photoshop composites (PSD), OpenEXR and Radiance HDR. These are single-image previews rendered for SDR displays. VShot does not expose individual layers or HDR display controls.
 

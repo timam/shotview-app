@@ -51,6 +51,7 @@
                 <string>com.leica.rwl-raw-image</string>
                 <string>com.sony.raw-image</string>
                 <string>com.syncshot.vshot.mdc</string>
+                <string>com.syncshot.vshot.gpr</string>
                 <string>com.syncshot.vshot.sti</string>
                 <string>com.sony.arw-raw-image</string>
                 <string>com.canon.cr2-raw-image</string>
@@ -79,6 +80,23 @@
     </array>
     <key>UTImportedTypeDeclarations</key>
     <array>
+        <dict>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.camera-raw-image</string>
+            </array>
+            <key>UTTypeDescription</key>
+            <string>GoPro RAW image</string>
+            <key>UTTypeIdentifier</key>
+            <string>com.syncshot.vshot.gpr</string>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>gpr</string>
+                </array>
+            </dict>
+        </dict>
         <dict>
             <key>UTTypeConformsTo</key>
             <array>
