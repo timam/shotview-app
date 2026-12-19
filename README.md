@@ -49,6 +49,10 @@ To change a default, open **VShot → Preferences** (⌘,). Under **Default phot
 
 The installer signs the app locally. macOS may ask separately for access to protected folders after a rebuild.
 
+#### Native macOS Installer package
+
+Run `make pkg` to create an unsigned local test package at `build/VShot.pkg`. Double-click the package to open Apple’s Installer. It installs to `/Applications/VShot.app` and may request administrator authorization. Quit VShot before installing over an existing copy. For public distribution, sign the app with Developer ID Application and the package with Developer ID Installer, then notarize and staple the package.
+
 VShot always opens as a borderless overlay. Press **F** to switch between fitting the photo between the controls and fitting it to the whole screen. Open the app without a filename for the photo picker button.
 
 Move the pointer to the top edge to reveal VShot’s native menus. The Dock stays hidden while VShot is active. **File → Recent Folders** keeps the last eight local folders in VShot’s settings. Choose **Clear Menu** there to erase the list.

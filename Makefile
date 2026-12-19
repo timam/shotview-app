@@ -7,12 +7,20 @@ build:
 	cmake --build --preset release
 
 ifneq ($(OS),Windows_NT)
-.PHONY: install
+.PHONY: install pkg
 install:
 	@test "$$(uname -s)" = Darwin || { echo "This installer requires macOS."; exit 1; }
 	cmake --preset release
 	cmake --build --preset release --target VShot
 	sh src/platform/macos/install.sh
+
+pkg:
+	@test "$$(uname -s)" = Darwin || { echo "This installer requires macOS."; exit 1; }
+	cmake --preset release
+	cmake --build --preset release --target VShot
+	@stage=$$(mktemp -d); trap 'rm -rf "$$stage"' EXIT; \
+		APPLICATIONS_DIR="$$stage" sh src/platform/macos/install.sh && \
+		sh src/platform/macos/installer/package-pkg.sh "$$stage/VShot.app" build/VShot.pkg
 endif
 
 run: preset = release
