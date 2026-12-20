@@ -34,9 +34,11 @@ foreach(file IN LISTS views assets)
     string(REGEX REPLACE "^src/ui/" "" alias "${file}")
     set_source_files_properties("${file}" PROPERTIES QT_RESOURCE_ALIAS "${alias}")
 endforeach()
+set(mark assets/logo/shotview-mark.svg)
+set_source_files_properties(${mark} PROPERTIES QT_RESOURCE_ALIAS icons/mark.svg)
 qt_add_qml_module(VShot URI VShot
     QML_FILES ${views}
-    RESOURCES ${assets}
+    RESOURCES ${assets} ${mark}
     SOURCES src/core/viewport.cpp src/core/viewport.h
 )
 include(src/platform/platform.cmake)
@@ -57,6 +59,7 @@ if(BUILD_TESTING)
     foreach(suite IN ITEMS viewer e2e)
         target_sources(tst_${suite} PRIVATE src/core/viewport.cpp src/core/viewport.h)
         target_link_libraries(tst_${suite} PRIVATE Qt6::QuickControls2)
+        qt_add_resources(tst_${suite} mark PREFIX /qt/qml/VShot FILES ${mark})
     endforeach()
     set_tests_properties(viewer e2e platform PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
     target_sources(tst_viewport PRIVATE src/core/viewport.cpp src/core/viewport.h)

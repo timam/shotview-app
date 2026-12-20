@@ -511,7 +511,7 @@ ApplicationWindow {
                 Image {
                     anchors.verticalCenter: parent.verticalCenter
                     sourceSize: Qt.size(33, 33)
-                    source: "icons/mark.svg"
+                    source: "qrc:/qt/qml/VShot/icons/mark.svg"
                 }
                 Caption {
                     anchors.verticalCenter: parent.verticalCenter
