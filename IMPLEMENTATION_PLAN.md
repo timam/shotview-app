@@ -51,7 +51,7 @@ Create directories as their first files land. Keep shared behavior in C++ and ex
 
 - Create a frameless Qt Quick window on the active display. Layer a translucent backdrop, a full-window image surface and controls that can fade independently. Leave other screens unchanged. Keep the viewer borderless in both fit modes.
 - Start with one local JPEG through a file-open event on macOS or a launch argument on Windows. Use [the sample sunset](prototype/photos/IMG_2845.jpg) for initial testing. Close on Esc or a click on the dimmed desktop. Exclude control clicks, dialogs and drag releases. Restore focus and terminate the application on close.
-- On macOS, keep the current Space and [hide the Dock and auto-hide the menu bar](https://developer.apple.com/documentation/appkit/nsapplication/presentationoptions-swift.struct) while active. On Windows, test a display-filling window with both fixed and auto-hidden taskbars. Keep system preferences intact. Restore temporary presentation state on deactivation, close or quit.
+- On macOS, keep the current Space and [auto-hide the Dock and menu bar](https://developer.apple.com/documentation/appkit/nsapplication/presentationoptions-swift.struct) while active. On Windows, test a display-filling window with both fixed and auto-hidden taskbars. Keep system preferences intact. Restore temporary presentation state on deactivation, close or quit.
 
 **Pass when** opening, switching apps, resuming and closing work on both desktops. Exercise a second display and disconnect it while the viewer is active. Check that controls remain reachable, the desktop returns to its previous state and no viewer process survives closing.
 

@@ -80,8 +80,8 @@ private slots:
 #ifdef Q_OS_MACOS
         if (QGuiApplication::platformName() == "cocoa") {
             QTRY_VERIFY(NSApp.isActive);
-            QTRY_VERIFY(NSApp.currentSystemPresentationOptions & NSApplicationPresentationHideDock);
-            QVERIFY(!(NSApp.presentationOptions & NSApplicationPresentationAutoHideDock));
+            QTRY_VERIFY(NSApp.currentSystemPresentationOptions & NSApplicationPresentationAutoHideDock);
+            QVERIFY(!(NSApp.presentationOptions & NSApplicationPresentationHideDock));
             QVERIFY(NSApp.currentSystemPresentationOptions & NSApplicationPresentationAutoHideMenuBar);
             QVERIFY(!(NSApp.presentationOptions & NSApplicationPresentationHideMenuBar));
         }

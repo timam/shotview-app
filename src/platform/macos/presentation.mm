@@ -14,8 +14,8 @@ void setDesktopPresentation(bool enabled)
     static std::optional<NSApplicationPresentationOptions> previous;
     if (enabled && !previous) {
         previous = NSApp.presentationOptions;
-        // Keep the bottom edge free for the filmstrip and reveal menus at the top.
-        NSApp.presentationOptions = NSApplicationPresentationHideDock
+        // Clear the desktop, but reveal the Dock and menus when the pointer reaches their edges.
+        NSApp.presentationOptions = NSApplicationPresentationAutoHideDock
             | NSApplicationPresentationAutoHideMenuBar;
     } else if (!enabled && previous) {
         NSApp.presentationOptions = *previous;

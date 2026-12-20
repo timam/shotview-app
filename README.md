@@ -61,7 +61,7 @@ Run `make pkg` to create an unsigned local test package at `build/ShotView.pkg`.
 
 ShotView always opens as a borderless overlay. Press **F** to switch between fitting the photo between the controls and fitting it to the whole screen. Open the app without a filename for the **Open photo** button.
 
-Move the pointer to the top edge to reveal ShotView’s native menus. The Dock stays hidden while ShotView is active. **File → Recent Folders** keeps the last eight local folders in ShotView’s settings. Choose **Clear Menu** there to erase the list.
+Move the pointer to the top edge to reveal ShotView’s native menus. Move it to the Dock’s edge to reveal the Dock. Both stay hidden otherwise while ShotView is active. **File → Recent Folders** keeps the last eight local folders in ShotView’s settings. Choose **Clear Menu** there to erase the list.
 
 The deployment target is macOS 14.4 on Apple silicon and Intel. Homebrew bottles on the development machine require macOS 27. To test the minimum OS, build with a Qt SDK and codec libraries targeting 14.4 for the intended architecture.
 
