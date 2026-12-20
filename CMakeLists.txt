@@ -62,6 +62,10 @@ if(BUILD_TESTING)
         qt_add_resources(tst_${suite} mark PREFIX /qt/qml/ShotView FILES ${mark})
     endforeach()
     set_tests_properties(viewer e2e platform PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+    # A Retina display beside a standard one, as on a desk with an external monitor.
+    add_test(NAME displays COMMAND tst_platform openOnPointerDisplay)
+    set_tests_properties(displays PROPERTIES ENVIRONMENT
+        "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/tests/displays.json")
     target_sources(tst_viewport PRIVATE src/core/viewport.cpp src/core/viewport.h)
     target_include_directories(tst_viewport PRIVATE src/core)
 endif()

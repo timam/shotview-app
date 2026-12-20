@@ -11,6 +11,7 @@ public:
     ~Desktop() override;
 
     void show();
+    // Raise the viewer and move it to the display under the pointer.
     void activate();
 
 private:

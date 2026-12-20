@@ -118,6 +118,24 @@ private slots:
         }
     }
 
+    void openOnPointerDisplay()
+    {
+        const auto screens = QGuiApplication::screens();
+        if (screens.size() < 2)
+            QSKIP("Needs two displays");
+        const auto home = QCursor::pos();
+        QWindow window;
+        Desktop desktop(window);
+        desktop.show();
+        for (auto *screen : screens + screens) {
+            QCursor::setPos(screen->geometry().center());
+            desktop.activate();
+            QTRY_COMPARE(window.screen(), screen);
+            QTRY_COMPARE(window.geometry(), screen->geometry());
+        }
+        QCursor::setPos(home);
+    }
+
     void rejectNonFiles()
     {
         QTemporaryDir dir;

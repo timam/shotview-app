@@ -59,7 +59,7 @@ Run `make dmg` to create a local test disk image at `build/ShotView.dmg`. Double
 
 Run `make pkg` to create an unsigned local test package at `build/ShotView.pkg`. Double-click the package to open Apple’s Installer. It installs to `/Applications/ShotView.app` and may request administrator authorization. Quit ShotView before installing over an existing copy. For public distribution, sign the app with Developer ID Application and the package with Developer ID Installer, then notarize and staple the package.
 
-ShotView always opens as a borderless overlay. Press **F** to switch between fitting the photo between the controls and fitting it to the whole screen. Open the app without a filename for the **Open photo** button.
+ShotView always opens as a borderless overlay on the display under the pointer. Opening another photo from outside the app moves it there; browsing inside it never does. Press **F** to switch between fitting the photo between the controls and fitting it to the whole screen. Open the app without a filename for the **Open photo** button.
 
 Move the pointer to the top edge to reveal ShotView’s native menus. Move it to the Dock’s edge to reveal the Dock. Both stay hidden otherwise while ShotView is active. **File → Recent Folders** keeps the last eight local folders in ShotView’s settings. Choose **Clear Menu** there to erase the list.
 

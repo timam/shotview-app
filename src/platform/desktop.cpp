@@ -56,6 +56,10 @@ void Desktop::show()
 
 void Desktop::activate()
 {
+    // Open where the person is looking. Browsing inside the viewer never calls this.
+    auto *screen = QGuiApplication::screenAt(QCursor::pos());
+    if (m_overlay && screen && screen != m_window.screen())
+        m_window.setGeometry(screen->geometry());
     if (m_window.windowState() == Qt::WindowMinimized)
         m_window.setWindowStates(m_window.windowStates() & ~Qt::WindowMinimized);
     if (QGuiApplication::platformName() != "offscreen") {
