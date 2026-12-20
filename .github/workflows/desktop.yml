@@ -28,7 +28,7 @@ jobs:
           "CMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" >> $env:GITHUB_ENV
       - run: cmake --preset release
       - run: cmake --build --preset release
-      - run: cmake --build --preset release --target VShot_qmllint
+      - run: cmake --build --preset release --target ShotView_qmllint
       - run: ctest --preset release
       - name: Check local Mac installation
         if: runner.os == 'macOS'

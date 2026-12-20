@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs as Dialogs
-import VShot
+import ShotView
 
 ApplicationWindow {
     id: window
@@ -84,7 +84,7 @@ ApplicationWindow {
     // Extend the photo and backdrop behind the camera housing. Only controls need an inset.
     topPadding: 0
     color: "transparent"
-    title: "VShot"
+    title: "ShotView"
     Component {
         id: macMenu
         MacMenuBar {
@@ -154,8 +154,8 @@ ApplicationWindow {
 
     Dialogs.MessageDialog {
         id: about
-        title: qsTr("About VShot")
-        text: "VShot"
+        title: qsTr("About ShotView")
+        text: "ShotView"
         informativeText: qsTr("A desktop viewer for local photos.")
     }
 
@@ -232,6 +232,8 @@ ApplicationWindow {
                     break;
                 if (window.session.error)
                     window.session.clearError();
+                else if (defaultOffer.visible)
+                    window.defaultViewer.answerOffer(false);
                 else if (window.session.playing)
                     window.pause();
                 else if (window.grid)
@@ -334,6 +336,10 @@ ApplicationWindow {
             x: centerX - width / 2
             y: centerY - height / 2
             rotation: view.rotation
+            onStatusChanged: {
+                if (status === Image.Ready && source.toString())
+                    window.defaultViewer?.offer();
+            }
             Accessible.role: Accessible.Graphic
             Accessible.name: window.session.fileName
             HoverHandler {
@@ -425,14 +431,23 @@ ApplicationWindow {
             animate: !window.session.reducedMotion
         }
 
+        EmptyViewer {
+            visible: !window.session.busy && !window.hasPhoto && !window.session.favoritesOnly
+            anchors.centerIn: parent
+            scale: Math.min(1, (stage.height - 2 * view.headerHeight) / height)
+            compact: window.shortWindow
+            animate: !window.session.reducedMotion
+            onOpenRequested: window.openPhoto()
+        }
+
         Column {
-            visible: !window.session.busy && (!window.hasPhoto || (!window.grid && !window.session.imageSource && !window.session.error))
+            visible: !window.session.busy && (window.hasPhoto ? !window.grid && !window.session.imageSource && !window.session.error : window.session.favoritesOnly)
             anchors.centerIn: parent
             spacing: 18
             Caption {
                 anchors.horizontalCenter: parent.horizontalCenter
                 font.pixelSize: 23
-                text: window.hasPhoto ? qsTr("Couldn’t open photo") : window.session.favoritesOnly ? qsTr("No favorites yet") : qsTr("Open or drop a photo")
+                text: window.hasPhoto ? qsTr("Couldn’t open photo") : qsTr("No favorites yet")
             }
             PhotoButton {
                 objectName: "retryPhoto"
@@ -511,12 +526,12 @@ ApplicationWindow {
                 Image {
                     anchors.verticalCenter: parent.verticalCenter
                     sourceSize: Qt.size(33, 33)
-                    source: "qrc:/qt/qml/VShot/icons/mark.svg"
+                    source: "qrc:/qt/qml/ShotView/icons/mark.svg"
                 }
                 Caption {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: !window.compact
-                    text: "VShot"
+                    text: "ShotView"
                     font.pixelSize: 21
                     font.weight: Font.DemiBold
                     font.letterSpacing: -.8
@@ -859,6 +874,24 @@ ApplicationWindow {
                     hint: qsTr("Dismiss")
                     onClicked: window.session.clearError()
                 }
+            }
+        }
+
+        DefaultOffer {
+            id: defaultOffer
+            visible: !!window.defaultViewer?.offering && photo.visible && !window.session.playing
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            // Sit inside a wide photo, but beside a narrow one.
+            anchors.rightMargin: Math.max(window.edge, photo.width > 2 * width ? (stage.width - photo.width) / 2 + 24 : 0)
+            anchors.bottomMargin: view.dockHeight + 24
+            transformOrigin: Item.BottomRight
+            scale: Math.min(1, (stage.width - 2 * window.edge) / width)
+            compact: window.shortWindow || window.height < 620
+            thumbnail: window.session.thumbnail
+            onAnswered: accepted => {
+                window.defaultViewer.answerOffer(accepted);
+                stage.forceActiveFocus();
             }
         }
 

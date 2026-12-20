@@ -12,7 +12,7 @@ QByteArray decodeTile(QByteArrayView tile, const QString &mode)
 {
     QProcess decoder;
     decoder.setStandardErrorFile(QProcess::nullDevice());
-    auto program = QCoreApplication::applicationDirPath() + "/vshot-gpr";
+    auto program = QCoreApplication::applicationDirPath() + "/shotview-gpr";
 #ifdef Q_OS_WIN
     program += ".exe";
 #endif

@@ -8,7 +8,7 @@ ApplicationWindow {
     required property var session
     required property var defaultViewer
 
-    title: qsTr("VShot Preferences")
+    title: qsTr("ShotView Preferences")
     flags: Qt.Dialog
     modality: Qt.WindowModal
     minimumWidth: form.implicitWidth + 48
@@ -86,8 +86,8 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
                 text: {
                     if (formatPicker.currentIndex >= 0)
-                        return qsTr("Open %1 photos with VShot by default? macOS may ask you to confirm.").arg(formatPicker.currentText);
-                    return preferences.defaultViewer?.status || qsTr("Choose a format for VShot to open by default.");
+                        return qsTr("Open %1 photos with ShotView by default? macOS may ask you to confirm.").arg(formatPicker.currentText);
+                    return preferences.defaultViewer?.status || qsTr("Choose a format for ShotView to open by default.");
                 }
 
                 FontMetrics {

@@ -71,7 +71,7 @@ private slots:
     void navigation()
     {
         QStandardPaths::setTestModeEnabled(true);
-        qmlRegisterType<Viewport>("VShot", 1, 0, "Viewport");
+        qmlRegisterType<Viewport>("ShotView", 1, 0, "Viewport");
         ViewerSession session;
         QQmlApplicationEngine engine;
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
@@ -214,14 +214,14 @@ private slots:
             }
         }
         const auto captureStrip = [&](const QString &name) {
-            if (!qEnvironmentVariableIsSet("VSHOT_CAPTURE"))
+            if (!qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"))
                 return;
             QTest::qWait(200);
             const auto frame = window->grabWindow();
             const int height = qRound(160 * window->devicePixelRatio());
             QVERIFY(frame.copy(0, frame.height() - height, frame.width(), height).save(name));
         };
-        if (qEnvironmentVariableIsSet("VSHOT_CAPTURE")) {
+        if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
             session.select(3);
             QTRY_VERIFY(!session.busy());
             checkStrip();
@@ -397,7 +397,7 @@ private slots:
         view->zoomBy(.97 / view->scale(), view->center());
         QCOMPARE(view->controls(), Viewport::Hidden);
         QTRY_COMPARE(photo->width(), view->scale() * view->source().width());
-        if (qEnvironmentVariableIsSet("VSHOT_CAPTURE"))
+        if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"))
             QVERIFY(window->grabWindow().save("zoom.png"));
         // Reveal the controls over the bright sky of the sample sunset.
         view->zoomBy(2.5, view->center());
@@ -408,7 +408,7 @@ private slots:
         QTest::keyClick(window, Qt::Key_0);
         QTRY_COMPARE(view->scale(), view->fitScale());
         QTest::qWait(450);
-        if (qEnvironmentVariableIsSet("VSHOT_CAPTURE"))
+        if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"))
             QVERIFY(window->grabWindow().save("fit.png"));
         QTest::keyClick(window, Qt::Key_Right);
         QTRY_COMPARE(session.index(), 5);
@@ -473,7 +473,7 @@ private slots:
         QCOMPARE(view->scale(), view->fitScale());
         QCOMPARE(film->mapToScene(film->boundingRect().center()), stripCenter);
         QCOMPARE(play->mapToScene(play->boundingRect().center()).toPoint(), playPoint);
-        if (qEnvironmentVariableIsSet("VSHOT_CAPTURE"))
+        if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"))
             QVERIFY(window->grabWindow().save("drag.png"));
         QTest::keyClick(window, Qt::Key_0);
         QCOMPARE(view->center(), start);
@@ -492,7 +492,7 @@ private slots:
         QTest::keyClick(window, Qt::Key_G);
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!window->property("grid").toBool());
-        if (qEnvironmentVariableIsSet("VSHOT_BENCHMARK")) {
+        if (qEnvironmentVariableIsSet("SHOTVIEW_BENCHMARK")) {
             // Include scene rendering, but exclude monitor scanout.
             QList<qint64> opens, transitions;
             QElapsedTimer clock;

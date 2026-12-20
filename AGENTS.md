@@ -1,8 +1,8 @@
-# VShot Project Guidelines
+# ShotView Project Guidelines
 
 ## 1. Project Overview
 
-VShot is a desktop photo viewer. Prioritize the integrity of users' photos, privacy, responsive interaction and consistent behavior across supported platforms.
+ShotView is a desktop photo viewer. Prioritize the integrity of users' photos, privacy, responsive interaction and consistent behavior across supported platforms.
 
 These instructions apply throughout the project. Keep the root file focused on durable conventions. Add a nested `AGENTS.md` only where a component or platform needs distinct instructions.
 

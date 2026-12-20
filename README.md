@@ -1,12 +1,12 @@
-# VShot
+# ShotView
 
-VShot opens local photos over a dimmed desktop on macOS and Windows. Browse the current folder, zoom toward the pointer, or start a slideshow. The viewer works offline.
+ShotView opens local photos over a dimmed desktop on macOS and Windows. Browse the current folder, zoom toward the pointer, or start a slideshow. The viewer works offline.
 
 ## Build the desktop viewer
 
 Use C11 and C++20 compilers, CMake 3.25+, Ninja and Qt 6.9+ with Qt Quick, Quick Controls, SVG, image formats, Qt Test and the SQLite driver. The tested development toolchain is Apple Clang 21, Qt 6.12.1, CMake 4.5.1, LibRaw 0.22.3, Exiv2 0.28.9 and libheif 1.23.7 on an Apple silicon Mac.
 
-On first configuration, CMake downloads the pinned [GoPro GPR SDK](https://github.com/gopro/gpr/tree/446c736a38fb14f51343605c0780d347dc602f89) and verifies its SHA-256 hash. For an offline build, use `cmake --preset release -DFETCHCONTENT_SOURCE_DIR_GOPRO=/absolute/path/to/extracted/gpr` with the complete source tree, including test samples. The install step packages the VC-5 decoder helper beside the VShot executable and includes the SDK’s MIT license.
+On first configuration, CMake downloads the pinned [GoPro GPR SDK](https://github.com/gopro/gpr/tree/446c736a38fb14f51343605c0780d347dc602f89) and verifies its SHA-256 hash. For an offline build, use `cmake --preset release -DFETCHCONTENT_SOURCE_DIR_GOPRO=/absolute/path/to/extracted/gpr` with the complete source tree, including test samples. The install step packages the VC-5 decoder helper beside the ShotView executable and includes the SDK’s MIT license.
 
 ### macOS
 
@@ -29,7 +29,7 @@ The Makefile configures the existing CMake presets automatically. Run these comm
 | `make qa` | Run the release suites and QML lint, then exercise the native viewer on connected displays |
 | `make clean` | Clean compiled outputs from both presets, keeping CMake configuration and design previews |
 
-To choose another image, use `make run PHOTO="path/to/my photo.jpg"` or `make dev PHOTO="path/to/my photo.jpg"`. Quit VShot before switching builds. If it’s already running, it opens the photo in the existing instance.
+To choose another image, use `make run PHOTO="path/to/my photo.jpg"` or `make dev PHOTO="path/to/my photo.jpg"`. Quit ShotView before switching builds. If it’s already running, it opens the photo in the existing instance.
 
 #### Sigma X3F
 
@@ -43,19 +43,25 @@ cmake --preset release \
 
 #### Install and choose a default viewer
 
-Quit VShot and run `make install`. The installer checks the bundle before replacing an existing copy. Finder lists VShot under **Open With**. Installation and updates never ask macOS to change your default apps. If VShot is already your default, there is no setup step to repeat.
+Quit ShotView and run `make install`. The installer checks the bundle before replacing an existing copy. Finder lists ShotView under **Open With**. Installation and updates never ask macOS to change your default apps.
 
-To change a default, open **VShot → Preferences** (⌘,). Under **Default photo viewer**, choose a format and click **Make Default**. macOS may ask you to confirm. VShot only requests the selected format, skips formats it already opens by default, and never queues additional requests. For a one-off open, use **Open With → VShot** in Finder.
+The first time you open a photo, ShotView offers to become your default viewer for JPEG, PNG and HEIC. It asks once, and not at all if it already opens one of them by default. If you accept, macOS may ask you to confirm each format. Declining one stops the rest.
+
+To change a default later, open **ShotView → Preferences** (⌘,). Under **Default photo viewer**, choose a format and click **Make Default**. macOS may ask you to confirm. ShotView only requests the selected format, and skips formats it already opens by default. For a one-off open, use **Open With → ShotView** in Finder.
 
 The installer signs the app locally. macOS may ask separately for access to protected folders after a rebuild.
 
+#### macOS disk image
+
+Run `make dmg` to create a local test disk image at `build/ShotView.dmg`. Double-click it, then drag ShotView onto Applications. Quit ShotView before replacing an existing copy. The first run downloads [dmgbuild](https://github.com/dmgbuild/dmgbuild) into `build/dmg-tools`, which lays out the window without controlling Finder. After editing `src/platform/macos/installer/dmg-background.svg`, export it again as `dmg-background.png` (720 × 310) and `dmg-background@2x.png` (1440 × 620). For public distribution, sign the app with Developer ID Application, then notarize and staple the disk image.
+
 #### Native macOS Installer package
 
-Run `make pkg` to create an unsigned local test package at `build/VShot.pkg`. Double-click the package to open Apple’s Installer. It installs to `/Applications/VShot.app` and may request administrator authorization. Quit VShot before installing over an existing copy. For public distribution, sign the app with Developer ID Application and the package with Developer ID Installer, then notarize and staple the package.
+Run `make pkg` to create an unsigned local test package at `build/ShotView.pkg`. Double-click the package to open Apple’s Installer. It installs to `/Applications/ShotView.app` and may request administrator authorization. Quit ShotView before installing over an existing copy. For public distribution, sign the app with Developer ID Application and the package with Developer ID Installer, then notarize and staple the package.
 
-VShot always opens as a borderless overlay. Press **F** to switch between fitting the photo between the controls and fitting it to the whole screen. Open the app without a filename for the photo picker button.
+ShotView always opens as a borderless overlay. Press **F** to switch between fitting the photo between the controls and fitting it to the whole screen. Open the app without a filename for the **Open photo** button.
 
-Move the pointer to the top edge to reveal VShot’s native menus. The Dock stays hidden while VShot is active. **File → Recent Folders** keeps the last eight local folders in VShot’s settings. Choose **Clear Menu** there to erase the list.
+Move the pointer to the top edge to reveal ShotView’s native menus. The Dock stays hidden while ShotView is active. **File → Recent Folders** keeps the last eight local folders in ShotView’s settings. Choose **Clear Menu** there to erase the list.
 
 The deployment target is macOS 14.4 on Apple silicon and Intel. Homebrew bottles on the development machine require macOS 27. To test the minimum OS, build with a Qt SDK and codec libraries targeting 14.4 for the intended architecture.
 
@@ -68,10 +74,10 @@ vcpkg install libraw:x64-windows exiv2:x64-windows 'libheif[core,libde265,dav1d]
 cmake --preset release "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
 cmake --build --preset release
 ctest --preset release
-.\build\release\VShot.exe .\prototype\photos\IMG_2845.jpg
+.\build\release\ShotView.exe .\prototype\photos\IMG_2845.jpg
 ```
 
-To add a development build to the current user's Open With menu, run `.\src\platform\windows\OpenWith.ps1 -Executable .\build\release\VShot.exe`. Repeat with `-Unregister` to remove that entry. The script leaves default associations unchanged.
+To add a development build to the current user's Open With menu, run `.\src\platform\windows\OpenWith.ps1 -Executable .\build\release\ShotView.exe`. Repeat with `-Unregister` to remove that entry. The script leaves default associations unchanged.
 
 ## Controls
 
@@ -97,19 +103,19 @@ Click the zoom percentage to switch between fit and actual size. Press **+** or 
 
 At fit, controls fade after two idle seconds, even with the pointer resting on a thumbnail. Move the pointer to bring them back. Zooming past fit hides them immediately. Move to the top edge for menus or the header, or to the bottom for photo controls. The sides stay clear. Preferences control sorting, RAW/JPEG grouping and slideshow behavior.
 
-When you open a photo, VShot prepares up to two photos on either side. As you browse, it looks up to five photos ahead in your current direction and two behind. It prepares fewer photos when memory is limited.
+When you open a photo, ShotView prepares up to two photos on either side. As you browse, it looks up to five photos ahead in your current direction and two behind. It prepares fewer photos when memory is limited.
 
-For RAW files such as Canon CR3, VShot shows the camera’s embedded preview while it develops the RAW image in the background. When you hold an arrow key, VShot prioritizes previews and waits for a brief pause before developing the selected photo. Zooming requests detail immediately. Color and framing may shift slightly when the developed image appears. Files without a usable preview open directly through the RAW decoder.
+For RAW files such as Canon CR3, ShotView shows the camera’s embedded preview while it develops the RAW image in the background. When you hold an arrow key, ShotView prioritizes previews and waits for a brief pause before developing the selected photo. Zooming requests detail immediately. Color and framing may shift slightly when the developed image appears. Files without a usable preview open directly through the RAW decoder.
 
-For large Bayer RAW photos, VShot can develop at half width and height when that still covers the fit view. Zooming past fit requests the original resolution. The current image stays visible while the extra detail loads.
+For large Bayer RAW photos, ShotView can develop at half width and height when that still covers the fit view. Zooming past fit requests the original resolution. The current image stays visible while the extra detail loads.
 
-For GoPro GPR stills, VShot generates a preview at one quarter of the sensor width and height, then develops the full image in memory with the camera’s white balance. This works with single-tile VC-5 files up to 64 MiB and 64 megapixels. Samples from HERO5 through HERO11 Black and Fusion have been tested on macOS.
+For GoPro GPR stills, ShotView generates a preview at one quarter of the sensor width and height, then develops the full image in memory with the camera’s white balance. This works with single-tile VC-5 files up to 64 MiB and 64 megapixels. Samples from HERO5 through HERO11 Black and Fusion have been tested on macOS.
 
 Camera support depends on LibRaw and the camera's compression mode. The viewer recognizes 3FR, ARW, CR2, CR3, CRW, DCR, DNG, ERF, FFF, GPR, IIQ, KDC, MDC, MOS, MRW, NEF, NRW, ORF, ORI, PEF, RAF, RAW, RW2, RWL, SR2, SRF, SRW, STI and X3F. ARRI ARI is unsupported.
 
-The viewer also accepts HIF alongside HEIC and HEIF. On macOS, Image I/O adds JPEG 2000 (JP2), JPEG XL, Photoshop composites (PSD), OpenEXR and Radiance HDR. These are single-image previews rendered for SDR displays. VShot does not expose individual layers or HDR display controls.
+The viewer also accepts HIF alongside HEIC and HEIF. On macOS, Image I/O adds JPEG 2000 (JP2), JPEG XL, Photoshop composites (PSD), OpenEXR and Radiance HDR. These are single-image previews rendered for SDR displays. ShotView does not expose individual layers or HDR display controls.
 
-Viewing leaves files unchanged. Rotation stays in memory until you explicitly save. VShot updates JPEG orientation without recompressing the photo. It declines unsupported metadata layouts, symlinks, files over 256 MiB and non-JPEG saves. Check the exact target before confirming deletion, especially for grouped photos. Favorites are stored by absolute path in a local SQLite database. Thumbnails persist separately in the application cache.
+Viewing leaves files unchanged. Rotation stays in memory until you explicitly save. ShotView updates JPEG orientation without recompressing the photo. It declines unsupported metadata layouts, symlinks, files over 256 MiB and non-JPEG saves. Check the exact target before confirming deletion, especially for grouped photos. Favorites are stored by absolute path in a local SQLite database. Thumbnails persist separately in the application cache.
 
 After a display move or resize, the overlay fills the destination screen. Photo scaling still follows the current fit or zoom setting. If the file on disk changes, reopen it before saving or moving it to Trash. A replacement starts with its own orientation. Retry reloads a failed image or rescans an empty folder.
 
@@ -119,7 +125,7 @@ Run `make qa` from an interactive Mac desktop. It opens test windows, moves the 
 
 The end-to-end suite loads the viewer QML and exercises controls against temporary files and a separate test database. It covers browsing, grid navigation, playback, favorites across viewer restarts, JPEG rotation, Trash confirmation, file replacement, damaged images and empty folders. Its 10,000 small JPEGs have distinct numbered comments and identical pixels. This checks large folder navigation. Use a real photo library to assess full-resolution decoding performance.
 
-Replace `release` with `debug` for a debug build. Run `cmake --build --preset release --target VShot_qmllint` for QML linting. The test suite uses temporary files, Qt test storage and a local socket. Offscreen tests cover navigation, zoom, file handling and image formats, including a synthetic DNG. Set `VSHOT_CAPTURE=1` for fit and zoom captures or `VSHOT_BENCHMARK=1` for 30 warm opens and 100 cached transitions when running `ctest --preset release -V -R viewer`. The offscreen benchmark includes rendering and excludes monitor scanout.
+Replace `release` with `debug` for a debug build. Run `cmake --build --preset release --target ShotView_qmllint` for QML linting. The test suite uses temporary files, Qt test storage and a local socket. Offscreen tests cover navigation, zoom, file handling and image formats, including a synthetic DNG. Set `SHOTVIEW_CAPTURE=1` for fit and zoom captures or `SHOTVIEW_BENCHMARK=1` for 30 warm opens and 100 cached transitions when running `ctest --preset release -V -R viewer`. The offscreen benchmark includes rendering and excludes monitor scanout.
 
 Stage local dependencies with `cmake --install build/release --prefix build/stage`. Verify the resulting build on a clean target machine before sharing. Distribution, signing, licensing and update delivery are deferred.
 

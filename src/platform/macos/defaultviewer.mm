@@ -4,6 +4,9 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #include <QPointer>
+#include <QSettings>
+
+#include <algorithm>
 
 std::optional<DefaultViewer::Formats> DefaultViewer::availableFormats() const
 {
@@ -48,7 +51,7 @@ void DefaultViewer::refresh()
     if (!available)
         m_status = tr("Couldn’t check default apps. Try reopening Preferences.");
     else if (m_formats.isEmpty())
-        m_status = tr("VShot is your default viewer for all supported photo formats.");
+        m_status = tr("ShotView is your default viewer for all supported photo formats.");
     emit changed();
 }
 
@@ -89,9 +92,49 @@ void DefaultViewer::finished()
     m_requested.clear();
     // Read back the actual default, including when the user declines the system dialog.
     refresh();
-    if (m_formats.isEmpty())
+    const bool declined = m_formats.contains(format);
+    if (declined)
+        m_queue.clear();
+    if (!m_formats.isEmpty()) {
+        m_status = declined ? tr("The default for %1 hasn’t changed.").arg(format)
+                            : tr("ShotView now opens %1 photos by default.").arg(format);
+        emit changed();
+    }
+    requestNext();
+}
+
+void DefaultViewer::offer()
+{
+    if (m_offerChecked)
         return;
-    m_status = m_formats.contains(format) ? tr("The default for %1 hasn’t changed.").arg(format)
-                                          : tr("VShot now opens %1 photos by default.").arg(format);
+    m_offerChecked = true;
+    QSettings settings;
+    if (settings.value("defaultViewerOffered").toBool())
+        return;
+    refresh();
+    const QStringList common{"JPEG", "PNG", "HEIC"};
+    if (!std::ranges::all_of(common, [this](const QString &format) { return m_formats.contains(format); }))
+        return;
+    settings.setValue("defaultViewerOffered", true);
+    m_queue = common;
+    m_offering = true;
     emit changed();
+}
+
+void DefaultViewer::answerOffer(bool accepted)
+{
+    if (!m_offering)
+        return;
+    m_offering = false;
+    if (!accepted)
+        m_queue.clear();
+    emit changed();
+    requestNext();
+}
+
+void DefaultViewer::requestNext()
+{
+    // macOS confirms one format at a time. makeDefault() skips any that changed meanwhile.
+    while (!busy() && !m_queue.isEmpty())
+        makeDefault(m_queue.takeFirst());
 }

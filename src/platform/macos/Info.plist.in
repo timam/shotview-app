@@ -5,11 +5,11 @@
     <key>CFBundleExecutable</key>
     <string>${MACOSX_BUNDLE_EXECUTABLE_NAME}</string>
     <key>CFBundleIdentifier</key>
-    <string>com.syncshot.VShot</string>
+    <string>com.syncshot.ShotView</string>
     <key>CFBundleName</key>
-    <string>VShot</string>
+    <string>ShotView</string>
     <key>CFBundleIconFile</key>
-    <string>VShot.icns</string>
+    <string>ShotView.icns</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -50,9 +50,9 @@
                 <string>com.hasselblad.fff-raw-image</string>
                 <string>com.leica.rwl-raw-image</string>
                 <string>com.sony.raw-image</string>
-                <string>com.syncshot.vshot.mdc</string>
-                <string>com.syncshot.vshot.gpr</string>
-                <string>com.syncshot.vshot.sti</string>
+                <string>com.syncshot.shotview.mdc</string>
+                <string>com.syncshot.shotview.gpr</string>
+                <string>com.syncshot.shotview.sti</string>
                 <string>com.sony.arw-raw-image</string>
                 <string>com.canon.cr2-raw-image</string>
                 <string>com.canon.cr3-raw-image</string>
@@ -71,10 +71,10 @@
                 <string>com.phaseone.raw-image</string>
                 <string>com.leafamerica.raw-image</string>
                 <string>com.konicaminolta.raw-image</string>
-                <string>com.syncshot.vshot.jfif</string>
-                <string>com.syncshot.vshot.apng</string>
-                <string>com.syncshot.vshot.kdc</string>
-                <string>com.syncshot.vshot.x3f</string>
+                <string>com.syncshot.shotview.jfif</string>
+                <string>com.syncshot.shotview.apng</string>
+                <string>com.syncshot.shotview.kdc</string>
+                <string>com.syncshot.shotview.x3f</string>
             </array>
         </dict>
     </array>
@@ -88,7 +88,7 @@
             <key>UTTypeDescription</key>
             <string>GoPro RAW image</string>
             <key>UTTypeIdentifier</key>
-            <string>com.syncshot.vshot.gpr</string>
+            <string>com.syncshot.shotview.gpr</string>
             <key>UTTypeTagSpecification</key>
             <dict>
                 <key>public.filename-extension</key>
@@ -105,7 +105,7 @@
             <key>UTTypeDescription</key>
             <string>JPEG File Interchange Format</string>
             <key>UTTypeIdentifier</key>
-            <string>com.syncshot.vshot.jfif</string>
+            <string>com.syncshot.shotview.jfif</string>
             <key>UTTypeTagSpecification</key>
             <dict>
                 <key>public.filename-extension</key>
@@ -122,7 +122,7 @@
             <key>UTTypeDescription</key>
             <string>Animated PNG</string>
             <key>UTTypeIdentifier</key>
-            <string>com.syncshot.vshot.apng</string>
+            <string>com.syncshot.shotview.apng</string>
             <key>UTTypeTagSpecification</key>
             <dict>
                 <key>public.filename-extension</key>
@@ -139,7 +139,7 @@
             <key>UTTypeDescription</key>
             <string>Kodak RAW image</string>
             <key>UTTypeIdentifier</key>
-            <string>com.syncshot.vshot.kdc</string>
+            <string>com.syncshot.shotview.kdc</string>
             <key>UTTypeTagSpecification</key>
             <dict>
                 <key>public.filename-extension</key>
@@ -156,7 +156,7 @@
             <key>UTTypeDescription</key>
             <string>Minolta RD-175 RAW image</string>
             <key>UTTypeIdentifier</key>
-            <string>com.syncshot.vshot.mdc</string>
+            <string>com.syncshot.shotview.mdc</string>
             <key>UTTypeTagSpecification</key>
             <dict>
                 <key>public.filename-extension</key>
@@ -173,7 +173,7 @@
             <key>UTTypeDescription</key>
             <string>Sinar RAW image</string>
             <key>UTTypeIdentifier</key>
-            <string>com.syncshot.vshot.sti</string>
+            <string>com.syncshot.shotview.sti</string>
             <key>UTTypeTagSpecification</key>
             <dict>
                 <key>public.filename-extension</key>
@@ -190,7 +190,7 @@
             <key>UTTypeDescription</key>
             <string>Sigma RAW image</string>
             <key>UTTypeIdentifier</key>
-            <string>com.syncshot.vshot.x3f</string>
+            <string>com.syncshot.shotview.x3f</string>
             <key>UTTypeTagSpecification</key>
             <dict>
                 <key>public.filename-extension</key>

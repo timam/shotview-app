@@ -35,10 +35,10 @@ int main(int argc, char **argv)
     QGuiApplication app(argc, argv);
 #ifndef Q_OS_MACOS
     // On macOS this would replace the bundle icon in the Dock.
-    app.setWindowIcon(QIcon(":/qt/qml/VShot/icons/mark.svg"));
+    app.setWindowIcon(QIcon(":/qt/qml/ShotView/icons/mark.svg"));
 #endif
     app.setOrganizationName("SyncShot");
-    app.setApplicationName("VShot");
+    app.setApplicationName("ShotView");
 
     QCommandLineParser parser;
     parser.addHelpOption();
@@ -48,13 +48,13 @@ int main(int argc, char **argv)
     const QString path = files.isEmpty() ? QString() : QFileInfo(files.last()).absoluteFilePath();
     const QString directory = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     if (directory.isEmpty() || !QDir().mkpath(directory)) {
-        qCritical("Cannot create VShot's application data folder. Check its permissions.");
+        qCritical("Cannot create ShotView's application data folder. Check its permissions.");
         return 1;
     }
     SingleInstance instance(directory);
     switch (instance.start(path)) {
     case SingleInstance::Failed:
-        qCritical("Cannot contact VShot. Close any running viewer and try again.");
+        qCritical("Cannot contact ShotView. Close any running viewer and try again.");
         return 1;
     case SingleInstance::Forwarded:
         return 0;
@@ -71,7 +71,7 @@ int main(int argc, char **argv)
     QQmlApplicationEngine engine;
     engine.addImageProvider("photos", session.imageProvider());
     engine.setInitialProperties(properties);
-    engine.loadFromModule("VShot", "Main");
+    engine.loadFromModule("ShotView", "Main");
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
     if (!window)
         return 1;

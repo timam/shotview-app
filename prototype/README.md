@@ -1,4 +1,4 @@
-# VShot browser prototype
+# ShotView browser prototype
 
 Open [index.html](index.html) in a modern browser. The sample album and interface work offline.
 

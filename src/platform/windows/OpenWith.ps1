@@ -6,26 +6,26 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Executable)
-if ([IO.Path]::GetFileName($path) -ne 'VShot.exe' -or
+if ([IO.Path]::GetFileName($path) -ne 'ShotView.exe' -or
     (!$Unregister -and !(Test-Path -LiteralPath $path -PathType Leaf))) {
-    throw 'Specify the full path to VShot.exe.'
+    throw 'Specify the full path to ShotView.exe.'
 }
 $command = '"{0}" -- "%1"' -f $path
 $classes = 'HKCU:\Software\Classes'
-$id = 'SyncShot.VShot.Photo'
+$id = 'SyncShot.ShotView.Photo'
 $handler = "$classes\$id"
 $extensions = 'jpg jpeg jpe jfif png apng bmp gif webp tif tiff avif heic heif hif arw cr2 cr3 dng nef nrw orf pef raf raw rw2 sr2 srw 3fr erf iiq kdc mos mrw x3f crw dcr fff mdc ori rwl srf sti gpr' -split ' '
 
 if (Test-Path -LiteralPath $handler) {
     $current = (Get-Item -LiteralPath "$handler\shell\open\command").GetValue('')
     if ($current -ne $command) {
-        throw 'Another VShot installation owns this handler. Unregister that installation first.'
+        throw 'Another ShotView installation owns this handler. Unregister that installation first.'
     }
 } elseif ($Unregister) {
     return
 } else {
     New-Item -Path "$handler\shell\open\command" -Force -Value $command | Out-Null
-    Set-Item -LiteralPath $handler -Value 'VShot Photo'
+    Set-Item -LiteralPath $handler -Value 'ShotView Photo'
 }
 
 foreach ($ext in $extensions) {

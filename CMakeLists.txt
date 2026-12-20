@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 set(CMAKE_OSX_DEPLOYMENT_TARGET 14.4 CACHE STRING "Oldest supported macOS")
-project(VShot VERSION 0.1.0 LANGUAGES C CXX)
+project(ShotView VERSION 0.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -15,19 +15,19 @@ include(CTest)
 find_package(Qt6 6.9 REQUIRED COMPONENTS Core Gui Quick QuickControls2 Concurrent Sql Svg Network)
 qt_standard_project_setup(REQUIRES 6.9)
 
-qt_add_library(vshotcore STATIC
+qt_add_library(shotviewcore STATIC
     src/app/viewersession.cpp src/app/viewersession.h
     src/models/album.cpp src/models/album.h
     src/models/photoprovider.cpp src/models/photoprovider.h
 )
-target_include_directories(vshotcore PUBLIC src)
-target_link_libraries(vshotcore PUBLIC Qt6::Quick Qt6::Concurrent Qt6::Sql Qt6::Network)
+target_include_directories(shotviewcore PUBLIC src)
+target_link_libraries(shotviewcore PUBLIC Qt6::Quick Qt6::Concurrent Qt6::Sql Qt6::Network)
 include(src/imaging/imaging.cmake)
 
-qt_add_executable(VShot MACOSX_BUNDLE WIN32 src/app/main.cpp)
+qt_add_executable(ShotView MACOSX_BUNDLE WIN32 src/app/main.cpp)
 include(src/imaging/gopro.cmake)
-target_include_directories(VShot PRIVATE src/core)
-target_link_libraries(VShot PRIVATE vshotcore Qt6::QuickControls2 Qt6::Svg)
+target_include_directories(ShotView PRIVATE src/core)
+target_link_libraries(ShotView PRIVATE shotviewcore Qt6::QuickControls2 Qt6::Svg)
 file(GLOB views CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" src/ui/*.qml)
 file(GLOB assets CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" src/ui/*.svg src/ui/icons/*.svg)
 foreach(file IN LISTS views assets)
@@ -36,7 +36,7 @@ foreach(file IN LISTS views assets)
 endforeach()
 set(mark assets/logo/shotview-mark.svg)
 set_source_files_properties(${mark} PROPERTIES QT_RESOURCE_ALIAS icons/mark.svg)
-qt_add_qml_module(VShot URI VShot
+qt_add_qml_module(ShotView URI ShotView
     QML_FILES ${views}
     RESOURCES ${assets} ${mark}
     SOURCES src/core/viewport.cpp src/core/viewport.h
@@ -47,7 +47,7 @@ if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     foreach(suite IN ITEMS session imaging viewport platform viewer e2e)
         qt_add_executable(tst_${suite} tests/tst_${suite}.cpp)
-        target_link_libraries(tst_${suite} PRIVATE vshotcore Qt6::Test)
+        target_link_libraries(tst_${suite} PRIVATE shotviewcore Qt6::Test)
         target_compile_definitions(tst_${suite} PRIVATE SAMPLE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/prototype/photos")
         add_test(NAME ${suite} COMMAND tst_${suite})
     endforeach()
@@ -59,13 +59,13 @@ if(BUILD_TESTING)
     foreach(suite IN ITEMS viewer e2e)
         target_sources(tst_${suite} PRIVATE src/core/viewport.cpp src/core/viewport.h)
         target_link_libraries(tst_${suite} PRIVATE Qt6::QuickControls2)
-        qt_add_resources(tst_${suite} mark PREFIX /qt/qml/VShot FILES ${mark})
+        qt_add_resources(tst_${suite} mark PREFIX /qt/qml/ShotView FILES ${mark})
     endforeach()
     set_tests_properties(viewer e2e platform PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
     target_sources(tst_viewport PRIVATE src/core/viewport.cpp src/core/viewport.h)
     target_include_directories(tst_viewport PRIVATE src/core)
 endif()
 
-install(TARGETS VShot BUNDLE DESTINATION . RUNTIME DESTINATION bin)
-qt_generate_deploy_qml_app_script(TARGET VShot OUTPUT_SCRIPT deploy_script NO_UNSUPPORTED_PLATFORM_ERROR)
+install(TARGETS ShotView BUNDLE DESTINATION . RUNTIME DESTINATION bin)
+qt_generate_deploy_qml_app_script(TARGET ShotView OUTPUT_SCRIPT deploy_script NO_UNSUPPORTED_PLATFORM_ERROR)
 install(SCRIPT ${deploy_script})

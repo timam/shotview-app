@@ -3,21 +3,21 @@
 set -eu
 
 destination=${APPLICATIONS_DIR:-/Applications}
-target="$destination/VShot.app"
+target="$destination/ShotView.app"
 bundle_id() {
     plutil -extract CFBundleIdentifier raw "$1/Contents/Info.plist"
 }
 
 check_target() {
-    if [ -L "$target" ] || { [ -e "$target" ] && [ "$(bundle_id "$target")" != com.syncshot.VShot ]; }; then
+    if [ -L "$target" ] || { [ -e "$target" ] && [ "$(bundle_id "$target")" != com.syncshot.ShotView ]; }; then
         echo "Cannot replace an unrelated app or symlink at $target" >&2
         exit 1
     fi
 }
 
 check_target
-stage=$(mktemp -d "$destination/.vshot-install.XXXXXXXX")
-app="$stage/VShot.app"
+stage=$(mktemp -d "$destination/.shotview-install.XXXXXXXX")
+app="$stage/ShotView.app"
 cleanup() {
     if [ -d "$stage/previous.app" ] && [ ! -e "$target" ]; then
         mv "$stage/previous.app" "$target" || return
@@ -26,7 +26,7 @@ cleanup() {
 }
 trap cleanup EXIT
 cmake --install build/release --prefix "$stage"
-test "$(bundle_id "$app")" = com.syncshot.VShot
+test "$(bundle_id "$app")" = com.syncshot.ShotView
 test "$(plutil -extract CFBundleDocumentTypes.0.CFBundleTypeRole raw "$app/Contents/Info.plist")" = Viewer
 test "$(plutil -extract CFBundleDocumentTypes.0.LSHandlerRank raw "$app/Contents/Info.plist")" = Alternate
 printf '[Paths]\nPrefix = .\nPlugins = PlugIns\nQmlImports = Resources/qml\n' > "$app/Contents/Resources/qt.conf"

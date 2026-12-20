@@ -14,7 +14,7 @@ class SessionTest : public QObject
 private slots:
     void initTestCase()
     {
-        QCoreApplication::setApplicationName("VShotSessionTest");
+        QCoreApplication::setApplicationName("ShotViewSessionTest");
         QStandardPaths::setTestModeEnabled(true);
         QSettings().clear();
         QVERIFY(folder.isValid());

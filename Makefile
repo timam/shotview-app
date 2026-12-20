@@ -7,42 +7,55 @@ build:
 	cmake --build --preset release
 
 ifneq ($(OS),Windows_NT)
-.PHONY: install pkg
+.PHONY: install pkg dmg
 install:
 	@test "$$(uname -s)" = Darwin || { echo "This installer requires macOS."; exit 1; }
 	cmake --preset release
-	cmake --build --preset release --target VShot
+	cmake --build --preset release --target ShotView
 	sh src/platform/macos/install.sh
 
 pkg:
 	@test "$$(uname -s)" = Darwin || { echo "This installer requires macOS."; exit 1; }
 	cmake --preset release
-	cmake --build --preset release --target VShot
+	cmake --build --preset release --target ShotView
 	@stage=$$(mktemp -d); trap 'rm -rf "$$stage"' EXIT; \
 		APPLICATIONS_DIR="$$stage" sh src/platform/macos/install.sh && \
-		sh src/platform/macos/installer/package-pkg.sh "$$stage/VShot.app" build/VShot.pkg
+		sh src/platform/macos/installer/package-pkg.sh "$$stage/ShotView.app" build/ShotView.pkg
+
+dmg: installer = src/platform/macos/installer
+dmg:
+	@test "$$(uname -s)" = Darwin || { echo "This installer requires macOS."; exit 1; }
+	cmake --preset release
+	cmake --build --preset release --target ShotView
+	@test -x build/dmg-tools/bin/dmgbuild || { python3 -m venv build/dmg-tools && \
+		build/dmg-tools/bin/pip install --quiet dmgbuild==1.6.7; }
+	@stage=$$(mktemp -d); trap 'rm -rf "$$stage"' EXIT; \
+		APPLICATIONS_DIR="$$stage" sh src/platform/macos/install.sh && \
+		build/dmg-tools/bin/dmgbuild -s $(installer)/dmg.py -D app="$$stage/ShotView.app" \
+			-D installer=$(installer) ShotView "$$stage/ShotView.dmg" && \
+		mv -f "$$stage/ShotView.dmg" build/ShotView.dmg
 endif
 
 run: preset = release
 dev: preset = debug
 run dev:
 	cmake --preset $(preset)
-	cmake --build --preset $(preset) --target VShot
+	cmake --build --preset $(preset) --target ShotView
 ifeq ($(OS),Windows_NT)
-	build/$(preset)/VShot.exe "$(PHOTO)"
+	build/$(preset)/ShotView.exe "$(PHOTO)"
 else
 	@case "$$PHOTO" in /*) photo="$$PHOTO" ;; *) photo="$$PWD/$$PHOTO" ;; esac; \
-	open -n build/$(preset)/VShot.app --args "$$photo"
+	open -n build/$(preset)/ShotView.app --args "$$photo"
 endif
 
 test: build
 	ctest --preset release --no-tests=error
 
 qa: test
-	cmake --build --preset release --target VShot_qmllint
+	cmake --build --preset release --target ShotView_qmllint
 	build/release/tst_platform
 	build/release/tst_viewer navigation
-	cmake -E env VSHOT_TEST_TRASH=1 build/release/tst_e2e
+	cmake -E env SHOTVIEW_TEST_TRASH=1 build/release/tst_e2e
 
 clean:
 ifneq ($(wildcard build/debug/build.ninja),)

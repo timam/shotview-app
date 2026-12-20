@@ -122,6 +122,7 @@ QString ViewerSession::path() const
 }
 
 QString ViewerSession::fileName() const { return QFileInfo(path()).fileName(); }
+QString ViewerSession::thumbnail() const { return data(createIndex(m_index, 0), Thumbnail).toString(); }
 QString ViewerSession::folderName() const { return QFileInfo(m_folder).fileName(); }
 bool ViewerSession::reducedMotion() const { return ::reducedMotion(); }
 bool ViewerSession::paired() const

@@ -31,6 +31,7 @@ class ViewerSession : public QAbstractListModel
     Q_PROPERTY(QString folderName READ folderName NOTIFY stateChanged)
     Q_PROPERTY(QStringList recentFolders READ recentFolders NOTIFY recentFoldersChanged)
     Q_PROPERTY(QString fileName READ fileName NOTIFY pathChanged)
+    Q_PROPERTY(QString thumbnail READ thumbnail NOTIFY pathChanged)
     Q_PROPERTY(QString imageSource READ imageSource NOTIFY frameChanged)
     Q_PROPERTY(QString details READ details NOTIFY stateChanged)
     Q_PROPERTY(QString error READ error NOTIFY stateChanged)
@@ -67,6 +68,7 @@ public:
     QString folderName() const;
     QStringList recentFolders() const;
     QString fileName() const;
+    QString thumbnail() const;
     QString imageSource() const { return m_source; }
     QString details() const { return m_details; }
     QString error() const { return m_error; }

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="310" viewBox="0 0 720 310">
+  <defs>
+    <linearGradient id="text" x1="0" x2="1">
+      <stop offset="0" stop-color="#3d2804"/>
+      <stop offset="1" stop-color="#c4820c"/>
+    </linearGradient>
+  </defs>
+  <rect width="720" height="310" fill="#fff"/>
+  <path d="M0 0H720V286Q360 326 0 286Z" fill="#fdf9f0"/>
+  <path d="M0 286Q360 326 720 286" fill="none" stroke="#ece3d0"/>
+  <text x="360" y="147" text-anchor="middle" font-family="Avenir Next" font-size="25" font-weight="600" fill="url(#text)">drag and drop</text>
+  <path d="M227 203C292 268 420 268 486 203M459 207 486 203 490 230" fill="none" stroke="#3d2804" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

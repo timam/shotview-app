@@ -152,7 +152,7 @@ MenuBar {
             onTriggered: bar.viewer.showArticle(true)
         }
         Action {
-            text: qsTr("About VShot")
+            text: qsTr("About ShotView")
             enabled: bar.available
             onTriggered: bar.viewer.showAbout()
         }

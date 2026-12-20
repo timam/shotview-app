@@ -25,7 +25,7 @@ SingleInstance::SingleInstance(const QString &directory)
     // Windows permits multiple servers on the same pipe. Elect the owner before listening.
     m_lock.setStaleLockTime(0);
     const auto id = QCryptographicHash::hash(directory.toUtf8(), QCryptographicHash::Sha256);
-    m_name = "VShot-" + QString::fromLatin1(id.toHex().left(24));
+    m_name = "ShotView-" + QString::fromLatin1(id.toHex().left(24));
 }
 
 SingleInstance::Result SingleInstance::start(const QString &path)

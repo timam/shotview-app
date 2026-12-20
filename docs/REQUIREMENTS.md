@@ -1,6 +1,6 @@
-# VShot desktop requirements
+# ShotView desktop requirements
 
-VShot opens local photos directly from the desktop. The [approved prototype](../prototype/index.html) defines the look and feel. The decisions below govern desktop behavior where the prototype differs. Numbers match the product interview.
+ShotView opens local photos directly from the desktop. The [approved prototype](../prototype/index.html) defines the look and feel. The decisions below govern desktop behavior where the prototype differs. Numbers match the product interview.
 
 ## Product and platforms
 
@@ -36,7 +36,7 @@ VShot opens local photos directly from the desktop. The [approved prototype](../
 
 | ID | Decision |
 | --- | --- |
-| 21 | Dim the actual desktop through a transparent background. On macOS, keep the Dock hidden while VShot is active and reveal the native menu bar at the top edge. Restore their prior behavior on deactivation or exit. |
+| 21 | Dim the actual desktop through a transparent background. On macOS, keep the Dock hidden while ShotView is active and reveal the native menu bar at the top edge. Restore their prior behavior on deactivation or exit. |
 | 22 | Fit the whole photo initially, capped at 100% for smaller images. |
 | 23 | Keep the photo point under the cursor fixed during a pinch or wheel zoom. Follow pinch and continuous trackpad scrolling directly. Ease discrete zoom steps unless reduced motion is enabled. Keep the same photo selected when the gesture crosses the filmstrip. Start a new scroll over the filmstrip to navigate. Drag the photo with the mouse at any zoom level while the controls stay in place. Press 0 to recenter and fit. A touchscreen swipe at fit navigates between photos. |
 | 24 | Double-click the photo to toggle between fit and 100%. |
@@ -46,6 +46,8 @@ VShot opens local photos directly from the desktop. The [approved prototype](../
 | 28 | Show file information and available EXIF details including camera, lens, ISO, aperture, shutter speed and GPS coordinates. |
 | 29 | Provide slideshow settings for interval, shuffle and repeat. |
 | 30 | Show RAW and JPEG files separately by default. Offer optional grouping of matching pairs. |
+| 31 | Without a photo, show the badge and an **Open photo** button. Don't suggest dropping, since the viewer covers the folder windows. |
+| 32 | On macOS, offer once, over the first photo, to become the default viewer for JPEG, PNG and HEIC. Skip the offer if ShotView already opens one of them by default. Stop after the first format the user declines. |
 
 ## Interaction reference
 

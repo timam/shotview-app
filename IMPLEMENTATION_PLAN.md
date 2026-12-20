@@ -1,4 +1,4 @@
-# VShot desktop implementation plan
+# ShotView desktop implementation plan
 
 **Target** — C++20, Qt 6, Qt Quick/QML and CMake on macOS and Windows.
 
@@ -113,7 +113,7 @@ For each writable format, test a safe replacement on disposable copies and verif
 
 - Route startup arguments, subsequent open requests, file pickers and drops through the same session logic. Queue early requests until the UI is ready. Forward subsequent launches to the single running instance, including during startup. Replace the current selection and discard obsolete loads. Verify simultaneous opens leave one process.
 - **macOS** — Declare supported document types as a viewer and handle file-open events. Test [sandbox access](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox) for viewing, saving and trashing. Request additional access only for explicit actions. Offer a containing-folder picker if sibling access is unavailable. Cancel keeps the current image open.
-- **Windows** — Test Open With registration on a development machine. Test quoted paths, spaces, Unicode names and multiple files. Verify that cleanup removes only VShot's registration. Leave the user's default app choices intact.
+- **Windows** — Test Open With registration on a development machine. Test quoted paths, spaces, Unicode names and multiple files. Verify that cleanup removes only ShotView's registration. Leave the user's default app choices intact.
 
 **Pass when** cold launch, warm open, launch during loading and reopen after close all select the requested photo on each OS. Test Dock and taskbar placement, app switching, sleep and wake.
 

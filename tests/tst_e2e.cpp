@@ -22,6 +22,7 @@ class FakeDefaultViewer final : public DefaultViewer
 public:
     using DefaultViewer::DefaultViewer;
     using DefaultViewer::finished;
+    using DefaultViewer::Formats;
     std::optional<Formats> remaining = Formats{{"JPEG", "public.jpeg"}, {"PNG", "public.png"}};
     QStringList requests;
 
@@ -88,7 +89,7 @@ private slots:
     void initTestCase()
     {
         QStandardPaths::setTestModeEnabled(true);
-        qmlRegisterType<Viewport>("VShot", 1, 0, "Viewport");
+        qmlRegisterType<Viewport>("ShotView", 1, 0, "Viewport");
         QVERIFY(dir.isValid());
         QVERIFY(!first.isEmpty() && !second.isEmpty() && first != second);
         // Pad with JPEG comments so the two different images have identical lengths.
@@ -167,7 +168,69 @@ private slots:
         QTest::keyClick(picker->window(), Qt::Key_Escape);
         QTRY_VERIFY(!picker->window()->isVisible());
     }
+
+    void offerDefaultOnce()
+    {
+        const FakeDefaultViewer::Formats all{{"JPEG", "public.jpeg"}, {"PNG", "public.png"},
+                                         {"HEIC", "public.heic"}, {"GIF", "com.compuserve.gif"}};
+        const auto attach = [&] {
+            auto *viewer = new FakeDefaultViewer(window);
+            viewer->remaining = all;
+            window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
+            return viewer;
+        };
+        auto *accept = window->findChild<QQuickItem *>("acceptDefault");
+        QVERIFY(accept);
+        auto *viewer = attach();
+        QVERIFY(!accept->isVisible());
+        open(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"));
+        QTRY_VERIFY(accept->isVisible());
+        QVERIFY(viewer->requests.isEmpty());
+
+        click("acceptDefault");
+        QVERIFY(!accept->isVisible());
+        QCOMPARE(viewer->requests, QStringList{"public.jpeg"});
+        viewer->remaining->remove("JPEG");
+        viewer->finished();
+        QCOMPARE(viewer->requests.last(), "public.png");
+        viewer->finished(); // Declined, so HEIC must not be requested.
+        QCOMPARE(viewer->requests.size(), 2);
+
+        viewer = attach();
+        open(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"));
+        QVERIFY(!accept->isVisible());
+
+        QSettings().clear();
+        viewer = attach();
+        viewer->offer();
+        QTRY_VERIFY(accept->isVisible());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(!accept->isVisible() && window->isVisible());
+        QVERIFY(viewer->requests.isEmpty());
+
+        // Someone who already chose ShotView for a common format has found Preferences.
+        QSettings().clear();
+        viewer = attach();
+        viewer->remaining->remove("PNG");
+        viewer->offer();
+        QVERIFY(!viewer->offering());
+    }
 #endif
+
+    void emptyViewer()
+    {
+        auto *button = window->findChild<QQuickItem *>("openPhoto");
+        QVERIFY(button);
+        QTRY_VERIFY(button->isVisible());
+        QVERIFY(!window->findChild<QQuickItem *>("openPhotos")->isVisible());
+        QSignalSpy closed(session.get(), &ViewerSession::closeRequested);
+        // The badge is not backdrop, so clicking it must not close the viewer.
+        QTest::mouseClick(window, Qt::LeftButton, {},
+                          button->mapToScene(QPointF(button->width() / 2, -80)).toPoint());
+        QCOMPARE(closed.count(), 0);
+        open(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"));
+        QVERIFY(!button->isVisible());
+    }
 
     void fillEachDisplay()
     {
@@ -260,7 +323,7 @@ private slots:
     {
         QTemporaryDir folder;
         QVERIFY(folder.isValid());
-        const auto path = folder.filePath("VShot disposable test.jpg");
+        const auto path = folder.filePath("ShotView disposable test.jpg");
         QVERIFY(replaceFile(path, first));
         open(path);
         QTest::keyClick(window, Qt::Key_Backspace);
@@ -268,13 +331,13 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!window->property("modalOpen").toBool());
         QCOMPARE(contents(path), first);
-        if (qEnvironmentVariableIntValue("VSHOT_TEST_TRASH") == 1) {
+        if (qEnvironmentVariableIntValue("SHOTVIEW_TEST_TRASH") == 1) {
             QCOMPARE(session->path(), path);
             QTest::keyClick(window, Qt::Key_Delete);
             click("confirmTrash");
             QTRY_COMPARE(session->count(), 0);
             QVERIFY(!QFile::exists(path));
-            QVERIFY(window->findChild<QQuickItem *>("openPhotos")->isVisible());
+            QVERIFY(window->findChild<QQuickItem *>("openPhoto")->isVisible());
         }
     }
 
