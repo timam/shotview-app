@@ -14,6 +14,7 @@ Button {
     property int glyphSize: 20
     property int labelLimit: 400
     property bool alignLeft: false
+    property color labelColor: "#fafafa"
 
     font.pixelSize: 14
     focusPolicy: Qt.TabFocus
@@ -87,7 +88,7 @@ Button {
                 visible: text !== ""
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.min(implicitWidth, control.labelLimit)
-                color: "#fafafa"
+                color: control.labelColor
                 font: control.font
                 textFormat: Text.PlainText
                 elide: Text.ElideRight

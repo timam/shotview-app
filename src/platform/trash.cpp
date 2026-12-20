@@ -10,18 +10,23 @@ bool recycleFile(const QString &path);
 bool moveToTrash(const QString &path, QString *error)
 {
     const QFileInfo file(path);
-    if (!file.isAbsolute() || !file.isFile() || file.isSymLink() || path.contains(QChar::Null)) {
-        *error = QStringLiteral("Choose an existing photo file to move to Trash.");
+    if (!file.exists()) {
+        *error = QStringLiteral("Photo not found");
         return false;
     }
 #ifdef Q_OS_WIN
-    if (recycleFile(path))
-        return true;
-    *error = QStringLiteral("Cannot recycle this photo. Check the drive and Recycle Bin settings.");
+    *error = QStringLiteral("Couldn’t move to Recycle Bin");
 #else
-    if (QFile::moveToTrash(path))
-        return true;
-    *error = QStringLiteral("Cannot move this photo to Trash. Check the folder permissions.");
+    *error = QStringLiteral("Couldn’t move to Trash");
 #endif
-    return false;
+    if (!file.isAbsolute() || !file.isFile() || file.isSymLink() || path.contains(QChar::Null))
+        return false;
+#ifdef Q_OS_WIN
+    const bool moved = recycleFile(path);
+#else
+    const bool moved = QFile::moveToTrash(path);
+#endif
+    if (moved)
+        error->clear();
+    return moved;
 }

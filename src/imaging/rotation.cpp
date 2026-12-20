@@ -104,61 +104,53 @@ bool canSave(const QString &path)
         && file.isFile() && !file.isSymLink() && file.isWritable() && file.size() <= maxJpegBytes;
 }
 
-bool saveRotation(const Photo &photo, int clockwiseDegrees, QString *error)
+SaveResult saveRotation(const Photo &photo, int clockwiseDegrees)
 {
     const auto &path = photo.path;
-    if (error)
-        error->clear();
-    const auto fail = [error](const QString &message) {
-        if (error)
-            *error = message;
-        return false;
-    };
     if (!canSave(path) || clockwiseDegrees % 90)
-        return fail("Saving requires a writable JPEG and a quarter-turn rotation.");
-    const QString changed = "The file changed. Reopen it before saving.";
+        return SaveResult::Unsupported;
     if (!photo.unchanged())
-        return fail(changed);
+        return SaveResult::Changed;
     QFile input(path);
     if (!input.open(QFile::ReadOnly))
-        return fail(input.errorString());
+        return SaveResult::Failed;
     const QByteArray original = input.read(maxJpegBytes + 1);
     if (original.size() > maxJpegBytes || original.size() != input.size())
-        return fail("Cannot read the complete JPEG.");
+        return SaveResult::Failed;
     input.close();
     const int turns = (clockwiseDegrees / 90 % 4 + 4) % 4;
     if (!turns)
-        return true;
+        return SaveResult::Saved;
     auto updated = original;
     if (!updateOrientation(updated, turns))
-        return fail("This JPEG's EXIF layout cannot be safely rotated.");
+        return SaveResult::Unsupported;
     QBuffer buffer(&updated);
     buffer.open(QIODevice::ReadOnly);
     QImageReader reader(&buffer, "jpeg");
     reader.setScaledSize({1, 1});
     if (reader.read().isNull())
-        return fail("Cannot verify the rotated JPEG.");
+        return SaveResult::Failed;
 
     QSaveFile output(path);
     if (!output.open(QFile::WriteOnly) || output.write(updated) != updated.size())
-        return fail(output.errorString());
+        return SaveResult::Failed;
     if (!canSave(path) || !input.open(QFile::ReadOnly) || input.size() != original.size())
-        return fail(changed);
+        return SaveResult::Changed;
     QByteArrayView remaining(original);
     while (!remaining.isEmpty()) {
         const auto block = input.read(1024 * 1024);
         if (block.isEmpty() || !remaining.startsWith(block))
-            return fail(changed);
+            return SaveResult::Changed;
         remaining = remaining.sliced(block.size());
     }
     if (!input.atEnd())
-        return fail(changed);
+        return SaveResult::Changed;
     input.close();
     if (!photo.unchanged())
-        return fail(changed);
+        return SaveResult::Changed;
     if (!output.commit())
-        return fail(output.errorString());
-    return true;
+        return SaveResult::Failed;
+    return SaveResult::Saved;
 }
 
 } // namespace Imaging

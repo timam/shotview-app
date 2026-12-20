@@ -1,4 +1,5 @@
 #include "viewersession.h"
+#include "platform/fileversion.h"
 #include "platform/motion.h"
 #include "platform/trash.h"
 #include <QDir>
@@ -61,11 +62,16 @@ DecodedPhoto decodePreview(const Photo &photo, const QColorSpace &target)
 DecodedPhoto decode(const Photo &photo, QSize bounds, const QColorSpace &target)
 {
     DecodedPhoto result;
-    result.image = Imaging::load(photo.path, bounds, &result.error, &result.original);
-    if (!result.image.isNull())
+    result.image = Imaging::load(photo.path, bounds, nullptr, &result.original);
+    if (!result.image.isNull()) {
         result.details = Imaging::details(photo.path);
-    if (!photo.version.isEmpty() && !photo.unchanged())
-        return {{}, {}, ViewerSession::tr("The file changed. Retry to load the new photo."), {}};
+        result.digest = fileDigest(photo.path);
+    }
+    if (!photo.version.isEmpty() && !photo.unchanged()) {
+        result = {};
+        result.changed = true;
+        return result;
+    }
     result.image = displayImage(std::move(result.image), target);
     return result;
 }
@@ -140,7 +146,7 @@ void ViewerSession::openUrl(const QUrl &url)
     if (url.isLocalFile())
         openPath(url.toLocalFile());
     else
-        fail(tr("Choose a local photo."));
+        fail(tr("That isn’t a photo file"));
 }
 
 QStringList ViewerSession::recentFolders() const
@@ -175,7 +181,7 @@ void ViewerSession::clearRecentFolders()
 void ViewerSession::openFolder(const QUrl &url)
 {
     if (!url.isLocalFile() || !QFileInfo(url.toLocalFile()).isDir())
-        return fail(tr("Choose an accessible local folder."));
+        return fail(tr("Couldn’t open that folder"));
     m_timer.stop();
     emit viewerRequested();
     m_onlyStars = false;
@@ -193,7 +199,7 @@ void ViewerSession::openPath(const QString &file)
     if (file.isEmpty())
         return;
     if (!Imaging::extensions().contains(info.suffix().toLower()))
-        return fail(tr("Choose a supported photo format."));
+        return fail(tr("This file type isn’t supported"));
     m_timer.stop();
     emit viewerRequested();
     m_onlyStars = false;
@@ -247,7 +253,7 @@ void ViewerSession::scan()
                 const int next = photos.isEmpty() ? -1 : qBound(0, m_index, int(photos.size()) - 1);
                 resetAlbum(std::move(photos), next);
                 if (!count() && !m_onlyStars)
-                    fail(tr("No supported photos found. Check folder access."));
+                    fail(tr("No photos found in this folder"));
                 return;
             }
             // A sort or filter refresh must not authorize writes to unseen replacements.
@@ -272,6 +278,7 @@ void ViewerSession::select(int row)
         return;
     m_direction = row < m_index ? -1 : 1;
     m_index = row;
+    m_digest.clear();
     if (!m_photos.at(row).unchanged())
         return retry();
     load();
@@ -336,10 +343,13 @@ void ViewerSession::load(bool full)
     m_previewPool.clear();
     m_animation.stop();
     m_error.clear();
+    m_errorAction.clear();
+    m_resolve = {};
     m_busy = m_index >= 0;
     if (!full) {
         m_size = {};
         m_details.clear();
+        m_digest.clear();
         m_full = false;
         m_zoomed = false;
         showFrame({});
@@ -401,19 +411,34 @@ void ViewerSession::display(const DecodedPhoto &result, bool full)
             startDecode(photo, m_zoomed);
         return;
     }
+    if (result.changed) {
+        // Let an application finish writing, then show its version without interrupting.
+        QTimer::singleShot(250, this, [this, full, revision = m_revision] {
+            if (revision != m_revision)
+                return;
+            const bool zoomed = m_zoomed;
+            replaceCurrent();
+            load(full);
+            m_zoomed = zoomed;
+            sendRowChanged();
+        });
+        return;
+    }
     m_busy = false;
     if (!result.image.isNull()) {
         m_size = result.original;
         m_full = full || m_size == result.image.size();
         m_details = result.details;
+        m_digest = result.digest;
         showFrame(result.image);
         m_animation.start(path());
         if (m_zoomed && !m_full)
             return zoomed(true);
     } else {
-        if (!full)
+        // Without a digest, the frame on screen may belong to a replaced file.
+        if (!full || m_digest.isEmpty())
             showFrame({});
-        m_error = result.error.isEmpty() ? tr("Unable to open this photo.") : result.error;
+        return fail(tr("Couldn’t open this photo"), tr("Try again"), [this] { retry(); });
     }
     emit stateChanged();
 }
@@ -484,34 +509,69 @@ void ViewerSession::zoomed(bool active)
 {
     m_zoomed = active;
     if (active && !m_full && (!m_busy || m_settleTimer.isActive()) && !m_source.isEmpty()) {
-        if (!m_photos.at(m_index).unchanged())
-            return fail(tr("The file changed. Reopen it to zoom further."));
+        const auto key = m_photos.at(m_index).key();
+        replaceCurrent();
         load(true);
+        if (m_photos.at(m_index).key() != key)
+            sendRowChanged();
     }
 }
 
 void ViewerSession::retry()
 {
-    if (m_index >= 0) {
-        auto &photo = m_photos[m_index];
-        const auto other = photo.alternate;
-        if (!photo.unchanged())
-            m_angles.remove(photo.key());
-        m_cache.remove(photo.key());
-        photo = Photo(photo.path);
-        photo.alternate = other;
-        load();
-        sendRowChanged();
-    } else if (!m_folder.isEmpty()) {
-        clearError();
-        scan();
-    }
+    if (m_index < 0)
+        return;
+    replaceCurrent();
+    m_cache.remove(m_photos.at(m_index).key());
+    load();
+    sendRowChanged();
 }
 
-void ViewerSession::fail(const QString &message)
+bool ViewerSession::verifyCurrent()
+{
+    auto &photo = m_photos[m_index];
+    if (photo.unchanged())
+        return true;
+    // A Finder tag also updates the file version. Only different contents make another photo.
+    Photo now(photo.path);
+    now.alternate = photo.alternate;
+    if (m_digest.isEmpty() || fileDigest(photo.path) != m_digest || !now.unchanged())
+        return false;
+    if (const int angle = m_angles.take(photo.key()))
+        m_angles.insert(now.key(), angle);
+    photo = now;
+    return true;
+}
+
+void ViewerSession::replaceCurrent()
+{
+    if (verifyCurrent())
+        return;
+    auto &photo = m_photos[m_index];
+    m_angles.remove(photo.key());
+    m_digest.clear();
+    const auto other = photo.alternate;
+    photo = Photo(photo.path);
+    photo.alternate = other;
+}
+
+void ViewerSession::fail(const QString &message, const QString &action,
+                         std::function<void()> resolve)
 {
     m_error = message;
+    m_errorAction = action;
+    m_resolve = std::move(resolve);
     emit stateChanged();
+    if (!message.isEmpty())
+        emit failed();
+}
+
+void ViewerSession::resolveError()
+{
+    const auto resolve = std::exchange(m_resolve, {});
+    clearError();
+    if (resolve)
+        resolve();
 }
 
 void ViewerSession::clearError() { fail({}); }
@@ -521,7 +581,7 @@ void ViewerSession::toggleFavorite()
     if (m_index < 0)
         return;
     if (!m_stars.setFavorite(path(), !favorite()))
-        return fail(tr("Unable to update the local favorites database."));
+        return fail(tr("Couldn’t update favorites"), tr("Try again"), [this] { toggleFavorite(); });
     sendRowChanged();
     if (m_onlyStars)
         scan();
@@ -551,11 +611,19 @@ void ViewerSession::rotate(int degrees)
 void ViewerSession::save()
 {
     if (!canSave())
-        return fail(tr("Select a rotated, writable JPEG to save."));
+        return fail(tr("This photo’s rotation can’t be saved"));
+    const bool same = verifyCurrent();
     const auto &photo = m_photos.at(m_index);
-    QString message;
-    if (!Imaging::saveRotation(photo, rotation(), &message))
-        return fail(message);
+    switch (same ? Imaging::saveRotation(photo, rotation()) : Imaging::SaveResult::Changed) {
+    case Imaging::SaveResult::Saved:
+        break;
+    case Imaging::SaveResult::Changed:
+        return fail(tr("Photo changed, so the rotation wasn’t saved"), tr("Reload"), [this] { retry(); });
+    case Imaging::SaveResult::Unsupported:
+        return fail(tr("This photo’s rotation can’t be saved"));
+    case Imaging::SaveResult::Failed:
+        return fail(tr("Couldn’t save the rotation"), tr("Try again"), [this] { save(); });
+    }
     m_angles.remove(photo.key());
     retry();
     scan();
@@ -566,11 +634,15 @@ void ViewerSession::trash()
     if (m_index < 0 || m_busy || m_source.isEmpty())
         return;
     const auto current = path();
-    if (!m_photos.at(m_index).unchanged())
-        return fail(tr("The file changed. Reopen it before deleting."));
+    const bool exists = QFileInfo::exists(current);
+    if (exists && !verifyCurrent())
+        return fail(tr("Photo changed, so it wasn’t deleted"), tr("Reload"), [this] { retry(); });
     QString message;
-    if (!moveToTrash(current, &message))
-        return fail(message);
+    if (!moveToTrash(current, &message)) {
+        if (!exists)
+            return fail(message);
+        return fail(message, tr("Try again"), [this] { trash(); });
+    }
     m_timer.stop();
     m_angles.remove(m_photos.at(m_index).key());
     const bool starFailed = favorite() && !m_stars.setFavorite(current, false);
@@ -583,7 +655,7 @@ void ViewerSession::trash()
     resetAlbum(std::move(items), next);
     ++m_scan;
     if (starFailed)
-        fail(tr("Moved to Trash, but the favorite could not be removed."));
+        fail(tr("Moved to Trash, but still in favorites"));
 }
 
 void ViewerSession::togglePlay()

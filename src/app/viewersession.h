@@ -11,13 +11,15 @@
 #include <QThreadPool>
 #include <QTimer>
 #include <QUrl>
+#include <functional>
 
 struct DecodedPhoto {
     QImage image;
     QSize original;
-    QString error;
     QString details;
+    QByteArray digest;
     bool preview = false;
+    bool changed = false;
 };
 
 // Nearest rows first. Direction is zero on open, then +1 or -1 while browsing.
@@ -35,6 +37,7 @@ class ViewerSession : public QAbstractListModel
     Q_PROPERTY(QString imageSource READ imageSource NOTIFY frameChanged)
     Q_PROPERTY(QString details READ details NOTIFY stateChanged)
     Q_PROPERTY(QString error READ error NOTIFY stateChanged)
+    Q_PROPERTY(QString errorAction READ errorAction NOTIFY stateChanged)
     Q_PROPERTY(QSize imageSize READ imageSize NOTIFY stateChanged)
     Q_PROPERTY(int index READ index NOTIFY stateChanged)
     Q_PROPERTY(int count READ count NOTIFY stateChanged)
@@ -44,7 +47,6 @@ class ViewerSession : public QAbstractListModel
     Q_PROPERTY(bool paired READ paired NOTIFY stateChanged)
     Q_PROPERTY(bool playing READ playing NOTIFY stateChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
-    Q_PROPERTY(bool canRetry READ canRetry NOTIFY stateChanged)
     Q_PROPERTY(bool canSave READ canSave NOTIFY stateChanged)
     Q_PROPERTY(bool reducedMotion READ reducedMotion CONSTANT)
     Q_PROPERTY(int interval READ interval WRITE setInterval NOTIFY preferencesChanged)
@@ -72,6 +74,7 @@ public:
     QString imageSource() const { return m_source; }
     QString details() const { return m_details; }
     QString error() const { return m_error; }
+    QString errorAction() const { return m_errorAction; }
     QSize imageSize() const { return m_size; }
     int index() const { return m_index; }
     int count() const { return m_photos.size(); }
@@ -81,7 +84,6 @@ public:
     bool paired() const;
     bool playing() const { return m_timer.isActive(); }
     bool busy() const { return m_busy; }
-    bool canRetry() const { return !m_busy && (m_index >= 0 || !m_folder.isEmpty()); }
     bool canSave() const;
     bool reducedMotion() const;
     int interval() const { return m_timer.interval() / 1000; }
@@ -111,6 +113,7 @@ public:
     Q_INVOKABLE void retry();
     Q_INVOKABLE void closeViewer() { emit closeRequested(); }
     Q_INVOKABLE void clearError();
+    Q_INVOKABLE void resolveError();
     Q_INVOKABLE void zoomed(bool active);
 
 signals:
@@ -118,6 +121,7 @@ signals:
     void recentFoldersChanged();
     void pathChanged();
     void stateChanged();
+    void failed();
     void frameChanged();
     void preferencesChanged();
     void closeRequested();
@@ -133,7 +137,10 @@ private:
     void preload();
     void preloadNext();
     void advance();
-    void fail(const QString &message);
+    // The action names and runs the one step that can help.
+    void fail(const QString &message, const QString &action = {}, std::function<void()> resolve = {});
+    bool verifyCurrent();
+    void replaceCurrent();
     void cache(const QString &key, const DecodedPhoto &photo);
     void sendRowChanged();
 
@@ -141,7 +148,9 @@ private:
     QSettings m_settings;
     QList<Photo> m_photos;
     QHash<QString, int> m_angles;
-    QString m_folder, m_source, m_error, m_details;
+    QString m_folder, m_source, m_error, m_errorAction, m_details;
+    std::function<void()> m_resolve;
+    QByteArray m_digest;
     QSize m_size;
     int m_index = -1;
     int m_direction = 0;

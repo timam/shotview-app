@@ -837,42 +837,21 @@ ApplicationWindow {
                 }
             }
         }
-        Rectangle {
-            visible: window.session.error !== ""
-            width: Math.min(540, stage.width - 44)
-            height: Math.min(stage.height - 20, errors.height + 20)
+        Toast {
+            id: toast
+            objectName: "toast"
+            message: window.session.error
+            action: window.session.errorAction
+            animate: !window.session.reducedMotion
             anchors.horizontalCenter: parent.horizontalCenter
-            y: Math.max(10, stage.height - dock.height - height - 10)
-            color: "#fa25252d"
-            radius: 12
-            border.color: "#33ffffff"
-            MouseArea {
-                anchors.fill: parent
-            }
-            Row {
-                id: errors
-                anchors.centerIn: parent
-                spacing: 10
-                Caption {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.parent.width - 150
-                    text: window.session.error
-                    wrapMode: Text.Wrap
-                    maximumLineCount: 8
-                    Accessible.role: Accessible.AlertMessage
-                }
-                PhotoButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    objectName: "retryError"
-                    text: qsTr("Retry")
-                    enabled: window.session.canRetry
-                    onClicked: window.session.retry()
-                }
-                PhotoButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    glyph: "close"
-                    hint: qsTr("Dismiss")
-                    onClicked: window.session.clearError()
+            y: Math.max(10, stage.height - view.dockHeight - 24 - height)
+            onActed: window.session.resolveError()
+            onDismissed: window.session.clearError()
+
+            Connections {
+                target: window.session
+                function onFailed() {
+                    toast.restart();
                 }
             }
         }

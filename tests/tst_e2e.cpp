@@ -397,14 +397,118 @@ private slots:
             click("confirmTrash");
         else
             QTest::keySequence(window, QKeySequence::Save);
-        QTRY_VERIFY_WITH_TIMEOUT(session->error().contains("file changed"), 1000);
+        QTRY_VERIFY_WITH_TIMEOUT(session->error().startsWith("Photo changed"), 1000);
         QCOMPARE(contents(path), second);
-        open(path);
+        // Asking again must not act on a photo the user has not seen.
+        if (trash)
+            session->trash();
+        else
+            session->save();
+        QVERIFY(session->error().startsWith("Photo changed"));
+        QCOMPARE(contents(path), second);
+        QCOMPARE(session->errorAction(), "Reload");
+        click("toastAction");
+        QTRY_VERIFY(!session->busy() && !session->imageSource().isEmpty());
+        QVERIFY(session->error().isEmpty());
         QCOMPARE(session->rotation(), 0);
         QVERIFY(!session->canSave());
         std::unique_ptr<QQuickImageProvider> provider(session->imageProvider());
         const auto frame = provider->requestImage("current/test", nullptr, {});
         QVERIFY(frame.pixelColor(0, 0).blue() > 240);
+    }
+
+    void saveTaggedPhoto()
+    {
+        QTemporaryDir folder;
+        const auto path = folder.filePath("tagged.jpg");
+        QVERIFY(replaceFile(path, first));
+        open(path);
+        QTest::keyClick(window, Qt::Key_R);
+        // Like a Finder tag, this updates the file version without touching the contents.
+        const Photo before(path);
+        QTest::qWait(20);
+        QVERIFY(QFile::setPermissions(path, QFile::permissions(path)));
+#ifdef Q_OS_MACOS
+        QVERIFY(!before.unchanged());
+#endif
+        session->save();
+        QVERIFY2(session->error().isEmpty(), qPrintable(session->error()));
+        QCOMPARE(QImageReader(path).transformation(), QImageIOHandler::TransformationRotate90);
+    }
+
+    void zoomIntoReplacement()
+    {
+        QTemporaryDir folder;
+        const auto path = folder.filePath("large.jpg");
+        QImage image(6000, 3000, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QVERIFY(image.save(path));
+        open(path);
+        image.fill(Qt::blue);
+        QVERIFY(image.save(path));
+        QSignalSpy failed(session.get(), &ViewerSession::failed);
+        session->zoomed(true);
+        QTRY_VERIFY(!session->busy());
+        QVERIFY(failed.isEmpty());
+        std::unique_ptr<QQuickImageProvider> provider(session->imageProvider());
+        const auto frame = provider->requestImage("current/test", nullptr, {});
+        QCOMPARE(frame.size(), image.size());
+        QVERIFY(frame.pixelColor(0, 0).blue() > 240);
+
+        // A replacement that cannot be shown must not leave the old photo on screen.
+        open(path);
+        QVERIFY(replaceFile(path, "broken"));
+        session->zoomed(true);
+        QTRY_VERIFY(!session->busy());
+        QCOMPARE(session->error(), "Couldn’t open this photo");
+        QVERIFY(session->imageSource().isEmpty());
+        session->trash();
+        QCOMPARE(contents(path), "broken");
+    }
+
+    void missingPhoto()
+    {
+        QTemporaryDir folder;
+        const auto path = folder.filePath("gone.jpg");
+        QVERIFY(replaceFile(path, first));
+        open(path);
+        QVERIFY(QFile::remove(path));
+        session->trash();
+        QCOMPARE(session->error(), "Photo not found");
+        QVERIFY(session->errorAction().isEmpty());
+    }
+
+    void closeToast()
+    {
+        const auto path = dir.filePath("toast.jpg");
+        QVERIFY(replaceFile(path, first));
+        open(path);
+        auto *toast = window->findChild<QQuickItem *>("toast");
+        const auto *text = window->findChild<QQuickItem *>("toastText");
+        QVERIFY(toast && text);
+        const auto show = [&] {
+            session->openPath(dir.filePath("notes.txt"));
+            QTRY_VERIFY(toast->isVisible());
+            QCOMPARE(text->property("text").toString(), "This file type isn’t supported");
+            QVERIFY(!window->findChild<QQuickItem *>("toastAction")->isVisible());
+        };
+        QSignalSpy closed(session.get(), &ViewerSession::closeRequested);
+        show();
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(session->error().isEmpty());
+        QVERIFY(closed.isEmpty());
+        show();
+        click("toastClose");
+        QVERIFY(session->error().isEmpty());
+        QTRY_VERIFY(!toast->isVisible());
+
+        toast->setProperty("lifetime", 100);
+        show();
+        QTest::mouseMove(window, toast->mapToScene({5, 20}).toPoint());
+        QTest::qWait(300);
+        QVERIFY(!session->error().isEmpty());
+        QTest::mouseMove(window, {5, 5});
+        QTRY_VERIFY(session->error().isEmpty());
     }
 
     void reopenChangedPhoto()
@@ -452,7 +556,7 @@ private slots:
         session->openFolder(QUrl::fromLocalFile(folder.path()));
         QTRY_VERIFY(!session->error().isEmpty());
         QVERIFY(replaceFile(folder.filePath("arrived.jpg"), second));
-        click("retryError");
+        session->openFolder(QUrl::fromLocalFile(folder.path()));
         QTRY_COMPARE(session->fileName(), "arrived.jpg");
         QTRY_VERIFY(!session->busy() && !session->imageSource().isEmpty());
         QVERIFY(session->error().isEmpty());

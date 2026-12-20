@@ -1,9 +1,11 @@
 #include "fileversion.h"
 
+#include <QCryptographicHash>
+#include <QFile>
+
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #else
-#include <QFile>
 #include <sys/stat.h>
 #endif
 
@@ -36,4 +38,13 @@ QString fileVersion(const QString &path)
     return QStringLiteral("%1:%2:%3:%4").arg(info.st_dev).arg(info.st_ino)
         .arg(changed.tv_sec).arg(changed.tv_nsec);
 #endif
+}
+
+QByteArray fileDigest(const QString &path)
+{
+    QFile file(path);
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    if (!file.open(QFile::ReadOnly) || !hash.addData(&file))
+        return {};
+    return hash.result();
 }

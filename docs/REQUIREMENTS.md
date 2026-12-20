@@ -48,6 +48,7 @@ ShotView opens local photos directly from the desktop. The [approved prototype](
 | 30 | Show RAW and JPEG files separately by default. Offer optional grouping of matching pairs. |
 | 31 | Without a photo, show the badge and an **Open photo** button. Don't suggest dropping, since the viewer covers the folder windows. |
 | 32 | On macOS, offer once, over the first photo, to become the default viewer for JPEG, PNG and HEIC. Skip the offer if ShotView already opens one of them by default. Stop after the first format the user declines. |
+| 33 | Show problems as one short line in a small translucent pill over the photo. Offer an action only when it can help. Close it by itself after 4 seconds, or 8 with an action, unless the pointer or keyboard is on it. Esc and × also close it. Reload a photo that changes during viewing without a message. Never save or delete contents the user has not seen. |
 
 ## Interaction reference
 

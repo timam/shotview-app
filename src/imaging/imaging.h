@@ -21,7 +21,8 @@ QString details(const QString &path);
 QStringList extensions();
 // The final JPEG layout and file contents are checked again before atomic replacement.
 bool canSave(const QString &path);
-bool saveRotation(const Photo &photo, int clockwiseDegrees, QString *error);
+enum class SaveResult { Saved, Changed, Unsupported, Failed };
+SaveResult saveRotation(const Photo &photo, int clockwiseDegrees);
 
 class Animation final : public QObject
 {

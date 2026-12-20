@@ -163,7 +163,7 @@ private slots:
         const auto original = file.readAll();
         file.close();
         const QImage before = Imaging::load(path, {}, &error);
-        QVERIFY2(Imaging::saveRotation(Photo(path), 90, &error), qPrintable(error));
+        QCOMPARE(Imaging::saveRotation(Photo(path), 90), Imaging::SaveResult::Saved);
         const QImage after = Imaging::load(path, {}, &error);
         QSize fullSize;
         QCOMPARE(Imaging::load(path, {20, 10}, &error, &fullSize).size(), QSize(5, 10));
@@ -171,7 +171,7 @@ private slots:
         QCOMPARE(after, before.transformed(QTransform().rotate(90)));
         QCOMPARE(after.colorSpace(), before.colorSpace());
         QCOMPARE(after.text("Description"), before.text("Description"));
-        QVERIFY2(Imaging::saveRotation(Photo(path), -90, &error), qPrintable(error));
+        QCOMPARE(Imaging::saveRotation(Photo(path), -90), Imaging::SaveResult::Saved);
         QCOMPARE(Imaging::load(path, {}, &error), before);
         QVERIFY(file.open(QFile::ReadOnly));
         auto restored = file.readAll();
@@ -187,7 +187,7 @@ private slots:
         QVERIFY(file.open(QFile::WriteOnly));
         QCOMPARE(file.write(damaged), damaged.size());
         file.close();
-        QVERIFY(!Imaging::saveRotation(Photo(path), 90, &error));
+        QCOMPARE(Imaging::saveRotation(Photo(path), 90), Imaging::SaveResult::Unsupported);
         QVERIFY(file.open(QFile::ReadOnly));
         QCOMPARE(file.readAll(), damaged);
     }
@@ -305,8 +305,7 @@ private slots:
         QString error;
         QVERIFY(Imaging::load(path, {}, &error).isNull());
         QVERIFY(!error.isEmpty());
-        QVERIFY(!Imaging::saveRotation(Photo(path), 90, &error));
-        QVERIFY(!error.isEmpty());
+        QCOMPARE(Imaging::saveRotation(Photo(path), 90), Imaging::SaveResult::Unsupported);
         QVERIFY(file.open(QFile::ReadOnly));
         QCOMPARE(file.readAll(), QByteArray("invalid"));
     }
@@ -342,8 +341,7 @@ private slots:
         QVERIFY(file.open(QFile::WriteOnly));
         QCOMPARE(file.write(bytes), bytes.size());
         file.close();
-        QString error;
-        QVERIFY(!Imaging::saveRotation(Photo(path), 90, &error));
+        QCOMPARE(Imaging::saveRotation(Photo(path), 90), Imaging::SaveResult::Unsupported);
         Imaging::Animation animation;
         QSignalSpy frames(&animation, &Imaging::Animation::frameReady);
         animation.start(path);
