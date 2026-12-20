@@ -33,7 +33,10 @@ int main(int argc, char **argv)
     QSurfaceFormat::setDefaultFormat(format);
     QQuickWindow::setDefaultAlphaBuffer(true);
     QGuiApplication app(argc, argv);
+#ifndef Q_OS_MACOS
+    // On macOS this would replace the bundle icon in the Dock.
     app.setWindowIcon(QIcon(":/qt/qml/VShot/icons/mark.svg"));
+#endif
     app.setOrganizationName("SyncShot");
     app.setApplicationName("VShot");
 
