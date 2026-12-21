@@ -35,12 +35,13 @@ Control {
                 width: 42
                 height: 24
                 radius: 2
-                color: selected ? "#ffc985" : "transparent"
+                // Only On is gold; a selected Off stays gray so off never reads as on.
+                color: !selected ? "transparent" : index === 1 ? "#ffc985" : "#40ffffff"
 
                 Text {
                     anchors.centerIn: parent
                     text: parent.modelData
-                    color: parent.selected ? "#1c140a" : "#b3ffffff"
+                    color: !parent.selected ? "#b3ffffff" : parent.index === 1 ? "#1c140a" : "white"
                     font.pixelSize: 12
                     font.weight: parent.selected ? Font.Bold : Font.Medium
                 }

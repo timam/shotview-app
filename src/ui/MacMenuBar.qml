@@ -124,7 +124,7 @@ MenuBar {
             onTriggered: bar.session.closeViewer()
         }
         Action {
-            text: qsTr("Settings…")
+            text: qsTr("Preferences…")
             shortcut: StandardKey.Preferences
             enabled: bar.available
             onTriggered: bar.viewer.showSettings()

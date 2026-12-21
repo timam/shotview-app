@@ -793,7 +793,7 @@ ApplicationWindow {
                         focusPolicy: Qt.TabFocus
                         enabled: window.session.count > 1
                         icon.source: window.session.playing ? "icons/pause.svg" : "icons/play.svg"
-                        icon.color: "#15100a"
+                        icon.color: "#ffc985"
                         icon.width: 16
                         icon.height: 16
                         opacity: enabled ? 1 : .34
@@ -802,10 +802,11 @@ ApplicationWindow {
                         ToolTip.delay: 600
                         ToolTip.visible: visible && enabled && hovered && !down
                         background: Rectangle {
-                            radius: height / 2
-                            color: play.down ? "#eaa049" : play.hovered ? "#ffcf8e" : dock.accent
-                            border.width: play.visualFocus ? 2 : 0
-                            border.color: "#91bdff"
+                            radius: 2
+                            // A light gold tint, like the outlined Preferences action, not a solid block.
+                            color: play.down ? "#40ffc985" : play.hovered ? "#2effc985" : "#1affc985"
+                            border.width: play.visualFocus ? 2 : 1
+                            border.color: play.visualFocus ? "#ffc985" : "#8cffc985"
                         }
                         HoverHandler {
                             cursorShape: Qt.PointingHandCursor
@@ -927,9 +928,9 @@ ApplicationWindow {
                 visible: parent.containsDrag
                 anchors.fill: parent
                 anchors.margins: 14
-                radius: 16
-                color: "#e6101117"
-                border.color: "#bbffffff"
+                radius: 4
+                color: "#e6101012"
+                border.color: "#ffc985"
                 border.width: 2
                 Caption {
                     anchors.centerIn: parent
@@ -968,9 +969,9 @@ ApplicationWindow {
         id: button
         background: Rectangle {
             color: "transparent"
-            radius: 6
+            radius: 2
             border.width: button.visualFocus ? 2 : 0
-            border.color: "#91bdff"
+            border.color: "#ffc985"
         }
     }
 
@@ -993,9 +994,9 @@ ApplicationWindow {
         y: window.narrow && !window.shortWindow ? 54 : topBar.rowCenter + 26
         padding: 7
         background: Rectangle {
-            color: "#fa202127"
-            radius: 15
-            border.color: "#23ffffff"
+            color: "#101012"
+            radius: 4
+            border.color: "#17ffffff"
         }
         onClosed: stage.forceActiveFocus()
     }
@@ -1114,7 +1115,7 @@ ApplicationWindow {
                 }
             }
             MenuAction {
-                text: qsTr("Settings…")
+                text: qsTr("Preferences…")
                 onClicked: {
                     options.close();
                     window.showSettings();
@@ -1167,45 +1168,85 @@ ApplicationWindow {
         }
     }
 
+    component DialogButton: Button {
+        id: button
+        property bool accent: false
+        implicitWidth: Math.max(96, implicitContentWidth + 36)
+        implicitHeight: 34
+        padding: 0
+        font.pixelSize: 14
+        font.weight: accent ? Font.DemiBold : Font.Medium
+        font.letterSpacing: -.15
+        opacity: enabled ? 1 : .4
+        background: Rectangle {
+            radius: 2
+            color: button.accent ? (button.down ? "#e6b578" : button.hovered ? "#ffd59e" : "#ffc985") : button.down ? "#33ffffff" : button.hovered ? "#26ffffff" : "#1affffff"
+            border.color: button.visualFocus ? (button.accent ? "white" : "#ffc985") : "transparent"
+        }
+        contentItem: Text {
+            text: button.text
+            font: button.font
+            color: button.accent ? "#1c140a" : "#f2f2f2"
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
+
     Panel {
         id: confirm
         property string targetPath
-        width: Math.min(460, window.width - 32)
+        readonly property var parts: targetPath.split(/[\\/]/)
+        readonly property bool recycle: Qt.platform.os === "windows"
+        width: Math.min(440, window.width - 32)
         anchors.centerIn: parent
-        padding: 20
+        padding: 24
         closePolicy: Popup.CloseOnEscape
         onOpened: cancel.forceActiveFocus()
+        // Matches Preferences: slightly see-through, while menus and tooltips stay solid.
+        background: Rectangle {
+            color: "#e6101012"
+            radius: 4
+            border.color: "#17ffffff"
+        }
         contentItem: Column {
-            spacing: 14
-            Caption {
-                text: window.trashLabel + "?"
-                font.pixelSize: 17
-                font.weight: Font.DemiBold
-            }
-            ScrollView {
+            spacing: 0
+            Text {
                 width: parent.width
-                height: Math.min(window.height * .33, target.implicitHeight)
-                clip: true
-                TextArea {
-                    id: target
-                    color: "white"
-                    textFormat: TextEdit.PlainText
-                    readOnly: true
-                    text: confirm.targetPath
-                    wrapMode: TextEdit.Wrap
-                }
+                text: (confirm.recycle ? qsTr("Move “%1” to the Recycle Bin?") : qsTr("Move “%1” to the Trash?")).arg(confirm.parts[confirm.parts.length - 1])
+                color: "white"
+                font.pixelSize: 20
+                font.weight: Font.DemiBold
+                font.letterSpacing: -.4
+                lineHeight: 1.15
+                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                maximumLineCount: 3
+                elide: Text.ElideMiddle
+                textFormat: Text.PlainText
+            }
+            Text {
+                width: parent.width
+                topPadding: 8
+                // The folder's name says where it came from without exposing the whole path.
+                text: (confirm.recycle ? qsTr("From “%1”. You can restore it from the Recycle Bin.") : qsTr("From “%1”. You can put it back from the Trash.")).arg(confirm.parts[confirm.parts.length - 2] ?? "")
+                color: "#8cffffff"
+                font.pixelSize: 13
+                font.letterSpacing: -.08
+                lineHeight: 1.3
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
             }
             Row {
                 anchors.right: parent.right
-                spacing: 10
-                PhotoButton {
+                topPadding: 22
+                spacing: 8
+                DialogButton {
                     id: cancel
                     text: qsTr("Cancel")
-                    outlined: true
                     onClicked: confirm.close()
                 }
-                PhotoButton {
+                DialogButton {
                     objectName: "confirmTrash"
+                    accent: true
                     text: window.trashLabel
                     enabled: window.currentPath === confirm.targetPath && !window.session.busy
                     onClicked: {

@@ -49,7 +49,7 @@ void DefaultViewer::refresh()
     m_formats = available.value_or(Formats{});
     m_status.clear();
     if (!available)
-        m_status = tr("Couldn’t check default apps. Try reopening Settings.");
+        m_status = tr("Couldn’t check default apps. Try reopening Preferences.");
     else if (m_formats.isEmpty())
         m_status = tr("ShotView is your default viewer for all supported photo formats.");
     emit changed();
@@ -60,7 +60,7 @@ void DefaultViewer::makeDefault(const QString &format)
     const QString identifier = m_formats.value(format);
     if (busy() || identifier.isEmpty())
         return;
-    // A Finder change since Settings opened may have made this request unnecessary.
+    // A Finder change since Preferences opened may have made this request unnecessary.
     const auto available = availableFormats();
     if (!available || available->value(format) != identifier) {
         refresh();

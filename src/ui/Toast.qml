@@ -38,7 +38,7 @@ ViewerOverlay {
     }
     Rectangle {
         anchors.fill: parent
-        radius: 20
+        radius: 4
         color: "#a3000000"
     }
     Row {

@@ -9,7 +9,7 @@ Rectangle {
 
     implicitWidth: 416
     implicitHeight: body.y + body.height + 26
-    radius: 18
+    radius: 4
     color: "#1b1309"
     border.color: "#29ffffff"
     Accessible.role: Accessible.Grouping
@@ -98,9 +98,9 @@ Rectangle {
                 font.weight: Font.DemiBold
                 onClicked: offer.answered(true)
                 background: Rectangle {
-                    radius: 9
-                    color: accept.down ? "#eaa049" : accept.hovered ? "#ffcf8e" : "#ffb65c"
-                    border.color: "#91bdff"
+                    radius: 2
+                    color: accept.down ? "#e6b578" : accept.hovered ? "#ffd59e" : "#ffc985"
+                    border.color: "white"
                     border.width: accept.visualFocus ? 2 : 0
                 }
                 contentItem: Text {

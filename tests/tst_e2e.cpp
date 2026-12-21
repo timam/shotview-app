@@ -390,6 +390,8 @@ private slots:
         open(path);
         QTest::keyClick(window, Qt::Key_Backspace);
         QTRY_VERIFY(window->property("modalOpen").toBool());
+        if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"))
+            QVERIFY(window->grabWindow().save("confirm-trash.png"));
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!window->property("modalOpen").toBool());
         QCOMPARE(contents(path), first);

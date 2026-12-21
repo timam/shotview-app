@@ -59,9 +59,9 @@ Item {
                     visible: open.visualFocus
                     anchors.fill: parent
                     anchors.margins: -8
-                    radius: 28
+                    radius: 4
                     color: "transparent"
-                    border.color: "#91bdff"
+                    border.color: "#ffc985"
                     border.width: 2
                 }
             }

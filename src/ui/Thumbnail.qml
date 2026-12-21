@@ -65,7 +65,7 @@ AbstractButton {
     }
     background: Rectangle {
         color: tile.small ? "transparent" : "#0affffff"
-        radius: tile.small && !tile.selected ? 3 : 5
+        radius: 2
         border.width: tile.frame
         border.color: tile.selected || tile.small ? tile.accent : "#99ffffff"
     }

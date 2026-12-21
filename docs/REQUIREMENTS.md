@@ -30,7 +30,7 @@ ShotView opens local photos directly from the desktop. The [approved prototype](
 | 17 | Automatically play animated GIF, WebP and APNG files. |
 | 18 | Show all supported images in the current folder in the filmstrip. Exclude subfolders. |
 | 19 | Run one viewer instance. Opening another photo replaces the selection in the existing viewer. |
-| 20 | Provide an in-viewer Settings panel with General, Browsing, Viewing and Slideshow sections. Apply and save changes immediately. |
+| 20 | Provide an in-viewer Preferences panel with General, Browsing, Viewing and Slideshow sections. Apply and save changes immediately. |
 
 ## Viewing and navigation
 

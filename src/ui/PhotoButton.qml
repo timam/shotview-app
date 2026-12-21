@@ -33,9 +33,9 @@ Button {
         text: control.hint
         background: Rectangle {
             objectName: "hintBubble"
-            radius: 9
-            color: "#f2222328"
-            border.color: "#32ffffff"
+            radius: 2
+            color: "#101012"
+            border.color: "#17ffffff"
         }
         contentItem: Row {
             spacing: 8
@@ -50,7 +50,7 @@ Button {
                 visible: control.keyLabel !== ""
                 width: Math.max(18, key.implicitWidth + 9)
                 height: 18
-                radius: 5
+                radius: 2
                 color: "#1fffffff"
                 Text {
                     id: key
@@ -65,8 +65,8 @@ Button {
 
     background: Rectangle {
         color: control.down ? "#43ffffff" : control.hovered ? "#29ffffff" : control.outlined ? "#19ffffff" : "transparent"
-        radius: control.round ? height / 2 : 9
-        border.color: control.visualFocus ? "#91bdff" : control.round ? "#40ffffff" : "#29ffffff"
+        radius: 2
+        border.color: control.visualFocus ? "#ffc985" : control.round ? "#40ffffff" : "#17ffffff"
         border.width: control.visualFocus ? 2 : control.outlined ? 1 : 0
     }
 

@@ -31,7 +31,6 @@ Popup {
     palette.highlight: gold
     palette.highlightedText: "#1c140a"
 
-    // shortcut: solid translucent fill, until the cost of backdrop blur is measured.
     background: Rectangle {
         color: "#e6101012"
         border.color: "#17ffffff"
@@ -163,7 +162,7 @@ Popup {
             Text {
                 Layout.leftMargin: 14
                 Layout.bottomMargin: 14
-                text: qsTr("SETTINGS")
+                text: qsTr("PREFERENCES")
                 color: settings.gold
                 font.pixelSize: 12
                 font.weight: Font.Bold
@@ -204,7 +203,6 @@ Popup {
                     rightPadding: 14
                     text: modelData.title
                     font.pixelSize: 15
-                    font.weight: selected ? Font.DemiBold : Font.Normal
                     Accessible.selected: selected
                     onClicked: settings.section = modelData.key
                     background: Rectangle {
@@ -282,7 +280,7 @@ Popup {
                     padding: 0
                     text: "×"
                     font.pixelSize: 20
-                    Accessible.name: qsTr("Close Settings")
+                    Accessible.name: qsTr("Close Preferences")
                     onClicked: settings.close()
                     background: Rectangle {
                         radius: 2

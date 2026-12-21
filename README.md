@@ -47,7 +47,7 @@ Quit ShotView and run `make install`. The installer checks the bundle before rep
 
 The first time you open a photo, ShotView offers to become your default viewer for JPEG, PNG and HEIC. It asks once, and not at all if it already opens one of them by default. If you accept, macOS may ask you to confirm each format. Declining one stops the rest.
 
-To change a default later, open **ShotView → Settings…** (⌘,). In **General**, click **Make Default** and choose a format. macOS may ask you to confirm. ShotView only requests the selected format, and skips formats it already opens by default. For a one-off open, use **Open With → ShotView** in Finder.
+To change a default later, open **ShotView → Preferences…** (⌘,). In **General**, click **Make Default** and choose a format. macOS may ask you to confirm. ShotView only requests the selected format, and skips formats it already opens by default. For a one-off open, use **Open With → ShotView** in Finder.
 
 The installer signs the app locally. macOS may ask separately for access to protected folders after a rebuild.
 
@@ -125,9 +125,9 @@ After a display move or resize, the overlay fills the destination screen. Photo 
 
 Messages appear as one line over the photo. They close after 4 seconds, or 8 if there is something to choose, and stay while the pointer is on them. Press Esc or click × to close one sooner.
 
-## Settings
+## Preferences
 
-Open **ShotView → Settings…** on Mac or choose **Settings…** from the viewer’s **More options** menu on Windows. Changes apply immediately. Press Esc or click outside the panel to close it.
+Open **ShotView → Preferences…** on Mac or choose **Preferences…** from the viewer’s **More options** menu on Windows. Changes apply immediately. Press Esc or click outside the panel to close it.
 
 - **General** controls default photo formats on Mac, reopening the last folder, and Trash confirmation.
 - **Browsing** controls sort order, RAW/JPEG grouping, looping and whether scrolling changes photos at fit. Looping applies to browsing and slideshows.
