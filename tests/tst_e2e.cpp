@@ -398,7 +398,9 @@ private slots:
         if (qEnvironmentVariableIntValue("SHOTVIEW_TEST_TRASH") == 1) {
             QCOMPARE(session->path(), path);
             QTest::keyClick(window, Qt::Key_Delete);
-            click("confirmTrash");
+            QTRY_VERIFY(window->property("modalOpen").toBool());
+            // Return confirms even though Cancel has focus, as in a macOS dialog.
+            QTest::keyClick(window, Qt::Key_Return);
             QTRY_COMPARE(session->count(), 0);
             QVERIFY(!QFile::exists(path));
             QVERIFY(window->findChild<QQuickItem *>("openPhoto")->isVisible());

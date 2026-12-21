@@ -213,21 +213,25 @@ private slots:
         const auto *header = window->findChild<QQuickItem *>("viewerHeader");
         const auto *caption = window->findChild<QQuickItem *>("photoCaption");
         const auto *details = window->findChild<QQuickItem *>("photoDetails");
-        const auto *folder = window->findChild<QQuickItem *>("photoFolder");
+        const auto *name = window->findChild<QQuickItem *>("photoName");
         const auto *number = window->findChild<QQuickItem *>("photoNumber");
-        QVERIFY(header && caption && details && folder && number);
+        QVERIFY(header && caption && details && number && name);
         QTRY_VERIFY(caption->isVisible());
-        QCOMPARE(details->property("fileName").toString(), session.fileName());
+        QCOMPARE(name->property("fileName").toString(), session.fileName());
         const auto *sequence = window->findChild<QQuickItem *>("photoSequence");
-        const auto *extension = window->findChild<QQuickItem *>("photoExtension");
-        QVERIFY(sequence && extension);
+        QVERIFY(sequence);
+        // The name leaves out the file format.
+        QVERIFY(!window->findChild<QQuickItem *>("photoExtension"));
         QCOMPARE(sequence->property("text").toString(), QStringLiteral("_2845"));
-        QCOMPARE(extension->property("text").toString(), QStringLiteral(".jpg"));
-        QCOMPARE(folder->property("text").toString(), session.folderName());
         QCOMPARE(number->property("text").toString(), QStringLiteral("05"));
         QCOMPARE(details->property("count").toInt(), 13);
-        QVERIFY(folder->mapToScene({0, 0}).y() < caption->mapToScene({0, 0}).y());
-        QVERIFY(photo->mapToScene({0, photo->height()}).y() < folder->mapToScene({0, 0}).y());
+        // The file name reads upward inside the photo's bottom-left corner.
+        const auto nameRect = name->mapRectToScene(name->boundingRect());
+        const auto photoRect = photo->mapRectToScene(photo->boundingRect());
+        QVERIFY(nameRect.height() > nameRect.width());
+        QTRY_VERIFY(photoRect.contains(name->mapRectToScene(name->boundingRect())));
+        QVERIFY(nameRect.left() - photoRect.left() < 20);
+        QVERIFY(photoRect.bottom() - nameRect.bottom() < 20);
 #ifdef Q_OS_MACOS
         QVERIFY(window->property("menuBar").value<QQuickItem *>());
         QVERIFY(!header->isVisible());
@@ -269,7 +273,6 @@ private slots:
             QCOMPARE(detailsRect.center().y(), playCenter.y());
             QVERIFY(detailsRect.left() >= 0);
             QVERIFY(detailsRect.right() < playCenter.x() - play->width());
-            QVERIFY(caption->mapToScene({caption->width(), 0}).x() <= detailsRect.right() + 1);
             if (window->width() <= 740) {
                 QVERIFY(filmRect.bottom() < detailsRect.top());
             } else {
@@ -392,6 +395,8 @@ private slots:
             QTRY_VERIFY(photo->width() > fittedWidth && photo->width() < fullWidth);
         QTRY_COMPARE(photo->width(), fullWidth);
         QTRY_VERIFY(!film->isVisible());
+        // The close button fades with the other controls.
+        QTRY_VERIFY(!window->findChild<QQuickItem *>("closeButton")->isVisible());
         QTest::mouseMove(window, zoomPoint + QPoint(1, 0));
         QTRY_VERIFY(zoomButton->isVisible());
         QTest::mouseClick(window, Qt::LeftButton, {}, zoomPoint);
@@ -624,8 +629,29 @@ private slots:
                     << "Navigation p95 (ms)" << transitions.at(94);
         }
         QSignalSpy close(&session, &ViewerSession::closeRequested);
-        QTest::keyClick(window, Qt::Key_Escape);
+        auto *closeButton = window->findChild<QQuickItem *>("closeButton");
+        QVERIFY(closeButton);
+        const auto closePoint = closeButton->mapToScene(closeButton->boundingRect().center()).toPoint();
+        QTest::mouseMove(window, closePoint);
+        QTRY_VERIFY(closeButton->isVisible());
+        // The favorite star sits just left of close, on the same row.
+        auto *star = window->findChild<QQuickItem *>("favoriteButton");
+        QVERIFY(star && star->isVisible());
+        // The row lays out again once the fading bar is visible; wait for it.
+        const auto starRect = [&] { return star->mapRectToScene(star->boundingRect()); };
+        const auto closeRect = closeButton->mapRectToScene(closeButton->boundingRect());
+        QTRY_VERIFY(starRect().right() <= closeRect.left() && closeRect.left() - starRect().right() < 12);
+        QCOMPARE(starRect().center().y(), closeRect.center().y());
+        const bool liked = session.favorite();
+        QTest::mouseClick(window, Qt::LeftButton, {}, starRect().center().toPoint());
+        QTRY_COMPARE(session.favorite(), !liked);
+        QTest::mouseClick(window, Qt::LeftButton, {}, starRect().center().toPoint());
+        QTRY_COMPARE(session.favorite(), liked);
+        QTest::mouseMove(window, closePoint);
+        QTest::mouseClick(window, Qt::LeftButton, {}, closePoint);
         QCOMPARE(close.count(), 1);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(close.count(), 2);
         QCOMPARE(warnings.size(), 0);
     }
 };

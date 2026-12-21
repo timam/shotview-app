@@ -99,9 +99,9 @@ To add a development build to the current user's Open With menu, run `.\src\plat
 | Move to Trash or Recycle Bin | Delete, Backspace, or ⌘⌫ (Mac). Confirmation is on by default |
 | Minimize | ⌘M (Mac) |
 | Shortcuts | ? |
-| Close | Esc or click the exposed backdrop |
+| Close | Esc, × in the top-right corner, or click the exposed backdrop |
 
-The bottom row shows your position, folder and filename on the left, thumbnails in the center, and playback, zoom and favorite controls on the right. The selected photo has an amber outline. Hover over a thumbnail to enlarge it or click to open it. On narrow screens the thumbnails move above the row.
+The filename, without its format, runs upward in the photo’s bottom-left corner and fades with the controls. The bottom row shows your position on the left, thumbnails in the center, and playback and zoom controls on the right. The favorite star sits beside the × in the top-right corner. The selected photo has an amber outline. Hover over a thumbnail to enlarge it or click to open it. On narrow screens the thumbnails move above the row.
 
 Click the zoom percentage to switch between fit and actual size. Press **+** or **−** to zoom in steps. Find rotation and photo information in the **Photo** menu on macOS or **More options** on Windows.
 

@@ -136,7 +136,7 @@ ApplicationWindow {
         filmstrip: window.strip
         idleDelay: window.session.hideControlsAfter * 1000
         nativeMenuInset: window.nativeMenus ? Math.max(12, stage.SafeArea.margins.top) : -1
-        pinned: window.modalOpen || window.grid || !window.hasPhoto || topBar.held || dock.held
+        pinned: window.modalOpen || window.grid || !window.hasPhoto || topBar.held || closeBar.held || dock.held
     }
 
     Dialogs.FileDialog {
@@ -640,6 +640,66 @@ ApplicationWindow {
                         options.open();
                     }
                 }
+                FavoriteButton {}
+                PhotoButton {
+                    glyph: "close"
+                    hint: qsTr("Close (Esc)")
+                    onClicked: window.session.closeViewer()
+                }
+            }
+        }
+
+        // macOS has no viewer header, so favorite and close sit below where the menu bar appears.
+        Bar {
+            id: closeBar
+            shown: window.nativeMenus && requested
+            x: parent.width - width - window.edge + 9
+            y: Math.max(view.nativeMenuInset, 28) + 6
+            width: closeRow.width
+            height: closeRow.height
+            side: Viewport.Top
+
+            Rectangle {
+                anchors.fill: parent
+                radius: 4
+                color: "#70000000"
+                opacity: closeBar.shadeOpacity
+            }
+            Row {
+                id: closeRow
+                FavoriteButton {
+                    objectName: "favoriteButton"
+                }
+                PhotoButton {
+                    id: closeButton
+                    objectName: "closeButton"
+                    glyph: "close"
+                    hint: qsTr("Close (Esc)")
+                    onClicked: window.session.closeViewer()
+                }
+            }
+        }
+
+        // The photo's name is embossed into its bottom-left corner, reading upward.
+        Bar {
+            id: nameBar
+            readonly property bool turned: view.rotation % 180 !== 0
+            readonly property real shownWidth: turned ? photo.height : photo.width
+            readonly property real shownHeight: turned ? photo.width : photo.height
+            objectName: "photoNameBar"
+            shown: !window.grid && window.hasPhoto && photo.visible && requested
+            x: photo.centerX - shownWidth / 2 + 14
+            y: photo.centerY + shownHeight / 2 - height - 14
+            width: photoName.width
+            height: photoName.height
+            side: Viewport.Bottom
+
+            PhotoName {
+                id: photoName
+                objectName: "photoName"
+                compact: window.compact
+                length: Math.max(0, nameBar.shownHeight - 28)
+                fileName: window.session.fileName
             }
         }
 
@@ -689,8 +749,6 @@ ApplicationWindow {
                 accent: dock.accent
                 current: window.session.index + 1
                 count: window.session.count
-                fileName: window.session.fileName
-                folderName: window.session.folderName || qsTr("Photos")
             }
 
             ListView {
@@ -869,12 +927,6 @@ ApplicationWindow {
                         }
                     }
                 }
-                DockButton {
-                    glyph: window.session.favorite ? "liked" : "star"
-                    hint: window.session.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites")
-                    keyLabel: qsTr("H")
-                    onClicked: window.session.toggleFavorite()
-                }
             }
         }
         Toast {
@@ -950,6 +1002,14 @@ ApplicationWindow {
             damping: .71
             epsilon: .05
         }
+    }
+
+    component FavoriteButton: PhotoButton {
+        visible: window.hasPhoto && !window.grid
+        glyph: window.session.favorite ? "liked" : "star"
+        hint: window.session.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites")
+        keyLabel: qsTr("H")
+        onClicked: window.session.toggleFavorite()
     }
 
     component DockButton: PhotoButton {
@@ -1210,6 +1270,9 @@ ApplicationWindow {
         }
         contentItem: Column {
             spacing: 0
+            // Return answers with the highlighted action, as in a macOS dialog; Esc cancels.
+            Keys.onReturnPressed: confirmTrash.clicked()
+            Keys.onEnterPressed: confirmTrash.clicked()
             Text {
                 width: parent.width
                 text: (confirm.recycle ? qsTr("Move “%1” to the Recycle Bin?") : qsTr("Move “%1” to the Trash?")).arg(confirm.parts[confirm.parts.length - 1])
@@ -1245,11 +1308,14 @@ ApplicationWindow {
                     onClicked: confirm.close()
                 }
                 DialogButton {
+                    id: confirmTrash
                     objectName: "confirmTrash"
                     accent: true
                     text: window.trashLabel
                     enabled: window.currentPath === confirm.targetPath && !window.session.busy
                     onClicked: {
+                        if (!enabled)
+                            return;
                         confirm.close();
                         window.session.trash();
                     }
