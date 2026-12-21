@@ -36,7 +36,7 @@ ShotView opens local photos directly from the desktop. The [approved prototype](
 
 | ID | Decision |
 | --- | --- |
-| 21 | Dim the actual desktop through a transparent background. On macOS, hide the Dock and menu bar while ShotView is active. Reveal each when the pointer reaches its screen edge. Restore their prior behavior on deactivation or exit. |
+| 21 | Dim the actual desktop through a transparent background. On macOS, hide the Dock and menu bar while ShotView is active. Reveal each when the pointer reaches its screen edge. Restore their prior behavior on deactivation or exit. Clicking an app on another display must leave that app in front. |
 | 22 | Fit the whole photo initially, capped at 100% for smaller images. |
 | 23 | Keep the photo point under the cursor fixed during a pinch or wheel zoom. Follow pinch and continuous trackpad scrolling directly. Ease discrete zoom steps unless reduced motion is enabled. Keep the same photo selected when the gesture crosses the filmstrip. Start a new scroll over the filmstrip to navigate. Drag the photo with the mouse at any zoom level while the controls stay in place. Press 0 to recenter and fit. A touchscreen swipe at fit navigates between photos. |
 | 24 | Double-click the photo to toggle between fit and 100%. |
