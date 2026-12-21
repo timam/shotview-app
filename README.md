@@ -47,7 +47,7 @@ Quit ShotView and run `make install`. The installer checks the bundle before rep
 
 The first time you open a photo, ShotView offers to become your default viewer for JPEG, PNG and HEIC. It asks once, and not at all if it already opens one of them by default. If you accept, macOS may ask you to confirm each format. Declining one stops the rest.
 
-To change a default later, open **ShotView → Preferences** (⌘,). Under **Default photo viewer**, choose a format and click **Make Default**. macOS may ask you to confirm. ShotView only requests the selected format, and skips formats it already opens by default. For a one-off open, use **Open With → ShotView** in Finder.
+To change a default later, open **ShotView → Settings…** (⌘,). In **General**, click **Make Default** and choose a format. macOS may ask you to confirm. ShotView only requests the selected format, and skips formats it already opens by default. For a one-off open, use **Open With → ShotView** in Finder.
 
 The installer signs the app locally. macOS may ask separately for access to protected folders after a rebuild.
 
@@ -85,7 +85,7 @@ To add a development build to the current user's Open With menu, run `.\src\plat
 | --- | --- |
 | Open a photo or folder | O, File menu on Mac, Windows header or drop |
 | Browse | Previous and Next beside Play, arrow keys, touchscreen swipe, or click or scroll over the filmstrip |
-| Move the photo | Click and drag at any zoom level. Press 0 to recenter and fit |
+| Move the photo | Click and drag at any zoom level, or use the arrow keys when zoomed in. Press 0 to recenter and fit |
 | Zoom | Wheel or pinch over the photo |
 | Fit or actual size | Click the zoom percentage, double-click the photo, or press 0 or 1 |
 | Grid, filmstrip, fit to screen | G, T, F |
@@ -93,7 +93,11 @@ To add a development build to the current user's Open With menu, run `.\src\plat
 | Favorite, information | H, I |
 | Rotate right or left | R or Shift+R |
 | Save rotation | Cmd+S or Ctrl+S |
-| Request Trash or Recycle Bin | Delete or Backspace, then confirm |
+| First or last photo | Home or End (Mac) |
+| Show in Finder | ⇧⌘R |
+| Copy photo or file path | ⌘C or ⌥⌘C (Mac) |
+| Move to Trash or Recycle Bin | Delete, Backspace, or ⌘⌫ (Mac). Confirmation is on by default |
+| Minimize | ⌘M (Mac) |
 | Shortcuts | ? |
 | Close | Esc or click the exposed backdrop |
 
@@ -101,7 +105,7 @@ The bottom row shows your position, folder and filename on the left, thumbnails 
 
 Click the zoom percentage to switch between fit and actual size. Press **+** or **−** to zoom in steps. Find rotation and photo information in the **Photo** menu on macOS or **More options** on Windows.
 
-At fit, controls fade after two idle seconds, even with the pointer resting on a thumbnail. Move the pointer to bring them back. Zooming past fit hides them immediately. Move to the top edge for menus or the header, or to the bottom for photo controls. The sides stay clear. Preferences control sorting, RAW/JPEG grouping and slideshow behavior.
+At fit, controls fade after two idle seconds, even with the pointer resting on a thumbnail. Move the pointer to bring them back. Zooming past fit hides them immediately. Move to the top edge for menus or the header, or to the bottom for photo controls. The sides stay clear.
 
 When you open a photo, ShotView prepares up to two photos on either side. As you browse, it looks up to five photos ahead in your current direction and two behind. It prepares fewer photos when memory is limited.
 
@@ -120,6 +124,15 @@ Viewing leaves files unchanged. Rotation stays in memory until you explicitly sa
 After a display move or resize, the overlay fills the destination screen. Photo scaling still follows the current fit or zoom setting. If a photo’s contents change on disk, ShotView shows the new version when you zoom in. It won’t save or delete a version you haven’t seen: choose **Reload** first. Tags and other details don’t count as changes. A replacement starts with its own orientation.
 
 Messages appear as one line over the photo. They close after 4 seconds, or 8 if there is something to choose, and stay while the pointer is on them. Press Esc or click × to close one sooner.
+
+## Settings
+
+Open **ShotView → Settings…** on Mac or choose **Settings…** from the viewer’s **More options** menu on Windows. Changes apply immediately. Press Esc or click outside the panel to close it.
+
+- **General** controls default photo formats on Mac, reopening the last folder, and Trash confirmation.
+- **Browsing** controls sort order, RAW/JPEG grouping, looping and whether scrolling changes photos at fit. Looping applies to browsing and slideshows.
+- **Viewing** controls desktop dimming, how long controls stay visible, and whether the filmstrip appears when you open photos.
+- **Slideshow** controls the time each photo is shown and whether photos are shuffled.
 
 ## Development and verification
 

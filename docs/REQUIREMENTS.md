@@ -30,7 +30,7 @@ ShotView opens local photos directly from the desktop. The [approved prototype](
 | 17 | Automatically play animated GIF, WebP and APNG files. |
 | 18 | Show all supported images in the current folder in the filmstrip. Exclude subfolders. |
 | 19 | Run one viewer instance. Opening another photo replaces the selection in the existing viewer. |
-| 20 | Provide a minimal preferences window that follows platform conventions. |
+| 20 | Provide an in-viewer Settings panel with General, Browsing, Viewing and Slideshow sections. Apply and save changes immediately. |
 
 ## Viewing and navigation
 
@@ -42,14 +42,16 @@ ShotView opens local photos directly from the desktop. The [approved prototype](
 | 24 | Double-click the photo to toggle between fit and 100%. |
 | 25 | Click the exposed backdrop outside the photo to close the viewer. Controls, dialogs and drag releases do not count as backdrop clicks. |
 | 26 | Make sorting configurable. Default to natural filename order, so `IMG_2` precedes `IMG_10`. |
-| 27 | Manual navigation stops at the first and last images. Slideshow repeat is independent. |
+| 27 | Browsing and slideshows stop at the ends by default. A shared looping setting wraps both. |
 | 28 | Show file information and available EXIF details including camera, lens, ISO, aperture, shutter speed and GPS coordinates. |
-| 29 | Provide slideshow settings for interval, shuffle and repeat. |
+| 29 | Provide slideshow settings for interval and shuffle. |
 | 30 | Show RAW and JPEG files separately by default. Offer optional grouping of matching pairs. |
 | 31 | Without a photo, show the badge and an **Open photo** button. Don't suggest dropping, since the viewer covers the folder windows. |
 | 32 | On macOS, offer once, over the first photo, to become the default viewer for JPEG, PNG and HEIC. Skip the offer if ShotView already opens one of them by default. Stop after the first format the user declines. |
 | 33 | Show problems as one short line in a small translucent pill over the photo. Offer an action only when it can help. Close it by itself after 4 seconds, or 8 with an action, unless the pointer or keyboard is on it. Esc and × also close it. Reload a photo that changes during viewing without a message. Never save or delete contents the user has not seen. |
+| 34 | On macOS, provide native ShotView, File, Edit, View, Go, Photo, Window and Help menus and display shortcuts beside their commands. Arrow keys pan the zoomed photo. |
+| 35 | Offer settings for desktop dimming, control idle delay, filmstrip on open, wheel browsing at fit, reopening the last folder and confirming Trash. Reopening a missing or empty folder leaves the viewer empty and quiet. |
 
 ## Interaction reference
 
-In [fit view](../prototype/previews/preview.png), center the photo on the screen with equal top and bottom margins. Keep the controls clear of the photo and fade them after two idle seconds. Zoom past fit to [hide all controls](../prototype/previews/zoom-hidden.png). The top reveals the native menu bar on macOS or the viewer header on Windows. The transparent bottom row shows the photo count (e.g. “12 of 13”), folder and filename on the left, thumbnails in the center, and Previous, Play, Next, zoom and favorite controls on the right. Hover lifts a single thumbnail without moving its click target. On narrow screens the filmstrip sits above the details and buttons. Keep the sides of the photo clear. Revealing controls must preserve the photo's position and scale.
+In [fit view](../prototype/previews/preview.png), center the photo on the screen with equal top and bottom margins. Keep the controls clear of the photo and fade them after two idle seconds by default. Zoom past fit to [hide all controls](../prototype/previews/zoom-hidden.png). The top reveals the native menu bar on macOS or the viewer header on Windows. The transparent bottom row shows the photo count (e.g. “12 of 13”), folder and filename on the left, thumbnails in the center, and Previous, Play, Next, zoom and favorite controls on the right. Hover lifts a single thumbnail without moving its click target. On narrow screens the filmstrip sits above the details and buttons. Keep the sides of the photo clear. Revealing controls must preserve the photo's position and scale.
