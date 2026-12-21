@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import QtQuick.Shapes
 
 Popup {
     id: settings
@@ -39,24 +40,70 @@ Popup {
 
     component PanelButton: Button {
         id: button
-        padding: 8
-        leftPadding: 12
-        rightPadding: 12
+        property bool accent: false
+        property bool chevron: false
+        implicitHeight: 32
+        padding: 0
+        leftPadding: accent ? 16 : 14
+        rightPadding: chevron ? 12 : leftPadding
+        font.pixelSize: 13
+        font.weight: accent ? Font.DemiBold : Font.Normal
         background: Rectangle {
             radius: 2
-            color: button.down ? "#25ffffff" : button.hovered ? "#19ffffff" : "#10ffffff"
-            border.color: button.visualFocus ? settings.gold : "#17ffffff"
+            color: button.accent ? (button.down ? "#26ffc985" : button.hovered ? "#14ffc985" : "transparent") : button.down ? "#33ffffff" : button.hovered ? "#26ffffff" : "#1affffff"
+            border.color: button.visualFocus ? (button.accent ? "white" : settings.gold) : button.accent ? "#8cffc985" : "transparent"
         }
-        contentItem: Text {
-            text: button.text
-            color: button.enabled ? "white" : settings.secondary
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
+        contentItem: Item {
+            implicitWidth: label.implicitWidth
+            implicitHeight: label.implicitHeight
+            Row {
+                id: label
+                anchors.centerIn: parent
+                spacing: 8
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: button.text
+                    font: button.font
+                    color: !button.enabled ? settings.secondary : button.accent ? settings.gold : "#f2f2f2"
+                }
+                Image {
+                    visible: button.chevron
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: "icons/down.svg"
+                    sourceSize: Qt.size(12, 12)
+                }
+            }
+        }
+    }
+
+    component Glyph: Item {
+        id: glyph
+        required property string path
+        property color color: "white"
+        implicitWidth: 18
+        implicitHeight: 18
+        Shape {
+            width: 24
+            height: 24
+            scale: glyph.width / 24
+            transformOrigin: Item.TopLeft
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                strokeColor: glyph.color
+                strokeWidth: 1.7
+                fillColor: "transparent"
+                capStyle: ShapePath.RoundCap
+                joinStyle: ShapePath.RoundJoin
+                PathSvg {
+                    path: glyph.path
+                }
+            }
         }
     }
 
     component Choice: PanelButton {
         id: choice
+        chevron: !accent
         required property var choices
         signal chosen(int index)
         onClicked: choicesMenu.open()
@@ -102,95 +149,119 @@ Popup {
     contentItem: RowLayout {
         spacing: 0
 
-        Rectangle {
-            Layout.preferredWidth: settings.width >= 630 ? 210 : 126
+        ColumnLayout {
+            readonly property int inset: settings.width >= 630 ? 14 : 8
+            Layout.preferredWidth: (settings.width >= 630 ? 210 : 140) - 2 * inset
+            Layout.minimumWidth: Layout.preferredWidth
             Layout.fillHeight: true
-            radius: 4
-            color: "#09000000"
+            Layout.topMargin: 26
+            Layout.bottomMargin: 26
+            Layout.leftMargin: inset
+            Layout.rightMargin: inset
+            spacing: 4
 
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: settings.width >= 630 ? 18 : 10
-                spacing: 5
-                Text {
-                    Layout.bottomMargin: 20
-                    text: qsTr("Settings")
-                    font.pixelSize: 18
-                    font.weight: Font.DemiBold
-                    color: "white"
-                }
-                Repeater {
-                    model: [
-                        {
-                            key: "General",
-                            title: qsTr("General")
-                        },
-                        {
-                            key: "Browsing",
-                            title: qsTr("Browsing")
-                        },
-                        {
-                            key: "Viewing",
-                            title: qsTr("Viewing")
-                        },
-                        {
-                            key: "Slideshow",
-                            title: qsTr("Slideshow")
+            Text {
+                Layout.leftMargin: 14
+                Layout.bottomMargin: 14
+                text: qsTr("SETTINGS")
+                color: settings.gold
+                font.pixelSize: 12
+                font.weight: Font.Bold
+                font.letterSpacing: 1.7
+            }
+            Repeater {
+                model: [
+                    {
+                        key: "General",
+                        title: qsTr("General"),
+                        icon: "M4 7h9M17 7h3M4 17h3M11 17h9M17 7a2 2 0 1 1-4 0a2 2 0 1 1 4 0M11 17a2 2 0 1 1-4 0a2 2 0 1 1 4 0"
+                    },
+                    {
+                        key: "Browsing",
+                        title: qsTr("Browsing"),
+                        icon: "M5.5 4h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4a1.5 1.5 0 0 1-1.5-1.5v-4a1.5 1.5 0 0 1 1.5-1.5zM14.5 4h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4a1.5 1.5 0 0 1-1.5-1.5v-4a1.5 1.5 0 0 1 1.5-1.5zM5.5 13h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4a1.5 1.5 0 0 1-1.5-1.5v-4a1.5 1.5 0 0 1 1.5-1.5zM14.5 13h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4a1.5 1.5 0 0 1-1.5-1.5v-4a1.5 1.5 0 0 1 1.5-1.5z"
+                    },
+                    {
+                        key: "Viewing",
+                        title: qsTr("Viewing"),
+                        icon: "M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0"
+                    },
+                    {
+                        key: "Slideshow",
+                        title: qsTr("Slideshow"),
+                        icon: "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM10 9.5v5l4.5-2.5z"
+                    }
+                ]
+                delegate: Button {
+                    id: sectionButton
+                    required property var modelData
+                    readonly property bool selected: settings.section === modelData.key
+                    readonly property color ink: selected ? settings.gold : "#c7ffffff"
+                    objectName: "settings" + modelData.key
+                    Layout.fillWidth: true
+                    implicitHeight: 40
+                    leftPadding: 14
+                    rightPadding: 14
+                    text: modelData.title
+                    font.pixelSize: 15
+                    font.weight: selected ? Font.DemiBold : Font.Normal
+                    Accessible.selected: selected
+                    onClicked: settings.section = modelData.key
+                    background: Rectangle {
+                        radius: 2
+                        color: sectionButton.selected ? "#24ffc985" : sectionButton.hovered ? "#10ffffff" : "transparent"
+                        border.color: sectionButton.visualFocus ? settings.gold : "transparent"
+                    }
+                    contentItem: Row {
+                        spacing: 12
+                        Glyph {
+                            anchors.verticalCenter: parent.verticalCenter
+                            path: sectionButton.modelData.icon
+                            color: sectionButton.ink
                         }
-                    ]
-                    delegate: PanelButton {
-                        id: sectionButton
-                        required property var modelData
-                        readonly property bool selected: settings.section === modelData.key
-                        objectName: "settings" + modelData.key
-                        Layout.fillWidth: true
-                        text: modelData.title
-                        Accessible.selected: selected
-                        onClicked: settings.section = modelData.key
-                        background: Rectangle {
-                            radius: 2
-                            color: sectionButton.selected ? "#26ffc985" : sectionButton.hovered ? "#10ffffff" : "transparent"
-                            border.color: sectionButton.visualFocus ? settings.gold : "transparent"
-                        }
-                        contentItem: Text {
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
                             text: sectionButton.text
-                            color: sectionButton.selected ? settings.gold : "white"
-                            font.pixelSize: 14
-                            verticalAlignment: Text.AlignVCenter
+                            font: sectionButton.font
+                            color: sectionButton.ink
                         }
                     }
                 }
-                Item {
-                    Layout.fillHeight: true
-                }
-                Text {
-                    Layout.fillWidth: true
-                    text: qsTr("Changes apply right away.")
-                    color: settings.secondary
-                    wrapMode: Text.WordWrap
-                }
-                Text {
-                    text: qsTr("Esc closes.")
-                    color: settings.secondary
-                }
+            }
+            Item {
+                Layout.fillHeight: true
+            }
+            Text {
+                Layout.fillWidth: true
+                Layout.leftMargin: 14
+                text: qsTr("Changes apply right away.") + "\n" + qsTr("Esc closes.")
+                color: "#8cffffff"
+                font.pixelSize: 12
+                lineHeight: 1.5
+                wrapMode: Text.WordWrap
             }
         }
         Rectangle {
             Layout.fillHeight: true
             implicitWidth: 1
-            color: "#14ffffff"
+            color: "#12ffffff"
         }
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.margins: settings.width >= 630 ? 28 : 14
-            spacing: 8
+            Layout.topMargin: 24
+            Layout.bottomMargin: 24
+            Layout.leftMargin: settings.width >= 630 ? 36 : 16
+            Layout.rightMargin: settings.width >= 630 ? 32 : 14
+            spacing: 0
 
             RowLayout {
                 Layout.fillWidth: true
+                Layout.alignment: Qt.AlignTop
                 Text {
                     objectName: "settingsHeading"
                     Layout.fillWidth: true
+                    Layout.topMargin: 4
                     color: "white"
                     font.pixelSize: 28
                     font.weight: Font.DemiBold
@@ -202,17 +273,37 @@ Popup {
                         })[settings.section] ?? ""
                     Accessible.role: Accessible.Heading
                 }
-                PanelButton {
+                Button {
+                    id: closeSettings
                     objectName: "settingsClose"
+                    Layout.alignment: Qt.AlignTop
+                    implicitWidth: 32
+                    implicitHeight: 32
+                    padding: 0
                     text: "×"
+                    font.pixelSize: 20
                     Accessible.name: qsTr("Close Settings")
                     onClicked: settings.close()
+                    background: Rectangle {
+                        radius: 2
+                        color: closeSettings.hovered ? "#1affffff" : "transparent"
+                        border.color: closeSettings.visualFocus ? settings.gold : "transparent"
+                    }
+                    contentItem: Text {
+                        text: closeSettings.text
+                        font: closeSettings.font
+                        color: closeSettings.hovered ? "white" : "#8cffffff"
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                 }
             }
             Text {
                 Layout.fillWidth: true
-                Layout.bottomMargin: 12
+                Layout.topMargin: 6
+                Layout.bottomMargin: 18
                 color: settings.secondary
+                font.pixelSize: 14
                 wrapMode: Text.WordWrap
                 text: ({
                         "General": qsTr("Default viewer, startup and Trash."),
@@ -234,10 +325,12 @@ Popup {
 
                     SettingsRow {
                         visible: settings.section === "General" && !!settings.defaultViewer
+                        first: true
                         label: qsTr("Open photos with ShotView")
                         hint: settings.defaultViewer?.status ?? ""
                         Choice {
                             objectName: "makeDefault"
+                            accent: true
                             text: qsTr("Make Default")
                             choices: settings.defaultViewer?.formats ?? []
                             enabled: choices.length > 0 && !settings.defaultViewer?.busy
@@ -246,6 +339,7 @@ Popup {
                     }
                     SettingsRow {
                         visible: settings.section === "General"
+                        first: !settings.defaultViewer
                         label: qsTr("Reopen last folder")
                         hint: qsTr("Opening ShotView on its own shows where you left off.")
                         OnOff {
@@ -265,11 +359,12 @@ Popup {
                     }
                     SettingsRow {
                         visible: settings.section === "Browsing"
+                        first: true
                         label: qsTr("Sort photos by")
                         Choice {
                             Accessible.name: qsTr("Sort photos by")
                             choices: [qsTr("File name"), qsTr("Newest first"), qsTr("Oldest first")]
-                            text: choices[settings.session.sortMode] + " ▾"
+                            text: choices[settings.session.sortMode]
                             onChosen: index => settings.session.sortMode = index
                         }
                     }
@@ -306,12 +401,13 @@ Popup {
                     }
                     SettingsRow {
                         visible: settings.section === "Viewing"
+                        first: true
                         label: qsTr("Dim the desktop")
                         hint: qsTr("Other displays stay as they are.")
                         Slider {
                             id: dim
                             objectName: "settingsDim"
-                            implicitWidth: Math.min(140, settings.width / 5)
+                            implicitWidth: Math.min(146, settings.width / 5)
                             from: 0
                             to: 100
                             stepSize: 1
@@ -343,9 +439,15 @@ Popup {
                             }
                         }
                         Text {
-                            Layout.minimumWidth: 34
+                            Layout.preferredWidth: 34
+                            Layout.leftMargin: 2
+                            horizontalAlignment: Text.AlignRight
                             text: qsTr("%1%").arg(settings.session.dim)
                             color: settings.gold
+                            font.pixelSize: 13
+                            font.features: {
+                                "tnum": 1
+                            }
                         }
                     }
                     SettingsRow {
@@ -355,7 +457,7 @@ Popup {
                             readonly property list<int> seconds: [1, 2, 3, 5, 10]
                             Accessible.name: qsTr("Hide controls after")
                             choices: seconds.map(value => value === 1 ? qsTr("1 second") : qsTr("%1 seconds").arg(value))
-                            text: choices[seconds.indexOf(settings.session.hideControlsAfter)] + " ▾"
+                            text: choices[seconds.indexOf(settings.session.hideControlsAfter)]
                             onChosen: index => settings.session.hideControlsAfter = seconds[index]
                         }
                     }
@@ -371,19 +473,33 @@ Popup {
                     }
                     SettingsRow {
                         visible: settings.section === "Slideshow"
+                        first: true
                         label: qsTr("Each photo for")
                         PanelButton {
+                            implicitWidth: 28
+                            implicitHeight: 28
+                            leftPadding: 0
                             text: "−"
+                            font.pixelSize: 16
+                            autoRepeat: true
                             Accessible.name: qsTr("Decrease slide interval")
                             enabled: settings.session.interval > 1
                             onClicked: settings.session.interval--
                         }
                         Text {
+                            Layout.minimumWidth: 44
+                            horizontalAlignment: Text.AlignHCenter
                             text: qsTr("%1 sec").arg(settings.session.interval)
-                            color: settings.gold
+                            color: "#f2f2f2"
+                            font.pixelSize: 14
                         }
                         PanelButton {
+                            implicitWidth: 28
+                            implicitHeight: 28
+                            leftPadding: 0
                             text: "+"
+                            font.pixelSize: 16
+                            autoRepeat: true
                             Accessible.name: qsTr("Increase slide interval")
                             enabled: settings.session.interval < 3600
                             onClicked: settings.session.interval++

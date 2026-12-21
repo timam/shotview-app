@@ -8,8 +8,7 @@ Control {
     required property bool checked
     signal toggled(bool checked)
 
-    implicitWidth: 98
-    implicitHeight: 32
+    padding: 2
     focusPolicy: Qt.StrongFocus
     Accessible.role: Accessible.CheckBox
     Accessible.checkable: true
@@ -22,9 +21,9 @@ Control {
     }
 
     background: Rectangle {
-        radius: 2
-        color: "#10ffffff"
-        border.color: toggle.activeFocus ? "#ffc985" : "#17ffffff"
+        radius: 3
+        color: "#1affffff"
+        border.color: toggle.visualFocus ? "#ffc985" : "transparent"
     }
     contentItem: Row {
         Repeater {
@@ -33,16 +32,17 @@ Control {
                 required property int index
                 required property string modelData
                 readonly property bool selected: (index === 1) === toggle.checked
-                width: toggle.width / 2
-                height: toggle.height
+                width: 42
+                height: 24
                 radius: 2
                 color: selected ? "#ffc985" : "transparent"
 
                 Text {
                     anchors.centerIn: parent
                     text: parent.modelData
-                    color: parent.selected ? "#1c140a" : "white"
-                    font.pixelSize: 13
+                    color: parent.selected ? "#1c140a" : "#b3ffffff"
+                    font.pixelSize: 12
+                    font.weight: parent.selected ? Font.Bold : Font.Medium
                 }
                 TapHandler {
                     onTapped: {

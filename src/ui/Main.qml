@@ -23,6 +23,7 @@ ApplicationWindow {
     readonly property bool modalOpen: collections.visible || options.visible || article.visible || confirm.visible || files.visible || folders.visible || settings.visible || about.visible
     readonly property string trashLabel: Qt.platform.os === "windows" ? qsTr("Move to Recycle Bin") : qsTr("Move to Trash")
     property bool grid: false
+    property MacMenuBar nativeMenu
     property bool strip: session.filmstripOnOpen
 
     function pause() {
@@ -89,8 +90,6 @@ ApplicationWindow {
     topPadding: 0
     color: "transparent"
     title: "ShotView"
-    property MacMenuBar nativeMenu
-
     Component {
         id: macMenu
         MacMenuBar {
