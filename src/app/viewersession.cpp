@@ -7,6 +7,7 @@
 #include <QRandomGenerator>
 #include <QScreen>
 #include <QtConcurrentRun>
+#include <algorithm>
 #ifdef Q_OS_MACOS
 #include <mach/mach.h>
 #elif defined(Q_OS_WIN)
@@ -15,6 +16,12 @@
 
 namespace {
 enum Role { Name = Qt::UserRole + 1, Thumbnail, Favorite, Paired };
+
+int validIdleSeconds(int seconds)
+{
+    constexpr int choices[] = {1, 2, 3, 5, 10};
+    return std::ranges::find(choices, seconds) != std::end(choices) ? seconds : 2;
+}
 
 int cacheBudgetKiB()
 {
@@ -91,7 +98,13 @@ ViewerSession::ViewerSession()
     m_sort = qBound(0, m_settings.value("order", 0).toInt(), 2);
     m_group = m_settings.value("group").toBool();
     m_shuffle = m_settings.value("shuffle").toBool();
-    m_repeat = m_settings.value("repeat").toBool();
+    m_loop = m_settings.value("loop", m_settings.value("repeat", false)).toBool();
+    m_confirmTrash = m_settings.value("confirmTrash", true).toBool();
+    m_reopenLastFolder = m_settings.value("reopenLastFolder", false).toBool();
+    m_scrollChangesPhoto = m_settings.value("scrollChangesPhoto", false).toBool();
+    m_dim = qBound(0, m_settings.value("dim", 86).toInt(), 100);
+    m_hideControlsAfter = validIdleSeconds(m_settings.value("hideControlsAfter", 2).toInt());
+    m_filmstripOnOpen = m_settings.value("filmstripOnOpen", true).toBool();
     connect(&m_timer, &QTimer::timeout, this, &ViewerSession::advance);
     connect(&m_animation, &Imaging::Animation::frameReady, this, &ViewerSession::showFrame);
 }
@@ -156,7 +169,6 @@ QStringList ViewerSession::recentFolders() const
 
 void ViewerSession::rememberFolder()
 {
-#ifdef Q_OS_MACOS
     auto folders = recentFolders();
     if (folders.value(0) == m_folder)
         return;
@@ -164,12 +176,22 @@ void ViewerSession::rememberFolder()
     folders.prepend(m_folder);
     m_settings.setValue("recentFolders", folders.mid(0, 8));
     emit recentFoldersChanged();
-#endif
 }
 
 void ViewerSession::openRecentFolder(const QString &folder)
 {
     openFolder(QUrl::fromLocalFile(folder));
+}
+
+void ViewerSession::restoreLastFolder()
+{
+    if (!m_reopenLastFolder || !m_folder.isEmpty())
+        return;
+    const auto folder = recentFolders().value(0);
+    if (!QFileInfo(folder).isDir())
+        return;
+    m_folder = folder;
+    scan(true);
 }
 
 void ViewerSession::clearRecentFolders()
@@ -223,15 +245,22 @@ void ViewerSession::resetAlbum(QList<Photo> photos, int target)
     load();
 }
 
-void ViewerSession::scan()
+void ViewerSession::scan(bool restoring)
 {
     const auto request = ++m_scan;
     if (m_folder.isEmpty())
         return;
     (void)QtConcurrent::run(scanFolder, m_folder, m_sort, m_group, m_onlyStars, m_stars.paths)
-        .then(this, [this, request](QList<Photo> photos) {
+        .then(this, [this, request, restoring](QList<Photo> photos) {
             if (request != m_scan)
                 return;
+            if (restoring) {
+                if (photos.isEmpty()) {
+                    m_folder.clear();
+                    return;
+                }
+                emit viewerRequested();
+            }
             const auto selected = path();
             int row = -1;
             for (int i = 0; i < photos.size(); ++i) {
@@ -286,7 +315,11 @@ void ViewerSession::select(int row)
 
 void ViewerSession::step(int delta)
 {
-    select(m_index + delta);
+    qint64 row = qint64(m_index) + delta;
+    if (m_loop && count() > 0)
+        row = (row % count() + count()) % count();
+    if (row >= 0 && row < count())
+        select(int(row));
 }
 
 void ViewerSession::sendRowChanged()
@@ -682,7 +715,7 @@ void ViewerSession::advance()
     if (m_shuffle) {
         m_seen.insert(m_index);
         if (m_seen.size() >= count()) {
-            if (!m_repeat)
+            if (!m_loop)
                 return togglePlay();
             m_seen = {m_index};
         }
@@ -692,7 +725,7 @@ void ViewerSession::advance()
         select(row);
     } else if (m_index + 1 < count()) {
         step(1);
-    } else if (m_repeat) {
+    } else if (m_loop) {
         select(0);
     } else {
         togglePlay();
@@ -730,9 +763,52 @@ void ViewerSession::setShuffle(bool shuffle)
     emit preferencesChanged();
 }
 
-void ViewerSession::setRepeat(bool repeat)
+void ViewerSession::setLoop(bool loop)
 {
-    m_repeat = repeat;
-    m_settings.setValue("repeat", repeat);
+    m_loop = loop;
+    m_settings.setValue("loop", m_loop);
+    m_settings.remove("repeat");
+    emit preferencesChanged();
+}
+
+void ViewerSession::setConfirmTrash(bool confirmTrash)
+{
+    m_confirmTrash = confirmTrash;
+    m_settings.setValue("confirmTrash", m_confirmTrash);
+    emit preferencesChanged();
+}
+
+void ViewerSession::setReopenLastFolder(bool reopenLastFolder)
+{
+    m_reopenLastFolder = reopenLastFolder;
+    m_settings.setValue("reopenLastFolder", m_reopenLastFolder);
+    emit preferencesChanged();
+}
+
+void ViewerSession::setScrollChangesPhoto(bool scrollChangesPhoto)
+{
+    m_scrollChangesPhoto = scrollChangesPhoto;
+    m_settings.setValue("scrollChangesPhoto", m_scrollChangesPhoto);
+    emit preferencesChanged();
+}
+
+void ViewerSession::setDim(int dim)
+{
+    m_dim = qBound(0, dim, 100);
+    m_settings.setValue("dim", m_dim);
+    emit preferencesChanged();
+}
+
+void ViewerSession::setHideControlsAfter(int hideControlsAfter)
+{
+    m_hideControlsAfter = validIdleSeconds(hideControlsAfter);
+    m_settings.setValue("hideControlsAfter", m_hideControlsAfter);
+    emit preferencesChanged();
+}
+
+void ViewerSession::setFilmstripOnOpen(bool filmstripOnOpen)
+{
+    m_filmstripOnOpen = filmstripOnOpen;
+    m_settings.setValue("filmstripOnOpen", m_filmstripOnOpen);
     emit preferencesChanged();
 }

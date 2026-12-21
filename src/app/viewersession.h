@@ -53,7 +53,13 @@ class ViewerSession : public QAbstractListModel
     Q_PROPERTY(int sortMode READ sortMode WRITE setSortMode NOTIFY preferencesChanged)
     Q_PROPERTY(bool groupRaw READ groupRaw WRITE setGroupRaw NOTIFY preferencesChanged)
     Q_PROPERTY(bool shuffle READ shuffle WRITE setShuffle NOTIFY preferencesChanged)
-    Q_PROPERTY(bool repeat READ repeat WRITE setRepeat NOTIFY preferencesChanged)
+    Q_PROPERTY(bool loop READ loop WRITE setLoop NOTIFY preferencesChanged)
+    Q_PROPERTY(bool confirmTrash READ confirmTrash WRITE setConfirmTrash NOTIFY preferencesChanged)
+    Q_PROPERTY(bool reopenLastFolder READ reopenLastFolder WRITE setReopenLastFolder NOTIFY preferencesChanged)
+    Q_PROPERTY(bool scrollChangesPhoto READ scrollChangesPhoto WRITE setScrollChangesPhoto NOTIFY preferencesChanged)
+    Q_PROPERTY(int dim READ dim WRITE setDim NOTIFY preferencesChanged)
+    Q_PROPERTY(int hideControlsAfter READ hideControlsAfter WRITE setHideControlsAfter NOTIFY preferencesChanged)
+    Q_PROPERTY(bool filmstripOnOpen READ filmstripOnOpen WRITE setFilmstripOnOpen NOTIFY preferencesChanged)
 
 public:
     ViewerSession();
@@ -90,17 +96,30 @@ public:
     int sortMode() const { return m_sort; }
     bool groupRaw() const { return m_group; }
     bool shuffle() const { return m_shuffle; }
-    bool repeat() const { return m_repeat; }
+    bool loop() const { return m_loop; }
+    bool confirmTrash() const { return m_confirmTrash; }
+    bool reopenLastFolder() const { return m_reopenLastFolder; }
+    bool scrollChangesPhoto() const { return m_scrollChangesPhoto; }
+    int dim() const { return m_dim; }
+    int hideControlsAfter() const { return m_hideControlsAfter; }
+    bool filmstripOnOpen() const { return m_filmstripOnOpen; }
     void setInterval(int seconds);
     void setSortMode(int order);
     void setGroupRaw(bool group);
     void setShuffle(bool shuffle);
-    void setRepeat(bool repeat);
+    void setLoop(bool loop);
+    void setConfirmTrash(bool confirmTrash);
+    void setReopenLastFolder(bool reopenLastFolder);
+    void setScrollChangesPhoto(bool scrollChangesPhoto);
+    void setDim(int dim);
+    void setHideControlsAfter(int hideControlsAfter);
+    void setFilmstripOnOpen(bool filmstripOnOpen);
 
     Q_INVOKABLE void openUrl(const QUrl &url);
     Q_INVOKABLE void openFolder(const QUrl &url);
     Q_INVOKABLE void openRecentFolder(const QString &folder);
     Q_INVOKABLE void clearRecentFolders();
+    Q_INVOKABLE void restoreLastFolder();
     Q_INVOKABLE void select(int row);
     Q_INVOKABLE void step(int delta);
     Q_INVOKABLE void toggleFavorite();
@@ -128,7 +147,7 @@ signals:
 
 private:
     void rememberFolder();
-    void scan();
+    void scan(bool restoring = false);
     void resetAlbum(QList<Photo> photos, int target);
     void load(bool full = false);
     void startDecode(const Photo &photo, bool full);
@@ -155,7 +174,14 @@ private:
     int m_index = -1;
     int m_direction = 0;
     int m_sort = 0;
-    bool m_onlyStars = false, m_group = false, m_shuffle = false, m_repeat = false;
+    bool m_onlyStars = false, m_group = false, m_shuffle = false;
+    bool m_loop = false;
+    bool m_confirmTrash = true;
+    bool m_reopenLastFolder = false;
+    bool m_scrollChangesPhoto = false;
+    int m_dim = 86;
+    int m_hideControlsAfter = 2;
+    bool m_filmstripOnOpen = true;
     bool m_busy = false, m_full = false, m_zoomed = false;
     quint64 m_profile = 0;
     quint64 m_scan = 0, m_revision = 0, m_sequence = 0;

@@ -65,8 +65,8 @@ ApplicationWindow {
         }
         CheckBox {
             text: qsTr("Repeat slideshow")
-            checked: preferences.session.repeat
-            onToggled: preferences.session.repeat = checked
+            checked: preferences.session.loop
+            onToggled: preferences.session.loop = checked
         }
         ColumnLayout {
             Layout.columnSpan: 2

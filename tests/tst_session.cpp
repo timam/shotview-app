@@ -67,6 +67,97 @@ private slots:
         QVERIFY(!s.playing());
     }
 
+    void loopMigratesRepeat()
+    {
+        QSettings().setValue("repeat", true);
+        ViewerSession session;
+        QVERIFY(session.loop());
+        session.setLoop(false);
+        QVERIFY(!QSettings().contains("repeat"));
+        QVERIFY(!ViewerSession().loop());
+    }
+
+    void loopWrapsStepping()
+    {
+        ViewerSession session;
+        session.setLoop(false);
+        session.openPath(path("img10.jpg"));
+        QTRY_COMPARE(session.index(), 2);
+        session.step(1);
+        QCOMPARE(session.index(), 2);
+        session.setLoop(true);
+        session.step(1);
+        QCOMPARE(session.index(), 0);
+        session.step(-1);
+        QCOMPARE(session.index(), 2);
+        session.setLoop(false);
+    }
+
+    void slideshowStopsWithoutLoop()
+    {
+        ViewerSession session;
+        session.setInterval(1);
+        session.setLoop(false);
+        session.openPath(path("img10.jpg"));
+        QTRY_COMPARE(session.index(), 2);
+        QTRY_VERIFY(!session.busy());
+        session.togglePlay();
+        QTRY_VERIFY_WITH_TIMEOUT(!session.playing(), 2000);
+        QCOMPARE(session.index(), 2);
+        session.setLoop(true);
+        session.togglePlay();
+        QTRY_COMPARE_WITH_TIMEOUT(session.index(), 0, 2000);
+        session.togglePlay();
+        session.setLoop(false);
+        session.setInterval(4);
+    }
+
+    void restoreLastFolder()
+    {
+        QTemporaryDir recent;
+        const auto photo = recent.filePath("last.jpg");
+        QVERIFY(QFile::copy(path("img1.jpg"), photo));
+        ViewerSession opened;
+        opened.openPath(photo);
+        ViewerSession disabled;
+        disabled.restoreLastFolder();
+        QVERIFY(disabled.path().isEmpty());
+        opened.setReopenLastFolder(true);
+        ViewerSession restored;
+        restored.restoreLastFolder();
+        QTRY_COMPARE(restored.path(), photo);
+
+        QVERIFY(QFile::remove(photo));
+        ViewerSession empty;
+        empty.restoreLastFolder();
+        QTest::qWait(100);
+        QVERIFY(empty.path().isEmpty());
+        QVERIFY(empty.error().isEmpty());
+        QVERIFY(recent.remove());
+        ViewerSession missing;
+        missing.restoreLastFolder();
+        QVERIFY(missing.path().isEmpty());
+        QVERIFY(missing.error().isEmpty());
+        opened.setReopenLastFolder(false);
+    }
+
+    void preferenceBounds()
+    {
+        ViewerSession session;
+        session.setDim(150);
+        QCOMPARE(session.dim(), 100);
+        QCOMPARE(ViewerSession().dim(), 100);
+        session.setDim(-5);
+        QCOMPARE(session.dim(), 0);
+        QCOMPARE(ViewerSession().dim(), 0);
+        session.setHideControlsAfter(4);
+        QCOMPARE(session.hideControlsAfter(), 2);
+        QCOMPARE(ViewerSession().hideControlsAfter(), 2);
+        session.setHideControlsAfter(5);
+        QCOMPARE(session.hideControlsAfter(), 5);
+        QCOMPARE(ViewerSession().hideControlsAfter(), 5);
+    }
+
     void adaptivePreloading()
     {
         constexpr int budget = 128 * 1024;
