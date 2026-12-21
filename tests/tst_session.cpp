@@ -5,6 +5,8 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QSettings>
+#include <QClipboard>
+#include <QMimeData>
 
 class SessionTest : public QObject
 {
@@ -156,6 +158,23 @@ private slots:
         session.setHideControlsAfter(5);
         QCOMPARE(session.hideControlsAfter(), 5);
         QCOMPARE(ViewerSession().hideControlsAfter(), 5);
+    }
+
+    void copyPhoto()
+    {
+        ViewerSession session;
+        session.openPath(path("img1.jpg"));
+        QTRY_VERIFY(!session.imageSource().isEmpty());
+        session.rotate(90);
+        session.copyPhoto();
+        auto *clipboard = QGuiApplication::clipboard();
+        const auto *mime = clipboard->mimeData();
+        QVERIFY(mime->hasImage());
+        QCOMPARE(qvariant_cast<QImage>(mime->imageData()).size(), QSize(1333, 2000));
+        QCOMPARE(mime->urls().value(0).toLocalFile(), session.path());
+        session.copyPath();
+        QCOMPARE(clipboard->text(), session.path());
+        clipboard->clear();
     }
 
     void adaptivePreloading()
@@ -363,5 +382,5 @@ private slots:
         QTRY_COMPARE(s.count(), 4);
     }
 };
-QTEST_GUILESS_MAIN(SessionTest)
+QTEST_MAIN(SessionTest)
 #include "tst_session.moc"

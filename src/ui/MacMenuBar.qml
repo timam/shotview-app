@@ -11,6 +11,53 @@ MenuBar {
     readonly property bool available: !viewer.modalOpen
     readonly property bool viewing: available && viewer.hasPhoto && !viewer.grid
 
+    readonly property var application: Qt.application
+    readonly property bool navigating: viewing && !viewer.zoomed
+
+    function owns(key: int, modifiers: int): bool {
+        if (key === Qt.Key_R && modifiers === Qt.ShiftModifier)
+            return rotateLeft.enabled;
+        // These glyphs can require Shift, depending on the keyboard layout.
+        if (modifiers === Qt.ShiftModifier && key !== Qt.Key_Plus && key !== Qt.Key_Question)
+            return false;
+        switch (key) {
+        case Qt.Key_G:
+            return grid.enabled;
+        case Qt.Key_F:
+            return fit.enabled;
+        case Qt.Key_0:
+            return fitPhoto.enabled;
+        case Qt.Key_1:
+            return actual.enabled;
+        case Qt.Key_Plus:
+            return zoomIn.enabled;
+        case Qt.Key_Minus:
+            return zoomOut.enabled;
+        case Qt.Key_T:
+            return strip.enabled;
+        case Qt.Key_Right:
+            return next.enabled;
+        case Qt.Key_Left:
+            return previous.enabled;
+        case Qt.Key_Home:
+            return first.enabled;
+        case Qt.Key_End:
+            return last.enabled;
+        case Qt.Key_Space:
+            return play.enabled;
+        case Qt.Key_R:
+            return rotateRight.enabled;
+        case Qt.Key_H:
+            return favorite.enabled;
+        case Qt.Key_I:
+            return info.enabled;
+        case Qt.Key_Question:
+            return help.enabled;
+        default:
+            return false;
+        }
+    }
+
     // The system owns the menus. Reserve no space in the overlay.
     height: 0
 
@@ -51,6 +98,13 @@ MenuBar {
         }
         MenuSeparator {}
         Action {
+            text: qsTr("Show in Finder")
+            shortcut: "Ctrl+Shift+R"
+            enabled: bar.available && bar.viewer.hasPhoto
+            onTriggered: bar.session.revealInFileManager()
+        }
+        MenuSeparator {}
+        Action {
             text: qsTr("Save Rotation")
             shortcut: StandardKey.Save
             enabled: bar.viewing && bar.session.canSave
@@ -58,6 +112,7 @@ MenuBar {
         }
         Action {
             text: qsTr("Move to Trash…")
+            shortcut: "Ctrl+Backspace"
             enabled: bar.viewing && !!bar.session.imageSource && !bar.session.busy
             onTriggered: bar.viewer.askForTrash()
         }
@@ -76,41 +131,119 @@ MenuBar {
         }
     }
     Menu {
+        title: qsTr("Edit")
+        Action {
+            text: qsTr("Copy Photo")
+            shortcut: StandardKey.Copy
+            enabled: bar.viewing && !!bar.session.imageSource && !bar.session.busy
+            onTriggered: bar.session.copyPhoto()
+        }
+        Action {
+            text: qsTr("Copy File Path")
+            shortcut: "Ctrl+Alt+C"
+            enabled: bar.available && bar.viewer.hasPhoto
+            onTriggered: bar.session.copyPath()
+        }
+    }
+    Menu {
         title: qsTr("View")
         Action {
+            id: grid
             text: bar.viewer.grid ? qsTr("Photo View") : qsTr("Grid View")
+            shortcut: "G"
             enabled: bar.available && bar.viewer.hasPhoto
             onTriggered: bar.viewer.switchGrid()
         }
         Action {
+            id: fit
             text: bar.viewer.fitToScreen ? qsTr("Fit Between Controls") : qsTr("Fit to Screen")
+            shortcut: "F"
             enabled: bar.viewing && !bar.session.playing
             onTriggered: bar.viewer.toggleFit()
         }
         Action {
+            id: fitPhoto
             text: qsTr("Fit Photo")
+            shortcut: "0"
             enabled: bar.viewing
             onTriggered: bar.viewport.fit()
         }
         Action {
+            id: actual
             text: qsTr("Actual Size")
+            shortcut: "1"
             enabled: bar.viewing
             onTriggered: bar.viewport.actualSize()
         }
+        Action {
+            id: zoomIn
+            text: qsTr("Zoom In")
+            shortcut: "+"
+            enabled: bar.viewing
+            onTriggered: bar.viewport.zoomBy(1.25, bar.viewport.center)
+        }
+        Action {
+            id: zoomOut
+            text: qsTr("Zoom Out")
+            shortcut: "-"
+            enabled: bar.viewing
+            onTriggered: bar.viewport.zoomBy(.8, bar.viewport.center)
+        }
         MenuSeparator {}
         Action {
+            id: strip
             text: bar.viewer.strip ? qsTr("Hide Filmstrip") : qsTr("Show Filmstrip")
+            shortcut: "T"
             enabled: bar.viewing && !bar.viewer.shortWindow
             onTriggered: bar.viewer.strip = !bar.viewer.strip
         }
+    }
+    Menu {
+        title: qsTr("Go")
+        Action {
+            id: next
+            text: qsTr("Next Photo")
+            shortcut: "Right"
+            enabled: bar.navigating
+            onTriggered: {
+                bar.viewport.wake();
+                bar.session.step(1);
+            }
+        }
+        Action {
+            id: previous
+            text: qsTr("Previous Photo")
+            shortcut: "Left"
+            enabled: bar.navigating
+            onTriggered: {
+                bar.viewport.wake();
+                bar.session.step(-1);
+            }
+        }
+        Action {
+            id: first
+            text: qsTr("First Photo")
+            shortcut: "Home"
+            enabled: bar.navigating
+            onTriggered: bar.session.select(0)
+        }
+        Action {
+            id: last
+            text: qsTr("Last Photo")
+            shortcut: "End"
+            enabled: bar.navigating
+            onTriggered: bar.session.select(bar.session.count - 1)
+        }
+        MenuSeparator {}
         Action {
             text: bar.session.favoritesOnly ? qsTr("Browse Photos") : qsTr("Show Favorites")
             enabled: bar.available
             onTriggered: bar.session.toggleFavorites()
         }
-        MenuSeparator {}
         Action {
+            id: play
             text: bar.session.playing ? qsTr("Pause Slideshow") : qsTr("Start Slideshow")
+            shortcut: "Space"
             enabled: bar.viewing && bar.session.count > 1
             onTriggered: bar.session.togglePlay()
         }
@@ -118,18 +251,23 @@ MenuBar {
     Menu {
         title: qsTr("Photo")
         Action {
+            id: rotateLeft
             text: qsTr("Rotate Left")
+            shortcut: "Shift+R"
             enabled: bar.viewing
             onTriggered: bar.session.rotate(-90)
         }
         Action {
+            id: rotateRight
             text: qsTr("Rotate Right")
+            shortcut: "R"
             enabled: bar.viewing
             onTriggered: bar.session.rotate(90)
         }
-        MenuSeparator {}
         Action {
+            id: favorite
             text: bar.session.favorite ? qsTr("Remove from Favorites") : qsTr("Add to Favorites")
+            shortcut: "H"
             enabled: bar.viewing
             onTriggered: bar.session.toggleFavorite()
         }
@@ -139,15 +277,49 @@ MenuBar {
             onTriggered: bar.session.switchPair()
         }
         Action {
+            id: info
             text: qsTr("Photo Information")
+            shortcut: "I"
             enabled: bar.viewing
             onTriggered: bar.viewer.showArticle(false)
         }
     }
     Menu {
+        id: windowMenu
+        title: qsTr("Window")
+        Action {
+            text: qsTr("Minimize")
+            shortcut: "Ctrl+M"
+            enabled: bar.available
+            onTriggered: bar.viewer.showMinimized()
+        }
+        Instantiator {
+            model: bar.application.screens.length > 1 ? 1 : 0
+            delegate: Menu {
+                id: displays
+                title: qsTr("Move to Display")
+                enabled: bar.available
+                Instantiator {
+                    model: bar.application.screens
+                    delegate: MenuItem {
+                        required property var modelData
+                        text: modelData.name.replace(/&/g, "&&")
+                        onTriggered: bar.viewer.screen = modelData
+                    }
+                    onObjectAdded: (index, item) => displays.insertItem(index, item)
+                    onObjectRemoved: (index, item) => displays.removeItem(item)
+                }
+            }
+            onObjectAdded: (index, item) => windowMenu.insertMenu(index + 1, item)
+            onObjectRemoved: (index, item) => windowMenu.removeMenu(item)
+        }
+    }
+    Menu {
         title: qsTr("Help")
         Action {
+            id: help
             text: qsTr("Keyboard Shortcuts")
+            shortcut: "?"
             enabled: bar.available
             onTriggered: bar.viewer.showArticle(true)
         }

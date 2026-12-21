@@ -61,7 +61,7 @@ if(BUILD_TESTING)
         target_link_libraries(tst_${suite} PRIVATE Qt6::QuickControls2)
         qt_add_resources(tst_${suite} mark PREFIX /qt/qml/ShotView FILES ${mark})
     endforeach()
-    set_tests_properties(viewer e2e platform PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+    set_tests_properties(session viewer e2e platform PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
     # A Retina display beside a standard one, as on a desk with an external monitor.
     add_test(NAME displays COMMAND tst_platform openOnPointerDisplay)
     set_tests_properties(displays PROPERTIES ENVIRONMENT

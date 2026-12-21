@@ -89,6 +89,8 @@ ApplicationWindow {
     topPadding: 0
     color: "transparent"
     title: "ShotView"
+    property MacMenuBar nativeMenu
+
     Component {
         id: macMenu
         MacMenuBar {
@@ -97,8 +99,10 @@ ApplicationWindow {
         }
     }
     Component.onCompleted: {
-        if (nativeMenus)
-            menuBar = macMenu.createObject(window);
+        if (nativeMenus) {
+            nativeMenu = macMenu.createObject(window);
+            menuBar = nativeMenu;
+        }
     }
     onCurrentPathChanged: {
         if (!session.playing || view.repositioned)
@@ -230,6 +234,8 @@ ApplicationWindow {
         Keys.onPressed: event => {
             if (window.modalOpen || (event.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.AltModifier)))
                 return;
+            if (window.nativeMenus && window.nativeMenu?.owns(event.key, event.modifiers))
+                return;
             if (!window.zoomed || event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab)
                 view.wake();
             switch (event.key) {
@@ -261,10 +267,20 @@ ApplicationWindow {
                 window.showArticle(true);
                 break;
             case Qt.Key_Left:
-                window.session.step(-1);
-                break;
             case Qt.Key_Right:
-                window.session.step(1);
+                {
+                    const direction = event.key === Qt.Key_Right ? 1 : -1;
+                    if (window.zoomed)
+                        view.panBy(Qt.point(-40 * direction, 0));
+                    else
+                        window.session.step(direction);
+                    break;
+                }
+            case Qt.Key_Up:
+            case Qt.Key_Down:
+                if (!window.zoomed)
+                    return;
+                view.panBy(Qt.point(0, event.key === Qt.Key_Down ? -40 : 40));
                 break;
             case Qt.Key_Return:
             case Qt.Key_Enter:

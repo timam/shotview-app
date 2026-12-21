@@ -2,6 +2,10 @@
 #include "platform/fileversion.h"
 #include "platform/motion.h"
 #include "platform/trash.h"
+#include "platform/reveal.h"
+#include <QClipboard>
+#include <QMimeData>
+#include <QTransform>
 #include <QDir>
 #include <QGuiApplication>
 #include <QRandomGenerator>
@@ -660,6 +664,37 @@ void ViewerSession::save()
     m_angles.remove(photo.key());
     retry();
     scan();
+}
+
+void ViewerSession::copyPhoto()
+{
+    if (path().isEmpty() || m_source.isEmpty())
+        return;
+    QImage image;
+    {
+        QMutexLocker lock(&m_frame->mutex);
+        image = m_frame->image;
+    }
+    if (image.isNull())
+        return;
+    if (rotation())
+        image = image.transformed(QTransform().rotate(rotation()));
+    auto *mime = new QMimeData;
+    mime->setImageData(image);
+    mime->setUrls({QUrl::fromLocalFile(path())});
+    QGuiApplication::clipboard()->setMimeData(mime);
+}
+
+void ViewerSession::copyPath()
+{
+    if (!path().isEmpty())
+        QGuiApplication::clipboard()->setText(path());
+}
+
+void ViewerSession::revealInFileManager()
+{
+    if (!path().isEmpty())
+        ::revealInFileManager(path());
 }
 
 void ViewerSession::trash()

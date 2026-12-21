@@ -120,6 +120,9 @@ public:
     Q_INVOKABLE void openRecentFolder(const QString &folder);
     Q_INVOKABLE void clearRecentFolders();
     Q_INVOKABLE void restoreLastFolder();
+    Q_INVOKABLE void copyPhoto();
+    Q_INVOKABLE void copyPath();
+    Q_INVOKABLE void revealInFileManager();
     Q_INVOKABLE void select(int row);
     Q_INVOKABLE void step(int delta);
     Q_INVOKABLE void toggleFavorite();

@@ -4,10 +4,12 @@ target_sources(shotviewcore PRIVATE
     src/platform/fileversion.cpp src/platform/fileversion.h
     src/platform/trash.cpp src/platform/trash.h
     src/platform/motion.h
+    src/platform/reveal.h
 )
 if(APPLE)
     target_sources(shotviewcore PRIVATE
         src/platform/macos/presentation.mm
+        src/platform/macos/reveal.mm
         src/platform/macos/defaultviewer.mm src/platform/macos/defaultviewer.h
     )
     target_link_libraries(shotviewcore PRIVATE "-framework AppKit" "-framework UniformTypeIdentifiers")
@@ -17,7 +19,7 @@ if(APPLE)
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_LIST_DIR}/macos/Info.plist.in"
     )
 elseif(WIN32)
-    target_sources(shotviewcore PRIVATE src/platform/windows/shell.cpp)
+    target_sources(shotviewcore PRIVATE src/platform/windows/shell.cpp src/platform/reveal_win.cpp)
     target_link_libraries(shotviewcore PRIVATE shell32 ole32 uuid user32 gdi32)
 else()
     target_sources(shotviewcore PRIVATE src/platform/motion.cpp)

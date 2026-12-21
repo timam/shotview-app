@@ -132,6 +132,51 @@ private slots:
         session.setScrollChangesPhoto(false);
     }
 
+    void menuKeysActOnce()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("macOS native menu");
+#endif
+        ViewerSession session;
+        QQmlApplicationEngine engine;
+        auto *window = loadViewer(engine, session);
+        QVERIFY(window);
+        window->show();
+        session.openPath(QDir(SAMPLE_DIR).absoluteFilePath("IMG_2845.jpg"));
+        QTRY_COMPARE(session.index(), 4);
+        QTRY_VERIFY(!session.busy());
+
+        QTest::keyClick(window, Qt::Key_G);
+        QVERIFY(window->property("grid").toBool());
+        QTest::keyClick(window, Qt::Key_G);
+        QVERIFY(!window->property("grid").toBool());
+        QTest::keyClick(window, Qt::Key_Space);
+        QVERIFY(session.playing());
+        QTest::keyClick(window, Qt::Key_Space);
+        QVERIFY(!session.playing());
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(session.index(), 5);
+    }
+
+    void arrowsPanWhenZoomed()
+    {
+        ViewerSession session;
+        QQmlApplicationEngine engine;
+        auto *window = loadViewer(engine, session);
+        QVERIFY(window);
+        window->show();
+        auto *view = window->findChild<Viewport *>();
+        QVERIFY(view);
+        session.openPath(QDir(SAMPLE_DIR).absoluteFilePath("IMG_2845.jpg"));
+        QTRY_COMPARE(session.index(), 4);
+        QTRY_VERIFY(!session.busy());
+        view->actualSize();
+        const auto center = view->center();
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(session.index(), 4);
+        QVERIFY(view->center().x() < center.x());
+    }
+
     void navigation()
     {
         ViewerSession session;
