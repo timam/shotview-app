@@ -5,6 +5,8 @@
 #include "models/photoprovider.h"
 
 #include <QAbstractListModel>
+#include <QRectF>
+#include <QWindow>
 #include <QCache>
 #include <QSet>
 #include <QSettings>
@@ -60,6 +62,7 @@ class ViewerSession : public QAbstractListModel
     Q_PROPERTY(int dim READ dim WRITE setDim NOTIFY preferencesChanged)
     Q_PROPERTY(int hideControlsAfter READ hideControlsAfter WRITE setHideControlsAfter NOTIFY preferencesChanged)
     Q_PROPERTY(bool filmstripOnOpen READ filmstripOnOpen WRITE setFilmstripOnOpen NOTIFY preferencesChanged)
+    Q_PROPERTY(bool showFileName READ showFileName WRITE setShowFileName NOTIFY preferencesChanged)
 
 public:
     ViewerSession();
@@ -103,6 +106,7 @@ public:
     int dim() const { return m_dim; }
     int hideControlsAfter() const { return m_hideControlsAfter; }
     bool filmstripOnOpen() const { return m_filmstripOnOpen; }
+    bool showFileName() const { return m_showFileName; }
     void setInterval(int seconds);
     void setSortMode(int order);
     void setGroupRaw(bool group);
@@ -114,6 +118,7 @@ public:
     void setDim(int dim);
     void setHideControlsAfter(int hideControlsAfter);
     void setFilmstripOnOpen(bool filmstripOnOpen);
+    void setShowFileName(bool showFileName);
 
     Q_INVOKABLE void openUrl(const QUrl &url);
     Q_INVOKABLE void openFolder(const QUrl &url);
@@ -123,6 +128,8 @@ public:
     Q_INVOKABLE void copyPhoto();
     Q_INVOKABLE void copyPath();
     Q_INVOKABLE void revealInFileManager();
+    // Opens the system share menu for the current photo, anchored to a rect in window coordinates.
+    Q_INVOKABLE void share(QWindow *window, const QRectF &anchor);
     Q_INVOKABLE void select(int row);
     Q_INVOKABLE void step(int delta);
     Q_INVOKABLE void toggleFavorite();
@@ -185,6 +192,7 @@ private:
     int m_dim = 86;
     int m_hideControlsAfter = 2;
     bool m_filmstripOnOpen = true;
+    bool m_showFileName = true;
     bool m_busy = false, m_full = false, m_zoomed = false;
     quint64 m_profile = 0;
     quint64 m_scan = 0, m_revision = 0, m_sequence = 0;

@@ -5,11 +5,13 @@ target_sources(shotviewcore PRIVATE
     src/platform/trash.cpp src/platform/trash.h
     src/platform/motion.h
     src/platform/reveal.h
+    src/platform/share.h
 )
 if(APPLE)
     target_sources(shotviewcore PRIVATE
         src/platform/macos/presentation.mm
         src/platform/macos/reveal.mm
+        src/platform/macos/share.mm
         src/platform/macos/defaultviewer.mm src/platform/macos/defaultviewer.h
     )
     target_link_libraries(shotviewcore PRIVATE "-framework AppKit" "-framework UniformTypeIdentifiers")

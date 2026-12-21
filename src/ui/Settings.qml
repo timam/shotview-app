@@ -470,6 +470,17 @@ Popup {
                         }
                     }
                     SettingsRow {
+                        visible: settings.section === "Viewing"
+                        label: qsTr("Show file name")
+                        hint: qsTr("Shows under the filmstrip.")
+                        OnOff {
+                            objectName: "settingsFileName"
+                            Accessible.name: qsTr("Show file name")
+                            checked: settings.session.showFileName
+                            onToggled: value => settings.session.showFileName = value
+                        }
+                    }
+                    SettingsRow {
                         visible: settings.section === "Slideshow"
                         first: true
                         label: qsTr("Each photo for")

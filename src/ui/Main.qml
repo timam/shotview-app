@@ -136,7 +136,7 @@ ApplicationWindow {
         filmstrip: window.strip
         idleDelay: window.session.hideControlsAfter * 1000
         nativeMenuInset: window.nativeMenus ? Math.max(12, stage.SafeArea.margins.top) : -1
-        pinned: window.modalOpen || window.grid || !window.hasPhoto || topBar.held || closeBar.held || dock.held
+        pinned: window.modalOpen || window.grid || !window.hasPhoto || topBar.held || playBar.held || closeBar.held || dock.held
     }
 
     Dialogs.FileDialog {
@@ -575,6 +575,9 @@ ApplicationWindow {
                     font.weight: Font.DemiBold
                     font.letterSpacing: -.8
                 }
+                PlayButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                }
                 Divider {
                     visible: !window.narrow
                 }
@@ -643,8 +646,38 @@ ApplicationWindow {
                 FavoriteButton {}
                 PhotoButton {
                     glyph: "close"
+                    // The × is drawn small in its icon; this matches its height and weight to play.
+                    glyphSize: 25
                     hint: qsTr("Close (Esc)")
                     onClicked: window.session.closeViewer()
+                }
+            }
+        }
+
+        // macOS has no viewer header, so play and share sit top-left, mirroring favorite and close.
+        Bar {
+            id: playBar
+            shown: window.nativeMenus && requested && window.hasPhoto && !window.grid
+            x: window.edge - 9
+            y: closeBar.y
+            width: leftRow.width
+            height: leftRow.height
+            side: Viewport.Top
+
+            Rectangle {
+                anchors.fill: parent
+                radius: 4
+                color: "#70000000"
+                opacity: playBar.shadeOpacity
+            }
+            Row {
+                id: leftRow
+                spacing: 2
+                PlayButton {
+                    objectName: "slideshowButton"
+                }
+                ShareButton {
+                    objectName: "shareButton"
                 }
             }
         }
@@ -667,6 +700,7 @@ ApplicationWindow {
             }
             Row {
                 id: closeRow
+                spacing: 2
                 FavoriteButton {
                     objectName: "favoriteButton"
                 }
@@ -674,32 +708,10 @@ ApplicationWindow {
                     id: closeButton
                     objectName: "closeButton"
                     glyph: "close"
+                    glyphSize: 25
                     hint: qsTr("Close (Esc)")
                     onClicked: window.session.closeViewer()
                 }
-            }
-        }
-
-        // The photo's name is embossed into its bottom-left corner, reading upward.
-        Bar {
-            id: nameBar
-            readonly property bool turned: view.rotation % 180 !== 0
-            readonly property real shownWidth: turned ? photo.height : photo.width
-            readonly property real shownHeight: turned ? photo.width : photo.height
-            objectName: "photoNameBar"
-            shown: !window.grid && window.hasPhoto && photo.visible && requested
-            x: photo.centerX - shownWidth / 2 + 14
-            y: photo.centerY + shownHeight / 2 - height - 14
-            width: photoName.width
-            height: photoName.height
-            side: Viewport.Bottom
-
-            PhotoName {
-                id: photoName
-                objectName: "photoName"
-                compact: window.compact
-                length: Math.max(0, nameBar.shownHeight - 28)
-                fileName: window.session.fileName
             }
         }
 
@@ -749,6 +761,16 @@ ApplicationWindow {
                 accent: dock.accent
                 current: window.session.index + 1
                 count: window.session.count
+            }
+
+            // The file name, centered on the filmstrip like a caption on a contact sheet.
+            PhotoName {
+                objectName: "photoName"
+                visible: window.session.showFileName && window.hasPhoto
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: film.visible ? film.y + film.height + 3 : dock.rowCenter - height / 2
+                length: Math.max(120, film.width)
+                fileName: window.session.fileName
             }
 
             ListView {
@@ -837,95 +859,12 @@ ApplicationWindow {
                 id: toolbar
                 x: dock.width - dock.inset - width
                 y: dock.rowCenter - height / 2
-                spacing: dock.tight ? 1 : 7
-                Row {
-                    spacing: dock.tight ? 0 : 4
-                    StepButton {
-                        direction: -1
-                    }
-                    Button {
-                        id: play
-                        objectName: "slideshowButton"
-                        width: 38
-                        height: 38
-                        focusPolicy: Qt.TabFocus
-                        enabled: window.session.count > 1
-                        icon.source: window.session.playing ? "icons/pause.svg" : "icons/play.svg"
-                        icon.color: "#ffc985"
-                        icon.width: 16
-                        icon.height: 16
-                        opacity: enabled ? 1 : .34
-                        Accessible.name: window.session.playing ? qsTr("Pause slideshow (Space)") : qsTr("Start slideshow (Space)")
-                        ToolTip.text: Accessible.name
-                        ToolTip.delay: 600
-                        ToolTip.visible: visible && enabled && hovered && !down
-                        background: Rectangle {
-                            radius: 2
-                            // A light gold tint, like the outlined Preferences action, not a solid block.
-                            color: play.down ? "#40ffc985" : play.hovered ? "#2effc985" : "#1affc985"
-                            border.width: play.visualFocus ? 2 : 1
-                            border.color: play.visualFocus ? "#ffc985" : "#8cffc985"
-                        }
-                        HoverHandler {
-                            cursorShape: Qt.PointingHandCursor
-                        }
-                        onClicked: window.session.togglePlay()
-                    }
-                    StepButton {
-                        direction: 1
-                    }
+                spacing: dock.tight ? 0 : 4
+                StepButton {
+                    direction: -1
                 }
-                Divider {
-                    visible: !window.compact
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 10
-                }
-                FlatDockButton {
-                    id: zoom
-                    objectName: "zoomButton"
-                    readonly property bool fitted: !view.repositioned && Math.abs(view.scale - view.fitScale) < .00001
-                    width: 50
-                    hint: fitted ? qsTr("Actual size") : qsTr("Fit to window")
-                    keyLabel: fitted ? qsTr("1") : qsTr("0")
-                    text: Math.round(view.scale * 100) + "%"
-                    Accessible.name: text + ", " + hint + " (" + keyLabel + ")"
-                    onClicked: fitted ? view.actualSize() : view.fit()
-                    contentItem: Column {
-                        spacing: 3
-                        topPadding: 5
-                        Item {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            width: 45
-                            height: 7
-                            Repeater {
-                                model: 9
-                                Rectangle {
-                                    required property int index
-                                    x: Math.round(index * 5.5)
-                                    y: 3
-                                    width: 1
-                                    height: 4
-                                    color: zoom.hovered ? "white" : "#bbffffff"
-                                }
-                            }
-                            Rectangle {
-                                // Center fit on the scale and show each doubling to the right.
-                                x: Math.round(21 + Math.max(-21, Math.min(21, 16.5 * Math.log2(view.scale / view.fitScale))))
-                                width: 2
-                                height: 7
-                                color: dock.accent
-                            }
-                        }
-                        Caption {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: zoom.text
-                            color: zoom.down ? "#ffcf8e" : zoom.hovered ? dock.accent : "#fafafa"
-                            style: Text.Outline
-                            styleColor: "#60000000"
-                            font.family: window.nativeMenus ? "Menlo" : "Consolas"
-                            font.pixelSize: 12
-                        }
-                    }
+                StepButton {
+                    direction: 1
                 }
             }
         }
@@ -1002,6 +941,24 @@ ApplicationWindow {
             damping: .71
             epsilon: .05
         }
+    }
+
+    component PlayButton: PhotoButton {
+        visible: window.hasPhoto && !window.grid
+        enabled: window.session.count > 1
+        glyph: window.session.playing ? "pause-outline" : "play-outline"
+        hint: window.session.playing ? qsTr("Pause slideshow") : qsTr("Start slideshow")
+        keyLabel: qsTr("Space")
+        onClicked: window.session.togglePlay()
+    }
+
+    // shortcut: macOS only; Windows needs a DataTransferManager share sheet before it shows there.
+    component ShareButton: PhotoButton {
+        id: shareButton
+        visible: Qt.platform.os === "osx" && window.hasPhoto && !window.grid
+        glyph: "share"
+        hint: qsTr("Share")
+        onClicked: window.session.share(window, shareButton.mapToItem(null, 0, 0, width, height))
     }
 
     component FavoriteButton: PhotoButton {

@@ -87,7 +87,7 @@ To add a development build to the current user's Open With menu, run `.\src\plat
 | Browse | Previous and Next beside Play, arrow keys, touchscreen swipe, or click or scroll over the filmstrip |
 | Move the photo | Click and drag at any zoom level, or use the arrow keys when zoomed in. Press 0 to recenter and fit |
 | Zoom | Wheel or pinch over the photo |
-| Fit or actual size | Click the zoom percentage, double-click the photo, or press 0 or 1 |
+| Fit or actual size | Double-click the photo, or press 0 or 1 |
 | Grid, filmstrip, fit to screen | G, T, F |
 | Slideshow | Space |
 | Favorite, information | H, I |
@@ -101,9 +101,9 @@ To add a development build to the current user's Open With menu, run `.\src\plat
 | Shortcuts | ? |
 | Close | Esc, × in the top-right corner, or click the exposed backdrop |
 
-The filename, without its format, runs upward in the photo’s bottom-left corner and fades with the controls. The bottom row shows your position on the left, thumbnails in the center, and playback and zoom controls on the right. The favorite star sits beside the × in the top-right corner. The selected photo has an amber outline. Hover over a thumbnail to enlarge it or click to open it. On narrow screens the thumbnails move above the row.
+The bottom row shows your position on the left, thumbnails in the center with the filename (without its format) under them, and previous and next on the right. The slideshow and share buttons sit in the top-left corner, and the favorite star and × in the top-right. Share opens the macOS share menu; nothing is sent until you pick a destination. All of them fade with the controls. The selected photo has an amber outline. Hover over a thumbnail to enlarge it or click to open it. On narrow screens the thumbnails move above the row.
 
-Click the zoom percentage to switch between fit and actual size. Press **+** or **−** to zoom in steps. Find rotation and photo information in the **Photo** menu on macOS or **More options** on Windows.
+Press **+** or **−** to zoom in steps. Find rotation and photo information in the **Photo** menu on macOS or **More options** on Windows.
 
 At fit, controls fade after two idle seconds, even with the pointer resting on a thumbnail. Move the pointer to bring them back. Zooming past fit hides them immediately. Move to the top edge for menus or the header, or to the bottom for photo controls. The sides stay clear.
 
@@ -131,7 +131,7 @@ Open **ShotView → Preferences…** on Mac or choose **Preferences…** from th
 
 - **General** controls default photo formats on Mac, reopening the last folder, and Trash confirmation.
 - **Browsing** controls sort order, RAW/JPEG grouping, looping and whether scrolling changes photos at fit. Looping applies to browsing and slideshows.
-- **Viewing** controls desktop dimming, how long controls stay visible, and whether the filmstrip appears when you open photos.
+- **Viewing** controls desktop dimming, how long controls stay visible, whether the filmstrip appears when you open photos, and whether the file name shows on the photo.
 - **Slideshow** controls the time each photo is shown and whether photos are shuffled.
 
 ## Development and verification

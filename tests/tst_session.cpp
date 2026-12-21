@@ -158,6 +158,10 @@ private slots:
         session.setHideControlsAfter(5);
         QCOMPARE(session.hideControlsAfter(), 5);
         QCOMPARE(ViewerSession().hideControlsAfter(), 5);
+        QVERIFY(session.showFileName());
+        session.setShowFileName(false);
+        QVERIFY(!ViewerSession().showFileName());
+        session.setShowFileName(true);
     }
 
     void copyPhoto()

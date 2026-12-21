@@ -1,3 +1,4 @@
+#include <algorithm>
 #ifdef __APPLE__
 #import <AppKit/AppKit.h>
 #endif
@@ -92,6 +93,11 @@ private slots:
         emit session.viewerRequested();
         QVERIFY(!window->property("strip").toBool());
         session.setFilmstripOnOpen(true);
+        auto *name = window->findChild<QQuickItem *>("photoName");
+        QVERIFY(name);
+        session.setShowFileName(false);
+        QVERIFY(!name->property("visible").toBool());
+        session.setShowFileName(true);
         session.setHideControlsAfter(2);
         session.setDim(86);
     }
@@ -211,27 +217,30 @@ private slots:
         QVERIFY(photo && film && play);
         QTRY_COMPARE(photo->mapToScene(photo->boundingRect().center()), stage->boundingRect().center());
         const auto *header = window->findChild<QQuickItem *>("viewerHeader");
-        const auto *caption = window->findChild<QQuickItem *>("photoCaption");
+
         const auto *details = window->findChild<QQuickItem *>("photoDetails");
         const auto *name = window->findChild<QQuickItem *>("photoName");
         const auto *number = window->findChild<QQuickItem *>("photoNumber");
+        const auto *caption = name ? name->findChild<QQuickItem *>("photoCaption") : nullptr;
         QVERIFY(header && caption && details && number && name);
+        view->wake();
         QTRY_VERIFY(caption->isVisible());
         QCOMPARE(name->property("fileName").toString(), session.fileName());
-        const auto *sequence = window->findChild<QQuickItem *>("photoSequence");
+        const auto *sequence = name->findChild<QQuickItem *>("photoSequence");
         QVERIFY(sequence);
         // The name leaves out the file format.
         QVERIFY(!window->findChild<QQuickItem *>("photoExtension"));
         QCOMPARE(sequence->property("text").toString(), QStringLiteral("_2845"));
         QCOMPARE(number->property("text").toString(), QStringLiteral("05"));
         QCOMPARE(details->property("count").toInt(), 13);
-        // The file name reads upward inside the photo's bottom-left corner.
+        // The file name sits centered just under the filmstrip.
+        const auto *strip = window->findChild<QQuickItem *>("filmstrip");
+        QVERIFY(strip);
         const auto nameRect = name->mapRectToScene(name->boundingRect());
-        const auto photoRect = photo->mapRectToScene(photo->boundingRect());
-        QVERIFY(nameRect.height() > nameRect.width());
-        QTRY_VERIFY(photoRect.contains(name->mapRectToScene(name->boundingRect())));
-        QVERIFY(nameRect.left() - photoRect.left() < 20);
-        QVERIFY(photoRect.bottom() - nameRect.bottom() < 20);
+        const auto filmRect = strip->mapRectToScene(strip->boundingRect());
+        QVERIFY(qAbs(nameRect.center().x() - filmRect.center().x()) <= 1);
+        QVERIFY(nameRect.top() >= filmRect.bottom() && nameRect.top() - filmRect.bottom() < 6);
+        QCOMPARE(caption->property("font").value<QFont>().pixelSize(), 12);
 #ifdef Q_OS_MACOS
         QVERIFY(window->property("menuBar").value<QQuickItem *>());
         QVERIFY(!header->isVisible());
@@ -267,18 +276,21 @@ private slots:
             QCOMPARE(tile->property("index").toInt(), session.index());
             const auto center = tile->boundingRect().center();
             QTRY_COMPARE_WITH_TIMEOUT(tile->mapToItem(film, center).x(), film->width() / 2, 700);
-            const auto playCenter = play->mapToScene(play->boundingRect().center());
+            // Previous leads the bottom row's controls now that play sits top-left.
+            const auto *step = window->findChild<QQuickItem *>("previousPhoto");
+            QVERIFY(step);
+            const auto playCenter = step->mapToScene(step->boundingRect().center());
             const auto detailsRect = details->mapRectToScene(details->boundingRect());
-            const auto filmRect = film->mapRectToScene(film->boundingRect());
+            const auto filmRect = strip->mapRectToScene(strip->boundingRect());
             QCOMPARE(detailsRect.center().y(), playCenter.y());
             QVERIFY(detailsRect.left() >= 0);
-            QVERIFY(detailsRect.right() < playCenter.x() - play->width());
+            QVERIFY(detailsRect.right() < playCenter.x() - step->width() / 2);
             if (window->width() <= 740) {
                 QVERIFY(filmRect.bottom() < detailsRect.top());
             } else {
                 QCOMPARE(filmRect.center().y(), playCenter.y());
                 QVERIFY(detailsRect.right() < filmRect.left());
-                QVERIFY(filmRect.right() < playCenter.x() - play->width());
+                QVERIFY(filmRect.right() < playCenter.x() - step->width() / 2);
             }
             QVERIFY(view->dockHeight() <= 116);
             const auto *content = tile->parentItem();
@@ -348,18 +360,27 @@ private slots:
         QVERIFY(caption->isVisible() && play->isVisible());
         QTest::keyClick(window, Qt::Key_T);
         checkStrip();
-        const auto *zoomButton = window->findChild<QQuickItem *>("zoomButton");
-        QVERIFY(zoomButton);
-        const auto *zoomBackground = zoomButton->property("background").value<QQuickItem *>();
-        QVERIFY(zoomBackground);
-        QCOMPARE(zoomBackground->property("color").value<QColor>().alpha(), 0);
-        QTest::mouseMove(window, zoomButton->mapToScene(zoomButton->boundingRect().center()).toPoint());
-        const auto *hint = zoomButton->findChild<QQuickItem *>("hintBubble");
+        // The bottom row has no zoom control; play sits in the top-left corner.
+        QVERIFY(!window->findChild<QQuickItem *>("zoomButton"));
+        QVERIFY(play->mapToScene({0, 0}).x() < window->width() / 4.);
+        QVERIFY(play->mapToScene({0, 0}).y() < film->mapToScene({0, 0}).y() / 4);
+#ifdef Q_OS_MACOS
+        // Share sits just right of play, on the same line.
+        const auto *share = window->findChild<QQuickItem *>("shareButton");
+        QVERIFY(share && share->isVisible());
+        QVERIFY(share->mapToScene({0, 0}).x() >= play->mapToScene({play->width(), 0}).x());
+        QVERIFY(share->mapToScene({0, 0}).x() - play->mapToScene({play->width(), 0}).x() < 12);
+        QCOMPARE(share->mapRectToScene(share->boundingRect()).center().y(),
+                 play->mapRectToScene(play->boundingRect()).center().y());
+#endif
+        const auto *nextButton = window->findChild<QQuickItem *>("nextPhoto");
+        QVERIFY(nextButton);
+        QTest::mouseMove(window, nextButton->mapToScene(nextButton->boundingRect().center()).toPoint());
+        const auto *hint = nextButton->findChild<QQuickItem *>("hintBubble");
         QVERIFY(hint);
         QTRY_VERIFY_WITH_TIMEOUT(hint->isVisible() && hint->window(), 1200);
-        QCOMPARE(zoomBackground->property("color").value<QColor>().alpha(), 0);
         QVERIFY(hint->mapToScene({0, hint->height()}).y() < film->mapToScene({0, 0}).y());
-        captureStrip("zoom-hint.png");
+        captureStrip("step-hint.png");
         QTRY_VERIFY_WITH_TIMEOUT(!film->isVisible(), 3000);
         QVERIFY(!hint->isVisible() || !hint->window());
         QTest::mouseMove(window, view->center().toPoint());
@@ -369,7 +390,7 @@ private slots:
             const auto buttons = window->findChildren<QQuickItem *>(name);
             QCOMPARE(buttons.size(), 1);
             const auto *button = buttons.first();
-            QCOMPARE(button->parentItem(), play->parentItem());
+            QCOMPARE(button->parentItem(), nextButton->parentItem());
             const int before = session.index();
             const auto point = button->mapToScene(button->boundingRect().center()).toPoint();
             const auto *background = button->property("background").value<QQuickItem *>();
@@ -383,12 +404,9 @@ private slots:
             QTRY_COMPARE(session.index(), before + direction);
             QTRY_VERIFY(!session.busy());
         }
-        const auto zoomPoint = zoomButton->mapToScene(zoomButton->boundingRect().center()).toPoint();
         const auto fittedWidth = photo->width();
         const qreal fullWidth = view->source().width();
-        QTest::mousePress(window, Qt::LeftButton, {}, zoomPoint);
-        QCOMPARE(zoomBackground->property("color").value<QColor>().alpha(), 0);
-        QTest::mouseRelease(window, Qt::LeftButton, {}, zoomPoint);
+        QTest::keyClick(window, Qt::Key_1);
         QTRY_COMPARE(view->scale(), 1.);
         QCOMPARE(view->controls(), Viewport::Hidden);
         if (!session.reducedMotion())
@@ -397,9 +415,7 @@ private slots:
         QTRY_VERIFY(!film->isVisible());
         // The close button fades with the other controls.
         QTRY_VERIFY(!window->findChild<QQuickItem *>("closeButton")->isVisible());
-        QTest::mouseMove(window, zoomPoint + QPoint(1, 0));
-        QTRY_VERIFY(zoomButton->isVisible());
-        QTest::mouseClick(window, Qt::LeftButton, {}, zoomPoint);
+        QTest::keyClick(window, Qt::Key_0);
         QTRY_COMPARE(view->scale(), view->fitScale());
         if (!session.reducedMotion())
             QTRY_VERIFY(photo->width() < fullWidth && photo->width() > fittedWidth);
@@ -514,7 +530,8 @@ private slots:
         // Reveal the controls over the bright sky of the sample sunset.
         view->zoomBy(2.5, view->center());
         view->panBy({0, (view->scale() * view->source().height() - window->height()) / 2});
-        QTest::mouseMove(window, playPoint);
+        // Pointing at the bottom row reveals just the dock.
+        QTest::mouseMove(window, nextButton->mapToScene(nextButton->boundingRect().center()).toPoint());
         QTRY_COMPARE(view->controls(), Viewport::Bottom);
         captureStrip("zoom-controls.png");
         QTest::keyClick(window, Qt::Key_0);
