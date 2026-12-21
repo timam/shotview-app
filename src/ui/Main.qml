@@ -753,17 +753,6 @@ ApplicationWindow {
                 }
             }
 
-            PhotoDetails {
-                objectName: "photoDetails"
-                x: dock.inset
-                y: dock.rowCenter - height / 2
-                width: Math.max(0, (film.visible && !dock.stacked ? film.x : toolbar.x) - x - 14)
-                compact: window.compact
-                accent: dock.accent
-                current: window.session.index + 1
-                count: window.session.count
-            }
-
             // The file name, centered on the filmstrip like a caption on a contact sheet.
             PhotoName {
                 objectName: "photoName"

@@ -218,11 +218,9 @@ private slots:
         QTRY_COMPARE(photo->mapToScene(photo->boundingRect().center()), stage->boundingRect().center());
         const auto *header = window->findChild<QQuickItem *>("viewerHeader");
 
-        const auto *details = window->findChild<QQuickItem *>("photoDetails");
         const auto *name = window->findChild<QQuickItem *>("photoName");
-        const auto *number = window->findChild<QQuickItem *>("photoNumber");
         const auto *caption = name ? name->findChild<QQuickItem *>("photoCaption") : nullptr;
-        QVERIFY(header && caption && details && number && name);
+        QVERIFY(header && caption && name);
         view->wake();
         QTRY_VERIFY(caption->isVisible());
         QCOMPARE(name->property("fileName").toString(), session.fileName());
@@ -231,8 +229,8 @@ private slots:
         // The name leaves out the file format.
         QVERIFY(!window->findChild<QQuickItem *>("photoExtension"));
         QCOMPARE(sequence->property("text").toString(), QStringLiteral("_2845"));
-        QCOMPARE(number->property("text").toString(), QStringLiteral("05"));
-        QCOMPARE(details->property("count").toInt(), 13);
+        // The bottom row has no position counter.
+        QVERIFY(!window->findChild<QQuickItem *>("photoDetails"));
         // The file name sits centered just under the filmstrip.
         const auto *strip = window->findChild<QQuickItem *>("filmstrip");
         QVERIFY(strip);
@@ -280,16 +278,11 @@ private slots:
             const auto *step = window->findChild<QQuickItem *>("previousPhoto");
             QVERIFY(step);
             const auto playCenter = step->mapToScene(step->boundingRect().center());
-            const auto detailsRect = details->mapRectToScene(details->boundingRect());
             const auto filmRect = strip->mapRectToScene(strip->boundingRect());
-            QCOMPARE(detailsRect.center().y(), playCenter.y());
-            QVERIFY(detailsRect.left() >= 0);
-            QVERIFY(detailsRect.right() < playCenter.x() - step->width() / 2);
             if (window->width() <= 740) {
-                QVERIFY(filmRect.bottom() < detailsRect.top());
+                QVERIFY(filmRect.bottom() < playCenter.y() - step->height() / 2);
             } else {
                 QCOMPARE(filmRect.center().y(), playCenter.y());
-                QVERIFY(detailsRect.right() < filmRect.left());
                 QVERIFY(filmRect.right() < playCenter.x() - step->width() / 2);
             }
             QVERIFY(view->dockHeight() <= 116);
@@ -347,14 +340,13 @@ private slots:
             session.select(3);
             QTRY_VERIFY(!session.busy());
             checkStrip();
-            captureStrip("photo-details.png");
+            captureStrip("bottom-row.png");
         }
         session.select(6);
         QTRY_VERIFY(!session.busy());
         checkStrip();
         captureStrip("filmstrip.png");
         QCOMPARE(sequence->property("text").toString(), QStringLiteral("_2847"));
-        QCOMPARE(number->property("text").toString(), QStringLiteral("07"));
         QTest::keyClick(window, Qt::Key_T);
         QVERIFY(!film->isVisible());
         QVERIFY(caption->isVisible() && play->isVisible());
