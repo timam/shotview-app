@@ -368,6 +368,9 @@ private slots:
         // Share sits just right of play, on the same line.
         const auto *share = window->findChild<QQuickItem *>("shareButton");
         QVERIFY(share && share->isVisible());
+        for (const char *name : {"slideshowButton", "favoriteButton", "closeButton"})
+            QCOMPARE(window->findChild<QQuickItem *>(name)->property("glyphSize"),
+                     share->property("glyphSize"));
         QVERIFY(share->mapToScene({0, 0}).x() >= play->mapToScene({play->width(), 0}).x());
         QVERIFY(share->mapToScene({0, 0}).x() - play->mapToScene({play->width(), 0}).x() < 12);
         QCOMPARE(share->mapRectToScene(share->boundingRect()).center().y(),

@@ -11,6 +11,8 @@ ApplicationWindow {
     required property var session
     property var defaultViewer: null
     readonly property bool nativeMenus: Qt.platform.os === "osx"
+    // Play, share, star and × are drawn to one 20-unit box, so one size matches all four.
+    readonly property int cornerGlyph: 18
     readonly property string currentPath: session.path
     readonly property bool hasPhoto: currentPath !== ""
     readonly property bool zoomed: view.scale > view.fitScale
@@ -645,9 +647,8 @@ ApplicationWindow {
                 }
                 FavoriteButton {}
                 PhotoButton {
-                    glyph: "close"
-                    // The × is drawn small in its icon; this matches its height and weight to play.
-                    glyphSize: 25
+                    glyph: "close-outline"
+                    glyphSize: window.cornerGlyph
                     hint: qsTr("Close (Esc)")
                     onClicked: window.session.closeViewer()
                 }
@@ -707,8 +708,8 @@ ApplicationWindow {
                 PhotoButton {
                     id: closeButton
                     objectName: "closeButton"
-                    glyph: "close"
-                    glyphSize: 25
+                    glyph: "close-outline"
+                    glyphSize: window.cornerGlyph
                     hint: qsTr("Close (Esc)")
                     onClicked: window.session.closeViewer()
                 }
@@ -947,6 +948,7 @@ ApplicationWindow {
         visible: window.hasPhoto && !window.grid
         enabled: window.session.count > 1
         glyph: window.session.playing ? "pause-outline" : "play-outline"
+        glyphSize: window.cornerGlyph
         hint: window.session.playing ? qsTr("Pause slideshow") : qsTr("Start slideshow")
         keyLabel: qsTr("Space")
         onClicked: window.session.togglePlay()
@@ -957,6 +959,7 @@ ApplicationWindow {
         id: shareButton
         visible: Qt.platform.os === "osx" && window.hasPhoto && !window.grid
         glyph: "share"
+        glyphSize: window.cornerGlyph
         hint: qsTr("Share")
         onClicked: window.session.share(window, shareButton.mapToItem(null, 0, 0, width, height))
     }
@@ -964,6 +967,7 @@ ApplicationWindow {
     component FavoriteButton: PhotoButton {
         visible: window.hasPhoto && !window.grid
         glyph: window.session.favorite ? "liked" : "star"
+        glyphSize: window.cornerGlyph
         hint: window.session.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites")
         keyLabel: qsTr("H")
         onClicked: window.session.toggleFavorite()
