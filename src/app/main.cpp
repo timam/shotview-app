@@ -88,6 +88,8 @@ int main(int argc, char **argv)
                              session.openPath(file);
                          desktop.activate();
                      });
+    if (path.isEmpty())
+        session.restoreLastFolder();
     desktop.show();
 #ifdef Q_OS_WIN
     const auto updateProfile = [&session](QScreen *screen) {

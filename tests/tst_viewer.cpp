@@ -68,10 +68,72 @@ private slots:
         QVERIFY(qAbs(red.red() - 234) < 3 && qAbs(red.green() - 51) < 3);
     }
 
-    void navigation()
+    void initTestCase()
     {
         QStandardPaths::setTestModeEnabled(true);
         qmlRegisterType<Viewport>("ShotView", 1, 0, "Viewport");
+    }
+
+    void settingsApply()
+    {
+        ViewerSession session;
+        QQmlApplicationEngine engine;
+        auto *window = loadViewer(engine, session);
+        QVERIFY(window);
+        const auto *stage = window->findChild<QQuickItem *>("photoStage");
+        auto *view = window->findChild<Viewport *>();
+        QVERIFY(stage && view);
+
+        session.setDim(40);
+        QVERIFY(qAbs(stage->property("color").value<QColor>().alphaF() - .4) < .005);
+        session.setHideControlsAfter(1);
+        QCOMPARE(view->idleDelay(), 1000);
+        session.setFilmstripOnOpen(false);
+        emit session.viewerRequested();
+        QVERIFY(!window->property("strip").toBool());
+        session.setFilmstripOnOpen(true);
+        session.setHideControlsAfter(2);
+        session.setDim(86);
+    }
+
+    void scrollChangesPhoto()
+    {
+        ViewerSession session;
+        QQmlApplicationEngine engine;
+        auto *window = loadViewer(engine, session);
+        QVERIFY(window);
+        window->show();
+        auto *view = window->findChild<Viewport *>();
+        QVERIFY(view);
+        session.openPath(QDir(SAMPLE_DIR).absoluteFilePath("IMG_2845.jpg"));
+        QTRY_COMPARE(session.index(), 4);
+        QTRY_VERIFY(!session.busy());
+        const auto center = view->center().toPoint();
+
+        session.setScrollChangesPhoto(false);
+        QTest::wheelEvent(window, center, {0, -120});
+        QVERIFY(view->scale() < view->fitScale());
+        QCOMPARE(session.index(), 4);
+
+        view->fit();
+        session.setScrollChangesPhoto(true);
+        QTest::wheelEvent(window, center, {}, {0, -25});
+        QCOMPARE(session.index(), 4);
+        QTest::wheelEvent(window, center, {}, {0, -35});
+        QCOMPARE(session.index(), 5);
+        QTRY_VERIFY(!session.busy());
+        QCOMPARE(view->scale(), view->fitScale());
+
+        view->actualSize();
+        const auto zoom = view->scale();
+        QTest::wheelEvent(window, center, {0, 120});
+        QVERIFY(view->scale() > zoom);
+        QCOMPARE(session.index(), 5);
+        session.setScrollChangesPhoto(false);
+    }
+
+    void navigation()
+    {
         ViewerSession session;
         QQmlApplicationEngine engine;
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);

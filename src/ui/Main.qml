@@ -23,7 +23,7 @@ ApplicationWindow {
     readonly property bool modalOpen: collections.visible || options.visible || article.visible || confirm.visible || files.visible || folders.visible || preferences.visible || about.visible
     readonly property string trashLabel: Qt.platform.os === "windows" ? qsTr("Move to Recycle Bin") : qsTr("Move to Trash")
     property bool grid: false
-    property bool strip: true
+    property bool strip: session.filmstripOnOpen
 
     function pause() {
         if (session.playing)
@@ -66,6 +66,10 @@ ApplicationWindow {
         if (!hasPhoto || !session.imageSource || session.busy || grid)
             return;
         pause();
+        if (!session.confirmTrash) {
+            session.trash();
+            return;
+        }
         confirm.targetPath = currentPath;
         confirm.open();
     }
@@ -110,6 +114,7 @@ ApplicationWindow {
         target: window.session
         function onViewerRequested() {
             window.grid = false;
+            window.strip = window.session.filmstripOnOpen;
             confirm.close();
             options.close();
             collections.close();
@@ -126,6 +131,7 @@ ApplicationWindow {
         rotation: window.session.rotation
         immersive: window.session.playing || window.fitToScreen
         filmstrip: window.strip
+        idleDelay: window.session.hideControlsAfter * 1000
         nativeMenuInset: window.nativeMenus ? Math.max(12, stage.SafeArea.margins.top) : -1
         pinned: window.modalOpen || window.grid || !window.hasPhoto || topBar.held || dock.held
     }
@@ -219,7 +225,7 @@ ApplicationWindow {
 
         anchors.fill: parent
         focus: true
-        color: "#dc0d0e13"
+        color: Qt.rgba(0.051, 0.055, 0.075, window.session.dim / 100)
 
         Keys.onPressed: event => {
             if (window.modalOpen || (event.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.AltModifier)))
@@ -355,17 +361,35 @@ ApplicationWindow {
                 id: zoomWheel
                 property bool zooming: false
                 property bool pixelScroll: false
+                property bool browsing: false
+                property real browseDelta: 0
                 target: null
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                 onActiveChanged: {
-                    if (!active)
+                    if (!active) {
                         zooming = false;
+                        browsing = false;
+                        browseDelta = 0;
+                    }
                 }
                 onWheel: event => {
                     const delta = event.pixelDelta.y || event.angleDelta.y;
                     // Keep the gesture on the photo even when the pointer crosses the filmstrip.
-                    if (!delta || (!zooming && !stage.overImage(event.x, event.y)))
+                    if (window.modalOpen || !delta || (!zooming && !browsing && !stage.overImage(event.x, event.y)))
                         return;
+                    if (window.session.scrollChangesPhoto && !window.zoomed) {
+                        zooming = false;
+                        browsing = true;
+                        browseDelta += event.pixelDelta.y ? event.pixelDelta.y * 2 : event.angleDelta.y;
+                        while (Math.abs(browseDelta) >= 120) {
+                            const direction = Math.sign(browseDelta);
+                            browseDelta -= direction * 120;
+                            window.session.step(-direction);
+                        }
+                        return;
+                    }
+                    browsing = false;
+                    browseDelta = 0;
                     pixelScroll = event.pixelDelta.y !== 0;
                     zooming = true;
                     view.zoomBy(Math.exp(.0015 * Math.max(-100, Math.min(100, delta))), Qt.point(event.x, event.y));
@@ -708,7 +732,7 @@ ApplicationWindow {
                 MouseArea {
                     property real travel: 0
                     anchors.fill: parent
-                    enabled: !zoomWheel.zooming
+                    enabled: !zoomWheel.zooming && !zoomWheel.browsing
                     acceptedButtons: Qt.NoButton
                     Timer {
                         id: cooldown

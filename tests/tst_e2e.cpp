@@ -14,6 +14,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUuid>
 
 namespace {
 #ifdef Q_OS_MACOS
@@ -339,6 +340,26 @@ private slots:
             QVERIFY(!QFile::exists(path));
             QVERIFY(window->findChild<QQuickItem *>("openPhoto")->isVisible());
         }
+    }
+
+    void trashWithoutAsking()
+    {
+        if (qEnvironmentVariableIntValue("SHOTVIEW_TEST_TRASH") != 1)
+            QSKIP("Set SHOTVIEW_TEST_TRASH=1 to exercise the system Trash");
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        const auto name = QString("ShotView %1.jpg").arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        const auto path = folder.filePath(name);
+        QVERIFY(replaceFile(path, first));
+        open(path);
+        session->setConfirmTrash(false);
+        QTest::keyClick(window, Qt::Key_Delete);
+        QVERIFY(!window->property("modalOpen").toBool());
+        QTRY_COMPARE(session->count(), 0);
+        QVERIFY(!QFile::exists(path));
+#ifdef Q_OS_MACOS
+        QCOMPARE(contents(QDir::home().filePath(".Trash/" + name)), first);
+#endif
     }
 
     void tenThousandPhotos()
