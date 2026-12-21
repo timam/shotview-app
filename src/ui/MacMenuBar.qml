@@ -69,10 +69,10 @@ MenuBar {
             onTriggered: bar.session.closeViewer()
         }
         Action {
-            text: qsTr("Preferences…")
+            text: qsTr("Settings…")
             shortcut: StandardKey.Preferences
             enabled: bar.available
-            onTriggered: bar.viewer.showPreferences()
+            onTriggered: bar.viewer.showSettings()
         }
     }
     Menu {

@@ -70,9 +70,22 @@ class EndToEndTest : public QObject
     QByteArray first = jpeg(Qt::red);
     QByteArray second = jpeg(Qt::blue);
 
+    static QQuickItem *visualItem(QQuickItem *parent, const QString &name)
+    {
+        for (auto *child : parent->childItems()) {
+            if (child->objectName() == name && child->isVisible())
+                return child;
+            if (auto *match = visualItem(child, name))
+                return match;
+        }
+        return nullptr;
+    }
+
     void click(const char *name)
     {
         auto *item = window->findChild<QQuickItem *>(name);
+        if (!item)
+            item = visualItem(window->contentItem(), QString::fromUtf8(name));
         QVERIFY2(item, name);
         QTRY_VERIFY(item->isVisible() && item->isEnabled());
         QTest::mouseClick(item->window(), Qt::LeftButton, {},
@@ -129,20 +142,22 @@ private slots:
     {
         auto *viewer = new FakeDefaultViewer(window);
         window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
-        auto *picker = window->findChild<QQuickItem *>("formatPicker");
         auto *button = window->findChild<QQuickItem *>("makeDefault");
-        QVERIFY(picker && button);
+        QVERIFY(button);
         QVERIFY(viewer->formats().isEmpty());
-        QVERIFY(QMetaObject::invokeMethod(window, "showPreferences"));
-        QTRY_VERIFY(picker->window()->isExposed());
-        QCOMPARE(picker->property("count").toInt(), 2);
-        QVERIFY(!button->isEnabled());
-        picker->forceActiveFocus();
-        QTest::keyClick(picker->window(), Qt::Key_Down);
-        QCOMPARE(picker->property("currentText").toString(), "JPEG");
+        QVERIFY(QMetaObject::invokeMethod(window, "showSettings"));
+        QTRY_COMPARE(viewer->formats().size(), 2);
         QVERIFY(viewer->requests.isEmpty());
+        // Render the pending layout before clicking items that were just populated.
+        QVERIFY(!window->grabWindow().isNull());
         click("makeDefault");
-        QCOMPARE(viewer->requests, QStringList{"public.jpeg"});
+        auto *menu = window->findChild<QObject *>("makeDefaultMenu");
+        QVERIFY(menu);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(!window->grabWindow().isNull());
+        click("makeDefaultOption0");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTRY_COMPARE(viewer->requests, QStringList{"public.jpeg"});
         QVERIFY(!button->isEnabled());
         viewer->makeDefault("PNG");
         viewer->finished(); // Declined.
@@ -150,24 +165,27 @@ private slots:
         QCOMPARE(viewer->formats().size(), 2);
         QVERIFY(viewer->status().contains("JPEG"));
 
-        picker->setProperty("currentIndex", 1);
+        QVERIFY(!window->grabWindow().isNull());
         click("makeDefault");
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(!window->grabWindow().isNull());
+        click("makeDefaultOption1");
+        QTRY_COMPARE(viewer->requests.size(), 2);
         QCOMPARE(viewer->requests.last(), "public.png");
         viewer->remaining->remove("PNG");
         viewer->finished();
         QCOMPARE(viewer->formats(), QStringList{"JPEG"});
-        QVERIFY(!button->isEnabled());
         viewer->makeDefault("PNG");
-        viewer->remaining->clear(); // Changed externally while Preferences was open.
+        viewer->remaining->clear(); // Changed externally while Settings was open.
         viewer->makeDefault("JPEG");
-        QVERIFY(!picker->isVisible());
+        QVERIFY(!button->isEnabled());
         QVERIFY(viewer->status().contains("all supported"));
         QCOMPARE(viewer->requests.size(), 2);
         viewer->remaining.reset();
         viewer->refresh();
         QVERIFY(viewer->status().contains("Couldn’t check"));
-        QTest::keyClick(picker->window(), Qt::Key_Escape);
-        QTRY_VERIFY(!picker->window()->isVisible());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!window->property("modalOpen").toBool());
     }
 
     void offerDefaultOnce()
@@ -209,7 +227,7 @@ private slots:
         QVERIFY(!accept->isVisible() && window->isVisible());
         QVERIFY(viewer->requests.isEmpty());
 
-        // Someone who already chose ShotView for a common format has found Preferences.
+        // Someone who already chose ShotView for a common format has found Settings.
         QSettings().clear();
         viewer = attach();
         viewer->remaining->remove("PNG");
@@ -217,6 +235,49 @@ private slots:
         QVERIFY(!viewer->offering());
     }
 #endif
+
+    void settingsPanel()
+    {
+        auto *panel = window->findChild<QObject *>("settings");
+        auto *heading = window->findChild<QQuickItem *>("settingsHeading");
+        auto *slider = window->findChild<QQuickItem *>("settingsDim");
+        QVERIFY(panel && heading && slider);
+        if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"))
+            open(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"));
+        QVERIFY(QMetaObject::invokeMethod(window, "showSettings"));
+        QTRY_VERIFY(panel->property("visible").toBool());
+
+        for (const auto *section : {"General", "Browsing", "Slideshow", "Viewing"}) {
+            click((QByteArray("settings") + section).constData());
+            QCOMPARE(heading->property("text").toString(), QString::fromLatin1(section));
+            if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"))
+                QVERIFY(window->grabWindow().save(QString("settings-%1.png").arg(section)));
+            if (QByteArray(section) == "Browsing") {
+                auto *toggle = window->findChild<QQuickItem *>("settingsLoop");
+                QVERIFY(toggle && toggle->isVisible());
+                QVERIFY(!window->grabWindow().isNull());
+                toggle->forceActiveFocus();
+                QTest::keyClick(window, Qt::Key_Space);
+                QVERIFY(session->loop());
+                QTest::keyClick(window, Qt::Key_Space);
+                QVERIFY(!session->loop());
+                QTest::mouseClick(window, Qt::LeftButton, {},
+                                  toggle->mapToScene({toggle->width() * .75, toggle->height() / 2}).toPoint());
+                QVERIFY(session->loop());
+            }
+        }
+        session->setDim(41);
+        slider->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Left);
+        QCOMPARE(session->dim(), 40);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!panel->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(window, "showSettings"));
+        QTRY_VERIFY(panel->property("visible").toBool());
+        QCOMPARE(heading->property("text").toString(), QStringLiteral("Viewing"));
+        click("settingsClose");
+        QTRY_VERIFY(!panel->property("visible").toBool());
+    }
 
     void emptyViewer()
     {

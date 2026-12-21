@@ -20,7 +20,7 @@ ApplicationWindow {
     readonly property bool narrow: width <= 740
     readonly property bool shortWindow: height <= 530
     readonly property int edge: narrow ? 14 : Math.max(18, Math.min(46, width * .0235))
-    readonly property bool modalOpen: collections.visible || options.visible || article.visible || confirm.visible || files.visible || folders.visible || preferences.visible || about.visible
+    readonly property bool modalOpen: collections.visible || options.visible || article.visible || confirm.visible || files.visible || folders.visible || settings.visible || about.visible
     readonly property string trashLabel: Qt.platform.os === "windows" ? qsTr("Move to Recycle Bin") : qsTr("Move to Trash")
     property bool grid: false
     property bool strip: session.filmstripOnOpen
@@ -47,9 +47,9 @@ ApplicationWindow {
         folders.open();
     }
 
-    function showPreferences() {
+    function showSettings() {
         pause();
-        preferences.show();
+        settings.open();
     }
 
     function showAbout() {
@@ -152,8 +152,8 @@ ApplicationWindow {
         }
     }
 
-    Preferences {
-        id: preferences
+    Settings {
+        id: settings
         session: window.session
         defaultViewer: window.defaultViewer
     }
@@ -180,7 +180,7 @@ ApplicationWindow {
     Shortcut {
         sequences: [StandardKey.Preferences]
         enabled: !window.nativeMenus && !window.modalOpen
-        onActivated: window.showPreferences()
+        onActivated: window.showSettings()
     }
 
     component Caption: Text {
@@ -1099,10 +1099,10 @@ ApplicationWindow {
                 }
             }
             MenuAction {
-                text: qsTr("Preferences…")
+                text: qsTr("Settings…")
                 onClicked: {
                     options.close();
-                    window.showPreferences();
+                    window.showSettings();
                 }
             }
             MenuAction {
