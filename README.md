@@ -101,7 +101,7 @@ To add a development build to the current user's Open With menu, run `.\src\plat
 | Shortcuts | ? |
 | Close | Esc, × in the top-right corner, or click the exposed backdrop |
 
-The bottom row shows thumbnails in the center with the filename (without its format) under them, and previous and next on the right. The slideshow and share buttons sit in the top-left corner, and the favorite star and × in the top-right. Share opens the macOS share menu; nothing is sent until you pick a destination. All of them fade with the controls. The selected photo has an amber outline. Hover over a thumbnail to enlarge it or click to open it. On narrow screens the thumbnails move above the row.
+The bottom row shows the thumbnails in the center, with previous and next at their ends. The slideshow and share buttons sit in the top-left corner, and the favorite star and × in the top-right. Share opens the macOS share menu; nothing is sent until you pick a destination. All of them fade with the controls. The selected photo has an amber outline. Hover over a thumbnail to enlarge it or click to open it. On narrow screens the thumbnails move above the row.
 
 Press **+** or **−** to zoom in steps. Find rotation and photo information in the **Photo** menu on macOS or **More options** on Windows.
 
@@ -131,7 +131,7 @@ Open **ShotView → Preferences…** on Mac or choose **Preferences…** from th
 
 - **General** controls default photo formats on Mac, reopening the last folder, and Trash confirmation.
 - **Browsing** controls sort order, RAW/JPEG grouping, looping and whether scrolling changes photos at fit. Looping applies to browsing and slideshows.
-- **Viewing** controls desktop dimming, how long controls stay visible, whether the filmstrip appears when you open photos, and whether the file name shows on the photo.
+- **Viewing** controls desktop dimming, how long controls stay visible and whether the filmstrip appears when you open photos.
 - **Slideshow** controls the time each photo is shown and whether photos are shuffled.
 
 ## Development and verification

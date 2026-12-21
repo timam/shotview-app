@@ -13,6 +13,8 @@
 #include <QStandardPaths>
 #include <QTest>
 #include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
 #include <QElapsedTimer>
 #include <QColorSpace>
 #include <QSurfaceFormat>
@@ -93,13 +95,39 @@ private slots:
         emit session.viewerRequested();
         QVERIFY(!window->property("strip").toBool());
         session.setFilmstripOnOpen(true);
-        auto *name = window->findChild<QQuickItem *>("photoName");
-        QVERIFY(name);
-        session.setShowFileName(false);
-        QVERIFY(!name->property("visible").toBool());
-        session.setShowFileName(true);
         session.setHideControlsAfter(2);
         session.setDim(86);
+    }
+
+    void stripFitsSmallFolders()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        for (const char *name : {"IMG_2841.jpg", "IMG_2842.jpg", "IMG_2843.jpg"})
+            QVERIFY(QFile::copy(QDir(SAMPLE_DIR).absoluteFilePath(name), folder.filePath(name)));
+        ViewerSession session;
+        QQmlApplicationEngine engine;
+        auto *window = loadViewer(engine, session);
+        QVERIFY(window);
+        window->show();
+        session.openPath(folder.filePath("IMG_2841.jpg"));
+        QTRY_COMPARE(session.count(), 3);
+        QTRY_VERIFY(!session.busy());
+        auto *view = window->findChild<Viewport *>();
+        const auto *film = window->findChild<QQuickItem *>("filmstrip");
+        const auto *previous = window->findChild<QQuickItem *>("previousPhoto");
+        const auto *next = window->findChild<QQuickItem *>("nextPhoto");
+        QVERIFY(view && film && previous && next);
+        view->wake();
+        // Three photos make a three-thumbnail strip with the arrows against it.
+        QTRY_COMPARE(film->width(), 3 * film->property("stride").toReal());
+        QCOMPARE(film->property("contentX").toReal(), 0.0);
+        const auto filmRect = film->mapRectToScene(film->boundingRect());
+        QVERIFY(filmRect.left() - previous->mapRectToScene(previous->boundingRect()).right() < 20);
+        QVERIFY(next->mapRectToScene(next->boundingRect()).left() - filmRect.right() < 20);
+        session.select(2);
+        QTRY_VERIFY(!session.busy());
+        QCOMPARE(film->property("contentX").toReal(), 0.0);
     }
 
     void scrollChangesPhoto()
@@ -162,10 +190,6 @@ private slots:
         QVERIFY(session.playing());
         // A slideshow plays on solid black.
         QTRY_COMPARE(stage->property("color").value<QColor>(), QColor(Qt::black));
-        if (const auto *shade = window->findChild<QQuickItem *>("closeShade"))
-            QCOMPARE(shade->opacity(), 0.0);
-        if (const auto *shade = window->findChild<QQuickItem *>("playShade"))
-            QCOMPARE(shade->opacity(), 0.0);
         QTest::keyClick(window, Qt::Key_Space);
         QVERIFY(!session.playing());
         QTRY_VERIFY(stage->property("color").value<QColor>() != QColor(Qt::black));
@@ -227,27 +251,15 @@ private slots:
         QTRY_COMPARE(photo->mapToScene(photo->boundingRect().center()), stage->boundingRect().center());
         const auto *header = window->findChild<QQuickItem *>("viewerHeader");
 
-        const auto *name = window->findChild<QQuickItem *>("photoName");
-        const auto *caption = name ? name->findChild<QQuickItem *>("photoCaption") : nullptr;
-        QVERIFY(header && caption && name);
+        // Play, share, favorite and close float on the photo with no shade behind them.
+        QVERIFY(!window->findChild<QQuickItem *>("playShade") && !window->findChild<QQuickItem *>("closeShade"));
+        // The bottom row has no file name.
+        QVERIFY(header && !window->findChild<QQuickItem *>("photoName"));
         view->wake();
-        QTRY_VERIFY(caption->isVisible());
-        QCOMPARE(name->property("fileName").toString(), session.fileName());
-        const auto *sequence = name->findChild<QQuickItem *>("photoSequence");
-        QVERIFY(sequence);
-        // The name leaves out the file format.
-        QVERIFY(!window->findChild<QQuickItem *>("photoExtension"));
-        QCOMPARE(sequence->property("text").toString(), QStringLiteral("_2845"));
         // The bottom row has no position counter.
         QVERIFY(!window->findChild<QQuickItem *>("photoDetails"));
-        // The file name sits centered just under the filmstrip.
         const auto *strip = window->findChild<QQuickItem *>("filmstrip");
         QVERIFY(strip);
-        const auto nameRect = name->mapRectToScene(name->boundingRect());
-        const auto filmRect = strip->mapRectToScene(strip->boundingRect());
-        QVERIFY(qAbs(nameRect.center().x() - filmRect.center().x()) <= 1);
-        QVERIFY(nameRect.top() >= filmRect.bottom() && nameRect.top() - filmRect.bottom() < 6);
-        QCOMPARE(caption->property("font").value<QFont>().pixelSize(), 12);
 #ifdef Q_OS_MACOS
         QVERIFY(window->property("menuBar").value<QQuickItem *>());
         QVERIFY(!header->isVisible());
@@ -282,20 +294,27 @@ private slots:
             const auto *tile = film->property("currentItem").value<QQuickItem *>();
             QCOMPARE(tile->property("index").toInt(), session.index());
             const auto center = tile->boundingRect().center();
-            QTRY_COMPARE_WITH_TIMEOUT(tile->mapToItem(film, center).x(), film->width() / 2, 700);
-            // Previous leads the bottom row's controls now that play sits top-left.
+            // A strip that scrolls keeps the selection centered; one that fits the folder stays put.
+            const qreal expected = film->property("scrolls").toBool()
+                ? film->width() / 2
+                : session.index() * film->property("stride").toReal() + center.x();
+            QTRY_COMPARE_WITH_TIMEOUT(tile->mapToItem(film, center).x(), expected, 700);
+            // Previous and next sit at the filmstrip's ends, or below it on narrow windows.
             const auto *step = window->findChild<QQuickItem *>("previousPhoto");
-            QVERIFY(step);
+            const auto *next = window->findChild<QQuickItem *>("nextPhoto");
+            QVERIFY(step && next);
             const auto playCenter = step->mapToScene(step->boundingRect().center());
+            const auto stepRect = step->mapRectToScene(step->boundingRect());
+            const auto nextRect = next->mapRectToScene(next->boundingRect());
             const auto filmRect = strip->mapRectToScene(strip->boundingRect());
             if (window->width() <= 740) {
                 QVERIFY(filmRect.bottom() < playCenter.y() - step->height() / 2);
             } else {
                 QCOMPARE(filmRect.center().y(), playCenter.y());
-                QVERIFY(filmRect.right() < playCenter.x() - step->width() / 2);
+                QVERIFY(stepRect.right() <= filmRect.left() && filmRect.left() - stepRect.right() < 20);
+                QVERIFY(nextRect.left() >= filmRect.right() && nextRect.left() - filmRect.right() < 20);
             }
             QVERIFY(view->dockHeight() <= 116);
-            const auto *content = tile->parentItem();
             const auto *selected = tile->property("background").value<QQuickItem *>();
             QVERIFY(selected);
             const qreal stride = tile->width();
@@ -307,9 +326,14 @@ private slots:
                     const int index = session.index() + direction * i;
                     if (index < 0 || index >= session.count())
                         break;
-                    const auto x = tile->x() + center.x() + direction * i * stride;
-                    const auto *item = content->childAt(x, center.y());
-                    QVERIFY(item);
+                    const auto itemAt = [&] {
+                        QQuickItem *found = nullptr;
+                        QMetaObject::invokeMethod(const_cast<QQuickItem *>(film), "itemAtIndex", qReturnArg(found), index);
+                        return found;
+                    };
+                    QTRY_VERIFY(itemAt());
+                    const auto *item = itemAt();
+                    QCOMPARE(item->x(), tile->x() + direction * i * stride);
                     const auto *frame = item->property("background").value<QQuickItem *>();
                     QVERIFY(frame && item->isVisible());
                     // A moving strip can pass under the pointer during navigation.
@@ -355,10 +379,9 @@ private slots:
         QTRY_VERIFY(!session.busy());
         checkStrip();
         captureStrip("filmstrip.png");
-        QCOMPARE(sequence->property("text").toString(), QStringLiteral("_2847"));
         QTest::keyClick(window, Qt::Key_T);
         QVERIFY(!film->isVisible());
-        QVERIFY(caption->isVisible() && play->isVisible());
+        QVERIFY(play->isVisible());
         QTest::keyClick(window, Qt::Key_T);
         checkStrip();
         // The bottom row has no zoom control; play sits in the top-left corner.
@@ -369,7 +392,7 @@ private slots:
         // Share sits just right of play, on the same line.
         const auto *share = window->findChild<QQuickItem *>("shareButton");
         QVERIFY(share && share->isVisible());
-        for (const char *name : {"slideshowButton", "favoriteButton", "closeButton"})
+        for (const char *name : {"slideshowButton", "favoriteButton", "closeButton", "previousPhoto", "nextPhoto"})
             QCOMPARE(window->findChild<QQuickItem *>(name)->property("glyphSize"),
                      share->property("glyphSize"));
         QVERIFY(share->mapToScene({0, 0}).x() >= play->mapToScene({play->width(), 0}).x());
@@ -481,7 +504,12 @@ private slots:
         QTest::mouseClick(window, Qt::LeftButton, {}, playPoint);
         QVERIFY(!session.playing());
         const auto center = film->mapToScene(film->boundingRect().center()).toPoint();
-        QTest::mouseMove(window, center);
+        // The current photo sits mid-strip only when the strip scrolls; aim at it wherever it is.
+        const auto currentPoint = [&] {
+            const auto *item = film->property("currentItem").value<QQuickItem *>();
+            return item->mapToScene(item->boundingRect().center()).toPoint();
+        };
+        QTest::mouseMove(window, currentPoint());
         QTRY_COMPARE_WITH_TIMEOUT(currentLift(), 1., 700);
         QCOMPARE(session.index(), 6);
         const auto *lifted = film->property("currentItem").value<QQuickItem *>();
@@ -502,10 +530,10 @@ private slots:
         // The whole strip should fade even while the pointer rests on the current photo.
         QTRY_VERIFY_WITH_TIMEOUT(!film->isVisible(), 3000);
         QCOMPARE(view->controls(), Viewport::Hidden);
-        QTest::mouseMove(window, center + QPoint(6, 0));
+        QTest::mouseMove(window, currentPoint() + QPoint(6, 0));
         QTRY_VERIFY(film->isVisible());
         QTRY_COMPARE_WITH_TIMEOUT(currentLift(), 1., 700);
-        const auto next = center + QPoint(film->property("stride").toInt(), 0);
+        const auto next = currentPoint() + QPoint(film->property("stride").toInt(), 0);
         QTest::mousePress(window, Qt::LeftButton, {}, next);
         QVERIFY(view->pinned());
         QTest::mouseRelease(window, Qt::LeftButton, {}, next);

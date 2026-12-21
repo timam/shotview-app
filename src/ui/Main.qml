@@ -11,7 +11,7 @@ ApplicationWindow {
     required property var session
     property var defaultViewer: null
     readonly property bool nativeMenus: Qt.platform.os === "osx"
-    // Play, share, star and × are drawn to one 20-unit box, so one size matches all four.
+    // Play, share, star, × and the step arrows are drawn to one 20-unit box, so one size matches all.
     readonly property int cornerGlyph: 18
     readonly property string currentPath: session.path
     readonly property bool hasPhoto: currentPath !== ""
@@ -672,14 +672,6 @@ ApplicationWindow {
             height: leftRow.height
             side: Viewport.Top
 
-            // The corner shade keeps the buttons readable over a zoomed photo; a slideshow's black needs none.
-            Rectangle {
-                objectName: "playShade"
-                anchors.fill: parent
-                radius: 4
-                color: "#70000000"
-                opacity: window.session.playing ? 0 : playBar.shadeOpacity
-            }
             Row {
                 id: leftRow
                 spacing: 2
@@ -702,13 +694,6 @@ ApplicationWindow {
             height: closeRow.height
             side: Viewport.Top
 
-            Rectangle {
-                anchors.fill: parent
-                radius: 4
-                objectName: "closeShade"
-                color: "#70000000"
-                opacity: window.session.playing ? 0 : closeBar.shadeOpacity
-            }
             Row {
                 id: closeRow
                 spacing: 2
@@ -731,7 +716,6 @@ ApplicationWindow {
             readonly property color accent: "#ffb65c"
             readonly property bool tight: width < 560
             readonly property bool stacked: film.visible && window.narrow
-            readonly property real inset: Math.max(window.edge, (width - (stacked ? 490 : 1180)) / 2)
             readonly property real rowCenter: stacked ? height - 30 : height / 2
 
             width: parent.width
@@ -763,27 +747,21 @@ ApplicationWindow {
                 }
             }
 
-            // The file name, centered on the filmstrip like a caption on a contact sheet.
-            PhotoName {
-                objectName: "photoName"
-                visible: window.session.showFileName && window.hasPhoto
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: film.visible ? film.y + film.height + 3 : dock.rowCenter - height / 2
-                length: Math.max(120, film.width)
-                fileName: window.session.fileName
-            }
-
             ListView {
                 id: film
                 objectName: "filmstrip"
                 readonly property int stride: window.compact ? 48 : 56
-                readonly property int sideSpace: dock.stacked ? 0 : Math.max(toolbar.width, 212) + 14
-                readonly property real availableWidth: dock.width - 2 * (dock.inset + sideSpace)
-                readonly property int neighbors: Math.max(0, Math.min(4, Math.floor((availableWidth / stride - 1) / 2)))
+                // Room for previous or next beside the strip.
+                readonly property int sideSpace: dock.stacked ? 0 : 52
+                // The strip grows with the window: up to two-thirds of it beside the arrows, or the full width above them.
+                readonly property real availableWidth: (dock.stacked ? dock.width - 2 * window.edge : dock.width * 2 / 3) - 2 * sideSpace
+                readonly property int neighbors: Math.max(0, Math.floor((availableWidth / stride - 1) / 2))
+                // A folder that fits shows every photo in a strip just its size; a longer one scrolls.
+                readonly property bool scrolls: count > 2 * neighbors + 1
                 visible: window.strip && !window.shortWindow
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: (dock.stacked ? 40 : dock.rowCenter) - height / 2
-                width: stride * (2 * neighbors + 1)
+                width: stride * Math.max(1, Math.min(count, 2 * neighbors + 1))
                 height: 42
                 // Keep the selection centered across grid and filmstrip visibility changes.
                 model: window.session.photos
@@ -792,7 +770,8 @@ ApplicationWindow {
                 cacheBuffer: 0
                 interactive: false
                 keyNavigationEnabled: false
-                preferredHighlightBegin: (width - stride) / 2
+                // A strip that fits the folder keeps each photo in its own slot instead of centering the selection.
+                preferredHighlightBegin: scrolls ? (width - stride) / 2 : currentIndex * stride
                 preferredHighlightEnd: preferredHighlightBegin + stride
                 highlightRangeMode: ListView.StrictlyEnforceRange
                 highlightMoveDuration: window.session.reducedMotion ? 0 : 180
@@ -809,7 +788,7 @@ ApplicationWindow {
                             easing.type: Easing.OutCubic
                         }
                     }
-                    visible: distance < film.neighbors + .5
+                    visible: !film.scrolls || distance < film.neighbors + .5
                     width: film.stride
                     height: film.height
                     z: lift > 0 ? 2 : selected ? 1 : 0
@@ -857,9 +836,10 @@ ApplicationWindow {
 
             Row {
                 id: toolbar
-                x: dock.width - dock.inset - width
+                // Previous and next sit at the filmstrip's ends, or side by side when it is hidden or above.
+                x: (dock.width - width) / 2
                 y: dock.rowCenter - height / 2
-                spacing: dock.tight ? 0 : 4
+                spacing: film.visible && !dock.stacked ? film.width + 16 : 4
                 StepButton {
                     direction: -1
                 }
@@ -999,7 +979,7 @@ ApplicationWindow {
         required property int direction
         objectName: direction < 0 ? "previousPhoto" : "nextPhoto"
         glyph: direction > 0 ? "right" : "left"
-        glyphSize: down ? 16 : hovered ? 20 : 18
+        glyphSize: window.cornerGlyph
         hint: direction > 0 ? qsTr("Next photo") : qsTr("Previous photo")
         keyLabel: direction > 0 ? "→" : "←"
         enabled: direction > 0 ? window.session.index + 1 < window.session.count : window.session.index > 0
