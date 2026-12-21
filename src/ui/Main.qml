@@ -230,7 +230,14 @@ ApplicationWindow {
 
         anchors.fill: parent
         focus: true
-        color: Qt.rgba(0.051, 0.055, 0.075, window.session.dim / 100)
+        // A slideshow plays on solid black, whatever the Dim setting.
+        color: window.session.playing ? "black" : Qt.rgba(0.051, 0.055, 0.075, window.session.dim / 100)
+        Behavior on color {
+            enabled: !window.session.reducedMotion
+            ColorAnimation {
+                duration: 250
+            }
+        }
 
         Keys.onPressed: event => {
             if (window.modalOpen || (event.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.AltModifier)))
@@ -665,11 +672,13 @@ ApplicationWindow {
             height: leftRow.height
             side: Viewport.Top
 
+            // The corner shade keeps the buttons readable over a zoomed photo; a slideshow's black needs none.
             Rectangle {
+                objectName: "playShade"
                 anchors.fill: parent
                 radius: 4
                 color: "#70000000"
-                opacity: playBar.shadeOpacity
+                opacity: window.session.playing ? 0 : playBar.shadeOpacity
             }
             Row {
                 id: leftRow
@@ -696,8 +705,9 @@ ApplicationWindow {
             Rectangle {
                 anchors.fill: parent
                 radius: 4
+                objectName: "closeShade"
                 color: "#70000000"
-                opacity: closeBar.shadeOpacity
+                opacity: window.session.playing ? 0 : closeBar.shadeOpacity
             }
             Row {
                 id: closeRow

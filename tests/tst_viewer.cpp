@@ -86,7 +86,7 @@ private slots:
         QVERIFY(stage && view);
 
         session.setDim(40);
-        QVERIFY(qAbs(stage->property("color").value<QColor>().alphaF() - .4) < .005);
+        QTRY_VERIFY(qAbs(stage->property("color").value<QColor>().alphaF() - .4) < .005);
         session.setHideControlsAfter(1);
         QCOMPARE(view->idleDelay(), 1000);
         session.setFilmstripOnOpen(false);
@@ -156,10 +156,19 @@ private slots:
         QVERIFY(window->property("grid").toBool());
         QTest::keyClick(window, Qt::Key_G);
         QVERIFY(!window->property("grid").toBool());
+        const auto *stage = window->findChild<QQuickItem *>("photoStage");
+        QVERIFY(stage);
         QTest::keyClick(window, Qt::Key_Space);
         QVERIFY(session.playing());
+        // A slideshow plays on solid black.
+        QTRY_COMPARE(stage->property("color").value<QColor>(), QColor(Qt::black));
+        if (const auto *shade = window->findChild<QQuickItem *>("closeShade"))
+            QCOMPARE(shade->opacity(), 0.0);
+        if (const auto *shade = window->findChild<QQuickItem *>("playShade"))
+            QCOMPARE(shade->opacity(), 0.0);
         QTest::keyClick(window, Qt::Key_Space);
         QVERIFY(!session.playing());
+        QTRY_VERIFY(stage->property("color").value<QColor>() != QColor(Qt::black));
         QTest::keyClick(window, Qt::Key_Right);
         QCOMPARE(session.index(), 5);
     }
