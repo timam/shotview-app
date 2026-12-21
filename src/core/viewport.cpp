@@ -170,6 +170,15 @@ void Viewport::panBy(QPointF delta)
     show(m_scale > fitScale() ? Hidden : All);
 }
 
+void Viewport::setIdleDelay(int milliseconds)
+{
+    const int delay = qMax(500, milliseconds);
+    if (delay == idleDelay())
+        return;
+    m_idle.setInterval(delay);
+    emit idleDelayChanged();
+}
+
 void Viewport::show(Controls controls)
 {
     if (m_pinned || controls == Hidden)

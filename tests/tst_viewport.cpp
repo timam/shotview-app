@@ -7,6 +7,17 @@ class ViewportTest : public QObject
     Q_OBJECT
 
 private slots:
+    void idleDelay()
+    {
+        Viewport view;
+        view.wake();
+        view.setIdleDelay(600);
+        QCOMPARE(view.controls(), Viewport::All);
+        QTRY_COMPARE_WITH_TIMEOUT(view.controls(), Viewport::Hidden, 1000);
+        view.setIdleDelay(100);
+        QCOMPARE(view.idleDelay(), 500);
+    }
+
     void fitAndRotate()
     {
         Viewport view;

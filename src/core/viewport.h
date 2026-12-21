@@ -24,6 +24,7 @@ class Viewport : public QObject
     Q_PROPERTY(double fitScale READ fitScale NOTIFY geometryChanged)
     Q_PROPERTY(QPointF center READ center NOTIFY geometryChanged)
     Q_PROPERTY(Controls controls READ controls NOTIFY controlsChanged)
+    Q_PROPERTY(int idleDelay READ idleDelay WRITE setIdleDelay NOTIFY idleDelayChanged)
 
 public:
     enum Controls { Hidden, All, Top, Bottom };
@@ -53,6 +54,8 @@ public:
     void setFilmstrip(bool value);
     void setNativeMenuInset(int inset);
     void setPinned(bool value);
+    int idleDelay() const { return m_idle.interval(); }
+    void setIdleDelay(int milliseconds);
 
     Q_INVOKABLE void fit();
     Q_INVOKABLE void actualSize();
@@ -65,6 +68,7 @@ signals:
     void geometryChanged();
     void controlsChanged();
     void pinnedChanged();
+    void idleDelayChanged();
 
 private:
     int bottomInset() const;
