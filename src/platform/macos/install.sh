@@ -25,7 +25,13 @@ cleanup() {
     rm -rf "$stage"
 }
 trap cleanup EXIT
-cmake --install build/release --prefix "$stage"
+# The deploy tool runs otool thousands of times. Skipping Xcode's wrapper makes it several times faster.
+otool=$(xcrun -f otool)
+echo "Packaging ShotView. This takes about a minute..."
+if ! PATH="$(dirname "$otool"):$PATH" cmake --install build/release --prefix "$stage" > "$stage/package.log" 2>&1; then
+    tail -20 "$stage/package.log" >&2
+    exit 1
+fi
 test "$(bundle_id "$app")" = com.syncshot.ShotView
 test "$(plutil -extract CFBundleDocumentTypes.0.CFBundleTypeRole raw "$app/Contents/Info.plist")" = Viewer
 test "$(plutil -extract CFBundleDocumentTypes.0.LSHandlerRank raw "$app/Contents/Info.plist")" = Alternate

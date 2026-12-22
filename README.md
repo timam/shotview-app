@@ -23,7 +23,7 @@ The Makefile configures the existing CMake presets automatically. Run these comm
 | --- | --- |
 | `make run` | Build and launch the release viewer with the sample lake photo |
 | `make dev` | Build and launch the debug viewer with the same photo |
-| `make install` | Install or update the local Mac build in `/Applications` without requesting default-app changes |
+| `make install` | Install the local Mac build in `/Applications` and start it fresh, as for a first-time user |
 | `make appstore` | Build a sandboxed copy for the Mac App Store |
 | `make build` | Build the release viewer and tests |
 | `make test` | Build and run the release test suites |
@@ -44,7 +44,7 @@ cmake --preset release \
 
 #### Install and choose a default viewer
 
-Quit ShotView and run `make install`. The installer checks the bundle before replacing an existing copy. Finder lists ShotView under **Open With**. Installation and updates never ask macOS to change your default apps.
+Quit ShotView and run `make install`. The installer checks the bundle before replacing an existing copy. It then moves ShotView’s settings, favorites, recent folders and thumbnails to the Trash, where you can recover them. Your photos and default apps stay as they are. Finder lists ShotView under **Open With**. Installation and updates never ask macOS to change your default apps.
 
 The first time you open a photo, ShotView offers to become your default viewer for JPEG, PNG and HEIC. It asks once, and not at all if it already opens one of them by default. If you accept, macOS may ask you to confirm each format. Declining one stops the rest.
 
