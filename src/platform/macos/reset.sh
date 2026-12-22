@@ -7,7 +7,8 @@ domain=com.syncshot.ShotView
 kept="$(mktemp -d)/ShotView data $(date '+%Y-%m-%d %H.%M.%S')"
 mkdir "$kept"
 # Ask the preferences service, which caches values and may keep them in a sandbox container.
-if defaults read "$domain" >/dev/null 2>&1; then
+# Skip a domain that is missing or empty, because defaults cannot delete either.
+if [ -n "$(defaults read "$domain" 2>/dev/null | tr -d '{}[:space:]')" ]; then
     defaults export "$domain" "$kept/settings.plist"
     defaults delete "$domain"
 fi
