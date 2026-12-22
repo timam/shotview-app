@@ -1,3 +1,5 @@
+#include "photoinfo.h"
+
 #include <QColorSpace>
 #include <QImage>
 #include <QScopeGuard>
@@ -60,6 +62,56 @@ QImage decodeImageIO(const QString &path, QSize bounds, QSize *originalSize)
             *originalSize = size;
         return result;
     }
+}
+
+PhotoInfo readImageIO(const QString &path)
+{
+    PhotoInfo result;
+    @autoreleasepool {
+        NSURL *url = [NSURL fileURLWithPath:path.toNSString()];
+        auto source = CGImageSourceCreateWithURL((CFURLRef)url, nullptr);
+        if (!source)
+            return result;
+        const auto releaseSource = qScopeGuard([&] { CFRelease(source); });
+        auto properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nullptr);
+        if (!properties)
+            return result;
+        const auto releaseProperties = qScopeGuard([&] { CFRelease(properties); });
+        NSDictionary *info = (NSDictionary *)properties;
+        NSDictionary *tiff = info[(NSString *)kCGImagePropertyTIFFDictionary];
+        NSDictionary *exif = info[(NSString *)kCGImagePropertyExifDictionary];
+        NSDictionary *gps = info[(NSString *)kCGImagePropertyGPSDictionary];
+        const auto text = [](id value) {
+            return QString::fromNSString([value description]).trimmed();
+        };
+        result.camera = text(tiff[(NSString *)kCGImagePropertyTIFFMake]) + " "
+            + text(tiff[(NSString *)kCGImagePropertyTIFFModel]);
+        result.lens = text(exif[(NSString *)kCGImagePropertyExifLensModel]);
+        id iso = exif[(NSString *)kCGImagePropertyExifISOSpeedRatings];
+        if ([iso isKindOfClass:NSArray.class])
+            iso = [iso firstObject];
+        // Newer Canon bodies report only the later EXIF sensitivity tags.
+        if (!iso)
+            iso = exif[(NSString *)kCGImagePropertyExifISOSpeed];
+        if (!iso)
+            iso = exif[(NSString *)kCGImagePropertyExifRecommendedExposureIndex];
+        result.iso = text(iso);
+        if (const double f = [exif[(NSString *)kCGImagePropertyExifFNumber] doubleValue]; f > 0)
+            result.aperture = apertureText(f);
+        if (const double t = [exif[(NSString *)kCGImagePropertyExifExposureTime] doubleValue]; t > 0)
+            result.shutter = shutterText(t);
+        NSNumber *latitude = gps[(NSString *)kCGImagePropertyGPSLatitude];
+        NSNumber *longitude = gps[(NSString *)kCGImagePropertyGPSLongitude];
+        // Cameras without a fix can write exact zeros.
+        if (latitude && longitude && (latitude.doubleValue || longitude.doubleValue)) {
+            result.gps = QString("%1° %2, %3° %4")
+                .arg(latitude.doubleValue, 0, 'f', 6)
+                .arg(text(gps[(NSString *)kCGImagePropertyGPSLatitudeRef]))
+                .arg(longitude.doubleValue, 0, 'f', 6)
+                .arg(text(gps[(NSString *)kCGImagePropertyGPSLongitudeRef]));
+        }
+    }
+    return result;
 }
 
 } // namespace Imaging

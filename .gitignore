@@ -92,6 +92,7 @@ Desktop.ini
 !.env.*.example
 *.p12
 *.pfx
+*.provisionprofile
 *.key
 *.log
 .superpowers/

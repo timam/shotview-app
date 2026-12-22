@@ -1,5 +1,6 @@
 #include "app/viewersession.h"
 #include <QTemporaryDir>
+#include <QScopeGuard>
 #include <QTest>
 #include <QImageReader>
 #include <QSignalSpy>
@@ -37,6 +38,46 @@ private slots:
         QCOMPARE(reopened.recentFolders(), session.recentFolders());
         reopened.clearRecentFolders();
         QVERIFY(reopened.recentFolders().isEmpty());
+    }
+#endif
+
+#ifdef Q_OS_MACOS
+    void deniedFolderKeepsPhotoAndOffersAccess()
+    {
+        // Folder permissions stand in for the sandbox, which only a signed app can enter.
+        qputenv("APP_SANDBOX_CONTAINER_ID", "test");
+        const auto cleanup = qScopeGuard([] {
+            qunsetenv("APP_SANDBOX_CONTAINER_ID");
+            QSettings().remove("folderAccess");
+        });
+        QTemporaryDir locked;
+        for (auto name : {"a.jpg", "b.jpg"})
+            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), locked.filePath(name)));
+        const auto all = QFile::permissions(locked.path());
+        // Known files stay reachable, but the folder can't be listed.
+        QVERIFY(QFile::setPermissions(locked.path(), QFile::ExeOwner));
+        const auto unlock = qScopeGuard([&] { QFile::setPermissions(locked.path(), all); });
+
+        ViewerSession session;
+        QSignalSpy requests(&session, &ViewerSession::folderAccessRequested);
+        session.openPath(locked.filePath("b.jpg"));
+        QTRY_COMPARE(session.errorAction(), "Allow");
+        QTRY_VERIFY(!session.imageSource().isEmpty());
+        QCOMPARE(session.count(), 1);
+        session.clearError();
+        session.step(1);
+        QCOMPARE(session.errorAction(), "Allow");
+        session.resolveError();
+        QCOMPARE(requests.size(), 1);
+        QCOMPARE(requests.constFirst().constFirst().toUrl(), QUrl::fromLocalFile(locked.path()));
+
+        QVERIFY(QFile::setPermissions(locked.path(), all));
+        session.allowFolder(QUrl::fromLocalFile(locked.path()));
+        QTRY_COMPARE(session.count(), 2);
+        QCOMPARE(session.fileName(), "b.jpg");
+        QVERIFY(session.error().isEmpty());
+        session.step(-1);
+        QCOMPARE(session.fileName(), "a.jpg");
     }
 #endif
 

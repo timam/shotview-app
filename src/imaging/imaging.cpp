@@ -1,5 +1,6 @@
 #include "imaging.h"
 #include "gopro.h"
+#include "photoinfo.h"
 
 #include <QBuffer>
 #include <QColorSpace>
@@ -11,8 +12,10 @@
 #include <QTransform>
 
 #include <libraw/libraw.h>
+#ifndef Q_OS_MACOS
 #include <libheif/heif_cxx.h>
 #include <exiv2/exiv2.hpp>
+#endif
 
 #include <memory>
 
@@ -21,6 +24,7 @@ namespace Imaging {
 QImage decodeWic(const QString &path);
 #elif defined(Q_OS_MACOS)
 QImage decodeImageIO(const QString &path, QSize bounds, QSize *originalSize);
+PhotoInfo readImageIO(const QString &path);
 #endif
 
 namespace {
@@ -149,6 +153,7 @@ QImage develop(const QString &path, QSize bounds, QSize *originalSize)
     return result;
 }
 
+#ifndef Q_OS_MACOS
 QImage decodeHeif(const QString &path)
 {
     QFile file(path);
@@ -175,6 +180,62 @@ QImage decodeHeif(const QString &path)
     } catch (const heif::Error &) {
         return {};
     }
+}
+#endif
+
+PhotoInfo readPhotoInfo(const QString &path)
+{
+    PhotoInfo info;
+#ifdef Q_OS_MACOS
+    info = readImageIO(path);
+    // Image I/O does not recognize a few older RAW containers.
+    if (!info.camera.trimmed().isEmpty() || !Imaging::isRaw(path))
+        return info;
+    if (const auto raw = openRaw(path)) {
+        const auto &id = raw->imgdata.idata;
+        const auto &shot = raw->imgdata.other;
+        info.camera = QString("%1 %2").arg(id.make, id.model);
+        if (shot.iso_speed > 0)
+            info.iso = QString::number(qRound(shot.iso_speed));
+        if (shot.aperture > 0)
+            info.aperture = apertureText(shot.aperture);
+        if (shot.shutter > 0)
+            info.shutter = shutterText(shot.shutter);
+    }
+#else
+    try {
+        // Decoder diagnostics can include private filenames and metadata.
+        static const bool quiet = [] {
+            Exiv2::LogMsg::setLevel(Exiv2::LogMsg::mute);
+            return true;
+        }();
+        Q_UNUSED(quiet)
+        auto photo = Exiv2::ImageFactory::open(std::make_unique<Exiv2::FileIo>(path.toStdString()));
+        // Exiv2 returns null for some formats that the image decoder can display.
+        if (!photo)
+            return info;
+        photo->readMetadata();
+        const auto &exif = photo->exifData();
+        auto value = [&exif](const char *key) {
+            const auto item = exif.findKey(Exiv2::ExifKey(key));
+            return item == exif.end() ? QString() : QString::fromStdString(item->print(&exif));
+        };
+        info.camera = value("Exif.Image.Make") + " " + value("Exif.Image.Model");
+        info.lens = value("Exif.Photo.LensModel");
+        info.iso = value("Exif.Photo.ISOSpeedRatings");
+        info.aperture = value("Exif.Photo.FNumber");
+        info.shutter = value("Exif.Photo.ExposureTime");
+        const auto latitude = value("Exif.GPSInfo.GPSLatitude");
+        const auto longitude = value("Exif.GPSInfo.GPSLongitude");
+        if (!latitude.isEmpty() && !longitude.isEmpty()) {
+            info.gps = latitude + " " + value("Exif.GPSInfo.GPSLatitudeRef") + ", " +
+                       longitude + " " + value("Exif.GPSInfo.GPSLongitudeRef");
+        }
+    } catch (const Exiv2::Error &) {
+        // Basic file information remains useful even with malformed or missing EXIF.
+    }
+#endif
+    return info;
 }
 
 } // namespace
@@ -266,6 +327,9 @@ QImage load(const QString &path, QSize maxSize, QString *error, QSize *originalS
             fail(error, "macOS could not decode this photo. Check the format and image size.");
 #endif
     } else if (heifTypes.contains(type)) {
+#ifdef Q_OS_MACOS
+        image = decodeImageIO(path, maxSize, originalSize);
+#else
         image = decodeHeif(path);
 #ifdef Q_OS_WIN
         if (image.isNull())
@@ -275,23 +339,8 @@ QImage load(const QString &path, QSize maxSize, QString *error, QSize *originalS
             QImageReader reader(path);
             reader.setAutoTransform(true);
             image = reader.read();
-#ifdef Q_OS_MACOS
-            // The macOS plugin can return a blank canvas when its codec cannot decode.
-            if (image.hasAlphaChannel()) {
-                bool visible = false;
-                for (int y = 0; !visible && y < image.height(); ++y) {
-                    for (int x = 0; x < image.width(); ++x) {
-                        if (qAlpha(image.pixel(x, y))) {
-                            visible = true;
-                            break;
-                        }
-                    }
-                }
-                if (!visible)
-                    image = {};
-            }
-#endif
         }
+#endif
         if (image.isNull())
             fail(error, "Cannot open this photo. Check the file and install HEIF/AVIF codecs.");
     } else {
@@ -336,41 +385,17 @@ QString details(const QString &path)
                       QLocale().toString(file.lastModified(), QLocale::ShortFormat)};
     if (!size.isEmpty())
         lines << QString("%1 × %2").arg(size.width()).arg(size.height());
-    try {
-        // Decoder diagnostics can include private filenames and metadata.
-        static const bool quiet = [] {
-            Exiv2::LogMsg::setLevel(Exiv2::LogMsg::mute);
-            return true;
-        }();
-        Q_UNUSED(quiet)
-        auto photo = Exiv2::ImageFactory::open(std::make_unique<Exiv2::FileIo>(path.toStdString()));
-        // Exiv2 returns null for some formats that the image decoder can display.
-        if (!photo)
-            return lines.join('\n');
-        photo->readMetadata();
-        const auto &exif = photo->exifData();
-        auto value = [&exif](const char *key) {
-            const auto item = exif.findKey(Exiv2::ExifKey(key));
-            return item == exif.end() ? QString() : QString::fromStdString(item->print(&exif));
-        };
-        auto add = [&lines](const QString &label, const QString &text) {
-            if (!text.trimmed().isEmpty())
-                lines << label + "  " + text.trimmed();
-        };
-        add("Camera", value("Exif.Image.Make") + " " + value("Exif.Image.Model"));
-        add("Lens", value("Exif.Photo.LensModel"));
-        add("ISO", value("Exif.Photo.ISOSpeedRatings"));
-        add("Aperture", value("Exif.Photo.FNumber"));
-        add("Shutter", value("Exif.Photo.ExposureTime"));
-        const auto latitude = value("Exif.GPSInfo.GPSLatitude");
-        const auto longitude = value("Exif.GPSInfo.GPSLongitude");
-        if (!latitude.isEmpty() && !longitude.isEmpty()) {
-            add("GPS", latitude + " " + value("Exif.GPSInfo.GPSLatitudeRef") + ", " +
-                       longitude + " " + value("Exif.GPSInfo.GPSLongitudeRef"));
-        }
-    } catch (const Exiv2::Error &) {
-        // Basic file information remains useful even with malformed or missing EXIF.
-    }
+    const auto info = readPhotoInfo(path);
+    auto add = [&lines](const QString &label, const QString &text) {
+        if (!text.trimmed().isEmpty())
+            lines << label + "  " + text.trimmed();
+    };
+    add("Camera", info.camera);
+    add("Lens", info.lens);
+    add("ISO", info.iso);
+    add("Aperture", info.aperture);
+    add("Shutter", info.shutter);
+    add("GPS", info.gps);
     return lines.join('\n');
 }
 

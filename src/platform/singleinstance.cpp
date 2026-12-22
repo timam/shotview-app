@@ -25,7 +25,8 @@ SingleInstance::SingleInstance(const QString &directory)
     // Windows permits multiple servers on the same pipe. Elect the owner before listening.
     m_lock.setStaleLockTime(0);
     const auto id = QCryptographicHash::hash(directory.toUtf8(), QCryptographicHash::Sha256);
-    m_name = "ShotView-" + QString::fromLatin1(id.toHex().left(24));
+    // Socket paths stop at 104 bytes on macOS, and a sandboxed app's temporary folder uses most of it.
+    m_name = "ShotView-" + QString::fromLatin1(id.toHex().left(8));
 }
 
 SingleInstance::Result SingleInstance::start(const QString &path)

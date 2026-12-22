@@ -22,7 +22,7 @@ ApplicationWindow {
     readonly property bool narrow: width <= 740
     readonly property bool shortWindow: height <= 530
     readonly property int edge: narrow ? 14 : Math.max(18, Math.min(46, width * .0235))
-    readonly property bool modalOpen: collections.visible || options.visible || article.visible || confirm.visible || files.visible || folders.visible || settings.visible || about.visible
+    readonly property bool modalOpen: collections.visible || options.visible || article.visible || confirm.visible || files.visible || folders.visible || access.visible || settings.visible || about.visible
     readonly property string trashLabel: Qt.platform.os === "windows" ? qsTr("Move to Recycle Bin") : qsTr("Move to Trash")
     property bool grid: false
     property MacMenuBar nativeMenu
@@ -127,6 +127,11 @@ ApplicationWindow {
             view.fit();
             stage.forceActiveFocus();
         }
+        function onFolderAccessRequested(folder) {
+            window.pause();
+            access.currentFolder = folder;
+            access.open();
+        }
     }
 
     Viewport {
@@ -154,6 +159,15 @@ ApplicationWindow {
         title: qsTr("Open folder")
         onAccepted: {
             window.session.openFolder(selectedFolder);
+        }
+    }
+
+    Dialogs.FolderDialog {
+        id: access
+        title: qsTr("Allow access to this folder")
+        acceptLabel: qsTr("Allow")
+        onAccepted: {
+            window.session.allowFolder(selectedFolder);
         }
     }
 

@@ -1,5 +1,6 @@
 #include "viewersession.h"
 #include "platform/fileversion.h"
+#include "platform/folderaccess.h"
 #include "platform/motion.h"
 #include "platform/trash.h"
 #include "platform/reveal.h"
@@ -193,6 +194,7 @@ void ViewerSession::restoreLastFolder()
     if (!m_reopenLastFolder || !m_folder.isEmpty())
         return;
     const auto folder = recentFolders().value(0);
+    claimFolderAccess(folder);
     if (!QFileInfo(folder).isDir())
         return;
     m_folder = folder;
@@ -205,8 +207,26 @@ void ViewerSession::clearRecentFolders()
     emit recentFoldersChanged();
 }
 
+void ViewerSession::allowFolder(const QUrl &url)
+{
+    const auto allowed = QDir(url.toLocalFile()).absolutePath();
+    if (m_folder != allowed && !m_folder.startsWith(allowed.endsWith('/') ? allowed : allowed + '/'))
+        return openFolder(url);
+    // Record the folder the user chose, so its permission also covers the folders inside it.
+    claimFolderAccess(allowed);
+    clearError();
+    scan();
+}
+
+void ViewerSession::offerFolderAccess()
+{
+    fail(tr("Allow access to this folder to see its other photos"), tr("Allow"),
+         [this] { emit folderAccessRequested(QUrl::fromLocalFile(m_folder)); });
+}
+
 void ViewerSession::openFolder(const QUrl &url)
 {
+    claimFolderAccess(url.toLocalFile());
     if (!url.isLocalFile() || !QFileInfo(url.toLocalFile()).isDir())
         return fail(tr("Couldn’t open that folder"));
     m_timer.stop();
@@ -255,10 +275,13 @@ void ViewerSession::scan(bool restoring)
     const auto request = ++m_scan;
     if (m_folder.isEmpty())
         return;
+    m_folderDenied = !claimFolderAccess(m_folder);
     (void)QtConcurrent::run(scanFolder, m_folder, m_sort, m_group, m_onlyStars, m_stars.paths)
         .then(this, [this, request, restoring](QList<Photo> photos) {
             if (request != m_scan)
                 return;
+            if (m_folderDenied && photos.isEmpty() && !restoring)
+                return offerFolderAccess();
             if (restoring) {
                 if (photos.isEmpty()) {
                     m_folder.clear();
@@ -320,6 +343,8 @@ void ViewerSession::select(int row)
 
 void ViewerSession::step(int delta)
 {
+    if (m_folderDenied && count() == 1)
+        return offerFolderAccess();
     qint64 row = qint64(m_index) + delta;
     if (m_loop && count() > 0)
         row = (row % count() + count()) % count();
@@ -660,6 +685,9 @@ void ViewerSession::save()
     case Imaging::SaveResult::Unsupported:
         return fail(tr("This photo’s rotation can’t be saved"));
     case Imaging::SaveResult::Failed:
+        // Replacing or trashing a file needs permission for the folder around it.
+        if (m_folderDenied)
+            return offerFolderAccess();
         return fail(tr("Couldn’t save the rotation"), tr("Try again"), [this] { save(); });
     }
     m_angles.remove(photo.key());
@@ -716,6 +744,8 @@ void ViewerSession::trash()
     if (!moveToTrash(current, &message)) {
         if (!exists)
             return fail(message);
+        if (m_folderDenied)
+            return offerFolderAccess();
         return fail(message, tr("Try again"), [this] { trash(); });
     }
     m_timer.stop();

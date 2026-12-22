@@ -119,6 +119,8 @@ public:
 
     Q_INVOKABLE void openUrl(const QUrl &url);
     Q_INVOKABLE void openFolder(const QUrl &url);
+    // Keeps the current photo open when the folder the user allowed contains it.
+    Q_INVOKABLE void allowFolder(const QUrl &url);
     Q_INVOKABLE void openRecentFolder(const QString &folder);
     Q_INVOKABLE void clearRecentFolders();
     Q_INVOKABLE void restoreLastFolder();
@@ -144,6 +146,7 @@ public:
 
 signals:
     void viewerRequested();
+    void folderAccessRequested(const QUrl &folder);
     void recentFoldersChanged();
     void pathChanged();
     void stateChanged();
@@ -154,6 +157,7 @@ signals:
 
 private:
     void rememberFolder();
+    void offerFolderAccess();
     void scan(bool restoring = false);
     void resetAlbum(QList<Photo> photos, int target);
     void load(bool full = false);
@@ -189,6 +193,7 @@ private:
     int m_dim = 86;
     int m_hideControlsAfter = 2;
     bool m_filmstripOnOpen = true;
+    bool m_folderDenied = false;
     bool m_busy = false, m_full = false, m_zoomed = false;
     quint64 m_profile = 0;
     quint64 m_scan = 0, m_revision = 0, m_sequence = 0;

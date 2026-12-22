@@ -123,7 +123,9 @@ private slots:
             QFAIL("HEIF/AVIF codec unavailable");
         }
         QCOMPARE(photo.size(), suffix == "heic" ? QSize(128, 128) : QSize(32, 24));
-        QVERIFY(photo.pixelColor(0, 0).red() > 240);
+        // Decoders may return a wider color space, where the same red has smaller numbers.
+        const auto red = photo.convertedToColorSpace(QColorSpace::SRgb).pixelColor(0, 0);
+        QVERIFY2(red.red() > 240 && red.green() < 15 && red.blue() < 15, qPrintable(red.name()));
     }
 
     void metadata()
@@ -143,6 +145,13 @@ private slots:
         QCOMPARE(file.write(jpeg), jpeg.size());
         file.close();
         QVERIFY(Imaging::details(path).contains("Camera  QT6"));
+    }
+
+    void rawMetadata()
+    {
+        const auto details = Imaging::details(QStringLiteral(GPR_SAMPLE_DIR "/HERO7/GOPR9231.GPR"));
+        for (auto label : {"Camera  GoPro", "ISO  ", "Aperture  F", "Shutter  1/"})
+            QVERIFY2(details.contains(label), qPrintable(details));
     }
 
     void rotation()

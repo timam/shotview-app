@@ -4,7 +4,7 @@ ShotView opens local photos over a dimmed desktop on macOS and Windows. Browse t
 
 ## Build the desktop viewer
 
-Use C11 and C++20 compilers, CMake 3.25+, Ninja and Qt 6.9+ with Qt Quick, Quick Controls, SVG, image formats, Qt Test and the SQLite driver. The tested development toolchain is Apple Clang 21, Qt 6.12.1, CMake 4.5.1, LibRaw 0.22.3, Exiv2 0.28.9 and libheif 1.23.7 on an Apple silicon Mac.
+Use C11 and C++20 compilers, CMake 3.25+, Ninja and Qt 6.9+ with Qt Quick, Quick Controls, SVG, image formats, Qt Test and the SQLite driver. The tested development toolchain is Apple Clang 21, Qt 6.12.1, CMake 4.5.1 and LibRaw 0.22.3 on an Apple silicon Mac. Windows also needs Exiv2 and libheif. On macOS, Image I/O reads HEIC, AVIF and photo details.
 
 On first configuration, CMake downloads the pinned [GoPro GPR SDK](https://github.com/gopro/gpr/tree/446c736a38fb14f51343605c0780d347dc602f89) and verifies its SHA-256 hash. For an offline build, use `cmake --preset release -DFETCHCONTENT_SOURCE_DIR_GOPRO=/absolute/path/to/extracted/gpr` with the complete source tree, including test samples. The install step packages the VC-5 decoder helper beside the ShotView executable and includes the SDK’s MIT license.
 
@@ -13,7 +13,7 @@ On first configuration, CMake downloads the pinned [GoPro GPR SDK](https://githu
 Install Xcode and select its developer tools. With Homebrew, run the following from the repository root.
 
 ```sh
-brew install cmake ninja qtbase qtdeclarative qtimageformats qtsvg libraw exiv2 libheif
+brew install cmake ninja qtbase qtdeclarative qtimageformats qtsvg libraw
 make run
 ```
 
@@ -24,6 +24,7 @@ The Makefile configures the existing CMake presets automatically. Run these comm
 | `make run` | Build and launch the release viewer with the sample lake photo |
 | `make dev` | Build and launch the debug viewer with the same photo |
 | `make install` | Install or update the local Mac build in `/Applications` without requesting default-app changes |
+| `make appstore` | Build a sandboxed copy for the Mac App Store |
 | `make build` | Build the release viewer and tests |
 | `make test` | Build and run the release test suites |
 | `make qa` | Run the release suites and QML lint, then exercise the native viewer on connected displays |
@@ -58,6 +59,21 @@ Run `make dmg` to create a local test disk image at `build/ShotView.dmg`. Double
 #### Native macOS Installer package
 
 Run `make pkg` to create an unsigned local test package at `build/ShotView.pkg`. Double-click the package to open Apple’s Installer. It installs to `/Applications/ShotView.app` and may request administrator authorization. Quit ShotView before installing over an existing copy. For public distribution, sign the app with Developer ID Application and the package with Developer ID Installer, then notarize and staple the package.
+
+#### Mac App Store build
+
+Run `make appstore` to create a sandboxed test copy at `build/appstore/ShotView.app`. It uses its own app ID, so it keeps separate settings from an installed ShotView.
+
+In the sandbox, opening one photo doesn’t give ShotView access to the others beside it. ShotView offers **Allow** the first time you open a photo from a folder. It remembers that folder and the folders inside it.
+
+For a build to upload, set the variables below. The command then creates `build/ShotView-AppStore.pkg`. It stops if a bundled library needs a newer macOS than ShotView supports, which rules out Homebrew’s libraries.
+
+| Variable | Value |
+| --- | --- |
+| `SIGN_IDENTITY` | Apple Distribution certificate name |
+| `INSTALLER_IDENTITY` | Mac Installer Distribution certificate name |
+| `TEAM_ID` | Apple Developer team ID |
+| `PROVISIONING_PROFILE` | Path to the Mac App Store provisioning profile |
 
 ShotView always opens as a borderless overlay on the display under the pointer. Opening another photo from outside the app moves it there; browsing inside it never does. Press **F** to switch between fitting the photo between the controls and fitting it to the whole screen. Open the app without a filename for the **Open photo** button.
 

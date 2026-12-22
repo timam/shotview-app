@@ -7,7 +7,7 @@ build:
 	cmake --build --preset release
 
 ifneq ($(OS),Windows_NT)
-.PHONY: install pkg dmg
+.PHONY: install pkg dmg appstore
 install:
 	@test "$$(uname -s)" = Darwin || { echo "This installer requires macOS."; exit 1; }
 	cmake --preset release
@@ -34,6 +34,14 @@ dmg:
 		build/dmg-tools/bin/dmgbuild -s $(installer)/dmg.py -D app="$$stage/ShotView.app" \
 			-D installer=$(installer) ShotView "$$stage/ShotView.dmg" && \
 		mv -f "$$stage/ShotView.dmg" build/ShotView.dmg
+
+appstore:
+	@test "$$(uname -s)" = Darwin || { echo "This installer requires macOS."; exit 1; }
+	cmake --preset release
+	cmake --build --preset release --target ShotView
+	mkdir -p build/appstore
+	APPLICATIONS_DIR="$$PWD/build/appstore" sh src/platform/macos/install.sh
+	sh src/platform/macos/appstore/package.sh build/appstore/ShotView.app build/ShotView-AppStore.pkg
 endif
 
 run: preset = release
