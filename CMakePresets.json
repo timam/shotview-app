@@ -11,14 +11,28 @@
       "name": "release",
       "inherits": "debug",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "macos-appstore",
+      "inherits": "release",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" },
+      "cacheVariables": {
+        "CMAKE_OSX_ARCHITECTURES": "arm64",
+        "CMAKE_IGNORE_PREFIX_PATH": "/opt/homebrew",
+        "Qt6_DIR": "${sourceDir}/build/appstore-sdk/qt/lib/cmake/Qt6",
+        "LIBRAW_INCLUDE_DIR": "${sourceDir}/build/appstore-sdk/libs/include",
+        "LIBRAW_LIBRARY": "${sourceDir}/build/appstore-sdk/libs/lib/libraw_r.dylib"
+      }
     }
   ],
   "buildPresets": [
     { "name": "debug", "configurePreset": "debug", "jobs": 4 },
-    { "name": "release", "configurePreset": "release", "jobs": 4 }
+    { "name": "release", "configurePreset": "release", "jobs": 4 },
+    { "name": "macos-appstore", "configurePreset": "macos-appstore", "jobs": 4 }
   ],
   "testPresets": [
     { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } },
-    { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } }
+    { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
+    { "name": "macos-appstore", "configurePreset": "macos-appstore", "output": { "outputOnFailure": true } }
   ]
 }

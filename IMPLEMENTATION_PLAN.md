@@ -14,7 +14,7 @@ The native viewer is implemented. Keep this tracker until desktop validation is 
 
 | Area | Verified locally | Remaining validation |
 | --- | --- | --- |
-| Build | Apple silicon, macOS 27.2.1, Qt 6.12.1, Apple Clang 21, Ninja, debug and release | Hosted CI, Windows 11 x64, Intel Mac and macOS 14.4 with compatible libraries |
+| Build | Apple silicon, macOS 27.2.1, Qt 6.12.1, Apple Clang 21, Ninja, debug and release | Hosted CI, Windows 11 x64 and macOS 14.4 with compatible libraries |
 | Viewer | Native Qt window navigation and offscreen Qt Quick tests, fit, actual size, zoom, edge reveal, grid and filmstrip | Multiple monitors, Dock and taskbar restoration, physical trackpad, VoiceOver and Narrator |
 | Imaging | 13 sample JPEGs, synthetic Bayer DNG, bitmap, TIFF, HEIC, AVIF, GIF, animated WebP, APNG, EXIF, JPEG rotation and ICC conversion | Real camera models and calibrated wide-gamut displays, Windows codecs |
 | Storage | Favorites across sessions, grouping, sorting, replaced-file protection, rejected Trash operations and single-instance forwarding | Live system Trash and Recycle Bin on disposable files, unavailable volumes and permissions |
@@ -25,7 +25,7 @@ Release measurements on this Apple silicon development Mac used a 1,727 × 997 o
 
 ## 1. Establish a reproducible build
 
-**Targets** — macOS 14.4+ on Apple silicon and Intel, and Windows 11 x64. Use Qt 6.12.1 as the tested development baseline, using Apple Clang and MSVC 2022. Verify both Mac architectures and the oldest supported OS versions. See [Qt for macOS](https://doc.qt.io/qt-6/macos.html) and [Qt for Windows](https://doc.qt.io/qt-6/windows.html).
+**Targets** — macOS 14.4+ on Apple silicon, and Windows 11 x64. Use Qt 6.12.1 as the tested development baseline, using Apple Clang and MSVC 2022. Verify the oldest supported OS versions. See [Qt for macOS](https://doc.qt.io/qt-6/macos.html) and [Qt for Windows](https://doc.qt.io/qt-6/windows.html).
 
 - Record the tested Qt patch, compiler, image plugins and SQLite driver in the build instructions.
 - Create a root `CMakeLists.txt` and shared `CMakePresets.json` for configure, build and test. Keep machine-specific SDK paths in ignored user presets. Create an application target, a testable C++ core and a QML module. Use Qt Test through CTest.
@@ -120,7 +120,7 @@ For each writable format, test a safe replacement on disposable copies and verif
 ## 7. Verify correctness and performance
 
 - Automate viewport math, edge priority, idle timers, sorting, navigation boundaries, cache eviction, favorites persistence, playback and stale-result rejection. Test the [13 sample photos](prototype/photos/) plus dedicated orientation, color, TIFF, HEIC and failure fixtures.
-- Run release builds on an Apple silicon Mac, an Intel Mac and a Windows x64 PC with local SSDs. Measure from open request to first visible image and from navigation input to the correct displayed frame. Measure full RAW decoding separately from JPEG preview latency. Report cold and warm results separately.
+- Run release builds on an Apple silicon Mac and a Windows x64 PC with local SSDs. Measure from open request to first visible image and from navigation input to the correct displayed frame. Measure full RAW decoding separately from JPEG preview latency. Report cold and warm results separately.
 - **Proposed targets** — Across 30 warm opens of a 2,000-pixel JPEG per platform, aim for a 95th percentile under 500 ms. For 100 cached transitions aim for a 95th percentile under 100 ms. Record frame stalls, peak memory and cache use while repeatedly browsing a large folder and zooming a 48 MP photo.
 
 **Pass when** test results are recorded for both systems, memory stabilizes across repeated runs, and performance misses are investigated and resolved or documented for review.

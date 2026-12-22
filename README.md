@@ -66,7 +66,9 @@ Run `make appstore` to create a sandboxed test copy at `build/appstore/ShotView.
 
 In the sandbox, opening one photo doesn’t give ShotView access to the others beside it. ShotView offers **Allow** the first time you open a photo from a folder. It remembers that folder and the folders inside it.
 
-For a build to upload, set the variables below. The command then creates `build/ShotView-AppStore.pkg`. It stops if a bundled library needs a newer macOS than ShotView supports, which rules out Homebrew’s libraries.
+For a build to upload, set the variables below. The command then creates `build/ShotView-AppStore.pkg`.
+
+The first run downloads about 380 MB into `build/appstore-sdk`: the official Qt 6.12.1, and the sources of LibRaw, libjpeg-turbo and LLVM’s OpenMP, which it builds for macOS 14.4. Homebrew’s libraries only run on the macOS version they were installed for. Packaging stops if a bundled library needs a newer macOS than ShotView supports.
 
 | Variable | Value |
 | --- | --- |
@@ -79,7 +81,7 @@ ShotView always opens as a borderless overlay on the display under the pointer. 
 
 Move the pointer to the top edge to reveal ShotView’s native menus. Move it to the Dock’s edge to reveal the Dock. Both stay hidden otherwise while ShotView is active. **File → Recent Folders** keeps the last eight local folders in ShotView’s settings. Choose **Clear Menu** there to erase the list.
 
-The deployment target is macOS 14.4 on Apple silicon and Intel. Homebrew bottles on the development machine require macOS 27. To test the minimum OS, build with a Qt SDK and codec libraries targeting 14.4 for the intended architecture.
+ShotView supports macOS 14.4 and later on Apple silicon. Local builds use Homebrew’s libraries, which only run on the macOS version they were installed for. `make appstore` uses libraries that run on macOS 14.4.
 
 ### Windows 11 x64
 

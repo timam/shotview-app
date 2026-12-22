@@ -8,7 +8,7 @@ ShotView opens local photos directly from the desktop. The [approved prototype](
 | --- | --- |
 | 01 | Product licensing and distribution will be decided later. |
 | 02 | Support macOS 14.4 and later, and Windows 11. |
-| 03 | Support Apple silicon and Intel Macs, plus Windows x64. |
+| 03 | Support Apple silicon Macs, plus Windows x64. |
 | 04 | Always show photos in a borderless overlay on the display under the pointer. Move the viewer there when a photo is opened from outside it, never while browsing. Leave other displays undimmed. F toggles fit to screen while the viewer stays borderless. |
 | 05 | Closing the viewer restores the desktop and terminates the process. |
 | 06 | Open JPEG, PNG, BMP, WebP, HEIC, TIFF, GIF, AVIF, APNG and camera RAW files. |

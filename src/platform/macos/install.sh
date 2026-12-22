@@ -28,7 +28,7 @@ trap cleanup EXIT
 # The deploy tool runs otool thousands of times. Skipping Xcode's wrapper makes it several times faster.
 otool=$(xcrun -f otool)
 echo "Packaging ShotView. This takes about a minute..."
-if ! PATH="$(dirname "$otool"):$PATH" cmake --install build/release --prefix "$stage" > "$stage/package.log" 2>&1; then
+if ! PATH="$(dirname "$otool"):$PATH" cmake --install "${BUILD_DIR:-build/release}" --prefix "$stage" > "$stage/package.log" 2>&1; then
     tail -20 "$stage/package.log" >&2
     exit 1
 fi

@@ -23,17 +23,25 @@ else
     /usr/libexec/PlistBuddy \
         -c "Add :com.apple.application-identifier string $TEAM_ID.$(plutil -extract CFBundleIdentifier raw "$plist")" \
         -c "Add :com.apple.developer.team-identifier string $TEAM_ID" "$work/app.entitlements"
-    # The App Store must not offer a build to Macs that its libraries cannot run on.
-    minimum=$(plutil -extract LSMinimumSystemVersion raw "$plist")
-    find "$app/Contents" -type f \( -perm +111 -o -name '*.dylib' \) > "$work/files"
-    while IFS= read -r file; do
-        needs=$(otool -l "$file" 2>/dev/null | awk '/minos/ { print $2; exit }')
-        if [ -n "$needs" ] && [ "$(printf '%s\n' "$needs" "$minimum" | sort -V | tail -1)" != "$minimum" ]; then
-            echo "$(basename "$file") needs macOS $needs, but ShotView promises $minimum" >&2
-            exit 1
-        fi
-    done < "$work/files"
 fi
+
+# ShotView only uses SQLite. This plugin needs a database client that Macs do not have.
+rm -f "$app/Contents/PlugIns/sqldrivers/libqsqlmimer.dylib"
+
+# Qt also ships Intel code, which ShotView does not support. Refuse any library that needs a
+# newer macOS than the app promises.
+minimum=$(plutil -extract LSMinimumSystemVersion raw "$plist")
+find "$app/Contents" -type f \( -perm +111 -o -name '*.dylib' \) > "$work/files"
+while IFS= read -r file; do
+    case $(lipo -archs "$file" 2>/dev/null) in
+        *x86_64*) lipo -thin arm64 "$file" -output "$file" ;;
+    esac
+    needs=$(otool -l "$file" 2>/dev/null | awk '/minos/ { print $2; exit }')
+    if [ -n "$needs" ] && [ "$(printf '%s\n' "$needs" "$minimum" | sort -V | tail -1)" != "$minimum" ]; then
+        echo "$(basename "$file") needs macOS $needs, but ShotView promises $minimum" >&2
+        exit 1
+    fi
+done < "$work/files"
 
 # install.sh already signed the bundle locally. Replace each signature from the inside out.
 find "$app/Contents/Frameworks" "$app/Contents/PlugIns" "$app/Contents/Resources" \

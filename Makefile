@@ -41,10 +41,12 @@ dmg:
 
 appstore:
 	@test "$$(uname -s)" = Darwin || { echo "This installer requires macOS."; exit 1; }
-	cmake --preset release
-	cmake --build --preset release --target ShotView
+	sh src/platform/macos/appstore/libraries.sh build/appstore-sdk 14.4
+	cmake --preset macos-appstore
+	cmake --build --preset macos-appstore --target ShotView
+	rm -rf build/appstore/ShotView.app
 	mkdir -p build/appstore
-	APPLICATIONS_DIR="$$PWD/build/appstore" sh src/platform/macos/install.sh
+	BUILD_DIR=build/macos-appstore APPLICATIONS_DIR="$$PWD/build/appstore" sh src/platform/macos/install.sh
 	sh src/platform/macos/appstore/package.sh build/appstore/ShotView.app build/ShotView-AppStore.pkg
 endif
 
