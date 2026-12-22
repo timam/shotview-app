@@ -100,6 +100,29 @@ private slots:
         session.step(-1);
         QCOMPARE(session.fileName(), "a.jpg");
     }
+
+    void readableFolderStillNeedsPermission()
+    {
+        // macOS calls a folder readable even when the sandbox blocks it.
+        qputenv("APP_SANDBOX_CONTAINER_ID", "test");
+        const auto cleanup = qScopeGuard([] {
+            qunsetenv("APP_SANDBOX_CONTAINER_ID");
+            QSettings().remove("folderAccess");
+        });
+        QTemporaryDir readable;
+        for (auto name : {"a.jpg", "b.jpg"})
+            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), readable.filePath(name)));
+
+        ViewerSession session;
+        session.openPath(readable.filePath("b.jpg"));
+        QTRY_COMPARE(session.errorAction(), "Allow");
+        QCOMPARE(session.count(), 1);
+        QVERIFY(!QSettings().contains("folderAccess"));
+
+        session.allowFolder(QUrl::fromLocalFile(readable.path()));
+        QTRY_COMPARE(session.count(), 2);
+        QCOMPARE(session.fileName(), "b.jpg");
+    }
 #endif
 
     void selectionAndPlayback()

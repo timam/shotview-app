@@ -9,7 +9,9 @@
 #include <QImageReader>
 #include <QQuickItem>
 #include <QSaveFile>
+#include <QScopeGuard>
 #include <QScreen>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -233,6 +235,40 @@ private slots:
         viewer->remaining->remove("PNG");
         viewer->offer();
         QVERIFY(!viewer->offering());
+    }
+
+    // Keep this after offerDefaultOnce: the session stops offering once it asks for a folder.
+    void folderQuestionComesBeforeDefaultOffer()
+    {
+        qputenv("APP_SANDBOX_CONTAINER_ID", "test");
+        const auto cleanup = qScopeGuard([] {
+            qunsetenv("APP_SANDBOX_CONTAINER_ID");
+            QSettings().clear();
+        });
+        QSettings().clear();
+        auto *viewer = new FakeDefaultViewer(window);
+        viewer->remaining = {{"JPEG", "public.jpeg"}, {"PNG", "public.png"}, {"HEIC", "public.heic"}};
+        window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
+        QTemporaryDir locked;
+        QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), locked.filePath("a.jpg")));
+        const auto all = QFile::permissions(locked.path());
+        QVERIFY(QFile::setPermissions(locked.path(), QFile::ExeOwner));
+        const auto unlock = qScopeGuard([&] { QFile::setPermissions(locked.path(), all); });
+
+        auto *dialog = window->findChild<QObject *>("folderAccess");
+        QVERIFY(dialog);
+        QSignalSpy asked(session.get(), &ViewerSession::folderAccessRequested);
+        open(locked.filePath("a.jpg"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(session->errorAction(), "Allow");
+        QTRY_COMPARE(window->findChild<QQuickItem *>("mainPhoto")->property("status").toInt(), 1);
+        QVERIFY(!viewer->offering());
+        QVERIFY(!QSettings().contains("defaultViewerOffered"));
+        session->askForFolder();
+        QCOMPARE(asked.size(), 1); // Cancelling must not bring the window back by itself.
+        session->clearError();
     }
 #endif
 

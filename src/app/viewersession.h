@@ -57,6 +57,7 @@ class ViewerSession : public QAbstractListModel
     Q_PROPERTY(bool shuffle READ shuffle WRITE setShuffle NOTIFY preferencesChanged)
     Q_PROPERTY(bool loop READ loop WRITE setLoop NOTIFY preferencesChanged)
     Q_PROPERTY(bool confirmTrash READ confirmTrash WRITE setConfirmTrash NOTIFY preferencesChanged)
+    Q_PROPERTY(bool folderAccessAsked READ folderAccessAsked NOTIFY stateChanged)
     Q_PROPERTY(bool reopenLastFolder READ reopenLastFolder WRITE setReopenLastFolder NOTIFY preferencesChanged)
     Q_PROPERTY(bool scrollChangesPhoto READ scrollChangesPhoto WRITE setScrollChangesPhoto NOTIFY preferencesChanged)
     Q_PROPERTY(int dim READ dim WRITE setDim NOTIFY preferencesChanged)
@@ -100,6 +101,10 @@ public:
     bool shuffle() const { return m_shuffle; }
     bool loop() const { return m_loop; }
     bool confirmTrash() const { return m_confirmTrash; }
+    // Asks once for each folder. Cancelling leaves the Allow message.
+    Q_INVOKABLE void askForFolder();
+    // Stays true until ShotView restarts, so other first-use questions can wait for a later launch.
+    bool folderAccessAsked() const { return !m_askedFolder.isEmpty(); }
     bool reopenLastFolder() const { return m_reopenLastFolder; }
     bool scrollChangesPhoto() const { return m_scrollChangesPhoto; }
     int dim() const { return m_dim; }
@@ -194,6 +199,7 @@ private:
     int m_hideControlsAfter = 2;
     bool m_filmstripOnOpen = true;
     bool m_folderDenied = false;
+    QString m_askedFolder;
     bool m_busy = false, m_full = false, m_zoomed = false;
     quint64 m_profile = 0;
     quint64 m_scan = 0, m_revision = 0, m_sequence = 0;

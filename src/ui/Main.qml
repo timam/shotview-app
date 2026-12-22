@@ -164,6 +164,7 @@ ApplicationWindow {
 
     Dialogs.FolderDialog {
         id: access
+        objectName: "folderAccess"
         title: qsTr("Allow access to this folder")
         acceptLabel: qsTr("Allow")
         onAccepted: {
@@ -381,7 +382,11 @@ ApplicationWindow {
             y: centerY - height / 2
             rotation: view.rotation
             onStatusChanged: {
-                if (status === Image.Ready && source.toString())
+                if (status !== Image.Ready || !source.toString())
+                    return;
+                // One question at a time: the folder permission comes first.
+                window.session.askForFolder();
+                if (!window.session.folderAccessAsked)
                     window.defaultViewer?.offer();
             }
             Accessible.role: Accessible.Graphic

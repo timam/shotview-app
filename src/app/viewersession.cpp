@@ -213,7 +213,7 @@ void ViewerSession::allowFolder(const QUrl &url)
     if (m_folder != allowed && !m_folder.startsWith(allowed.endsWith('/') ? allowed : allowed + '/'))
         return openFolder(url);
     // Record the folder the user chose, so its permission also covers the folders inside it.
-    claimFolderAccess(allowed);
+    claimFolderAccess(allowed, true);
     clearError();
     scan();
 }
@@ -224,9 +224,18 @@ void ViewerSession::offerFolderAccess()
          [this] { emit folderAccessRequested(QUrl::fromLocalFile(m_folder)); });
 }
 
+void ViewerSession::askForFolder()
+{
+    if (!m_folderDenied || m_askedFolder == m_folder)
+        return;
+    m_askedFolder = m_folder;
+    emit stateChanged();
+    emit folderAccessRequested(QUrl::fromLocalFile(m_folder));
+}
+
 void ViewerSession::openFolder(const QUrl &url)
 {
-    claimFolderAccess(url.toLocalFile());
+    claimFolderAccess(url.toLocalFile(), true);
     if (!url.isLocalFile() || !QFileInfo(url.toLocalFile()).isDir())
         return fail(tr("Couldn’t open that folder"));
     m_timer.stop();
@@ -276,12 +285,17 @@ void ViewerSession::scan(bool restoring)
     if (m_folder.isEmpty())
         return;
     m_folderDenied = !claimFolderAccess(m_folder);
+    if (m_folderDenied) {
+        if (restoring)
+            m_folder.clear();
+        else
+            offerFolderAccess();
+        return;
+    }
     (void)QtConcurrent::run(scanFolder, m_folder, m_sort, m_group, m_onlyStars, m_stars.paths)
         .then(this, [this, request, restoring](QList<Photo> photos) {
             if (request != m_scan)
                 return;
-            if (m_folderDenied && photos.isEmpty() && !restoring)
-                return offerFolderAccess();
             if (restoring) {
                 if (photos.isEmpty()) {
                     m_folder.clear();
