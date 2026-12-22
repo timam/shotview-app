@@ -57,6 +57,9 @@ QList<Photo> scanFolder(const QString &folder, int sortMode, bool groupRaw,
         }
         photos.emplaceBack(path);
     }
+    // macOS's collation service crashes when two threads use it for the first time at once.
+    static const int firstUse = QCollator(QLocale::English).compare(u"a", u"b");
+    Q_UNUSED(firstUse)
     QCollator order(QLocale::English);
     order.setNumericMode(true);
     order.setCaseSensitivity(Qt::CaseInsensitive);

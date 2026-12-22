@@ -8,6 +8,9 @@
 #include <QSettings>
 #include <QClipboard>
 #include <QMimeData>
+#include <atomic>
+#include <thread>
+#include <vector>
 
 class SessionTest : public QObject
 {
@@ -24,6 +27,24 @@ private slots:
         QVERIFY(QDir(folder.path()).mkdir("nested"));
         for (auto name : {"img10.jpg", "img2.jpg", "nested/sub.jpg", "img1.jpg"})
             QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), path(name)));
+    }
+
+    // Keep this first: it covers the first sort in the process.
+    void overlappingFirstScans()
+    {
+        std::atomic<int> ready = 0;
+        std::vector<std::thread> scans;
+        for (int i = 0; i < 8; ++i) {
+            scans.emplace_back([&] {
+                ++ready;
+                while (ready < 8)
+                    std::this_thread::yield();
+                scanFolder(folder.path(), 0, true, false, {});
+            });
+        }
+        for (auto &scan : scans)
+            scan.join();
+        QCOMPARE(scanFolder(folder.path(), 0, true, false, {}).size(), 3);
     }
 
 #ifdef Q_OS_MACOS
