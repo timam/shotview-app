@@ -15,6 +15,7 @@ install:
 		{ echo "FAILED: ShotView was not installed. See the error above."; exit 1; }
 	@sh scripts/macos/reset.sh || \
 		{ echo "FAILED: ShotView was installed, but its old data was not cleared."; exit 1; }
+	@rm -rf build/release/ShotView.app # Otherwise Open With may list ShotView twice.
 	@echo "SUCCESS: ShotView is installed in $${APPLICATIONS_DIR:-/Applications}."
 
 pkg:
