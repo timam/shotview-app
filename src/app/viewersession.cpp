@@ -9,8 +9,10 @@
 #include <QMimeData>
 #include <QTransform>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QRandomGenerator>
+#include <QScopeGuard>
 #include <QScreen>
 #include <QtConcurrentRun>
 #include <algorithm>
@@ -193,11 +195,7 @@ void ViewerSession::restoreLastFolder()
 {
     if (!m_reopenLastFolder || !m_folder.isEmpty())
         return;
-    const auto folder = recentFolders().value(0);
-    claimFolderAccess(folder);
-    if (!QFileInfo(folder).isDir())
-        return;
-    m_folder = folder;
+    m_folder = recentFolders().value(0);
     scan(true);
 }
 
@@ -209,28 +207,27 @@ void ViewerSession::clearRecentFolders()
 
 void ViewerSession::allowFolder(const QUrl &url)
 {
-    const auto allowed = QDir(url.toLocalFile()).absolutePath();
-    if (m_folder != allowed && !m_folder.startsWith(allowed.endsWith('/') ? allowed : allowed + '/'))
-        return openFolder(url);
-    // Record the folder the user chose, so its permission also covers the folders inside it.
-    claimFolderAccess(allowed, true);
-    clearError();
-    scan();
+    m_folderPending = false;
+    if (url.isLocalFile()) {
+        claimFolderAccess(QDir(url.toLocalFile()).absolutePath(), true);
+        clearError();
+        scan();
+    }
+    emit stateChanged();
 }
 
 void ViewerSession::offerFolderAccess()
 {
-    fail(tr("Allow access to this folder to see its other photos"), tr("Allow"),
-         [this] { emit folderAccessRequested(QUrl::fromLocalFile(m_folder)); });
+    fail(tr("Allow access to this folder to see its other photos"), tr("Allow"), [this] { askForFolder(); });
 }
 
 void ViewerSession::askForFolder()
 {
-    if (!m_folderDenied || m_askedFolder == m_folder)
+    if (!m_folderDenied || m_folderPending)
         return;
-    m_askedFolder = m_folder;
+    m_folderPending = m_folderAsked = true;
     emit stateChanged();
-    emit folderAccessRequested(QUrl::fromLocalFile(m_folder));
+    emit folderAccessRequested(m_folder);
 }
 
 void ViewerSession::openFolder(const QUrl &url)
@@ -240,7 +237,7 @@ void ViewerSession::openFolder(const QUrl &url)
         return fail(tr("Couldn’t open that folder"));
     m_timer.stop();
     emit viewerRequested();
-    m_onlyStars = false;
+    m_onlyStars = m_folderDenied = false;
     m_folder = QDir(url.toLocalFile()).absolutePath();
     rememberFolder();
     resetAlbum({}, -1);
@@ -258,7 +255,7 @@ void ViewerSession::openPath(const QString &file)
         return fail(tr("This file type isn’t supported"));
     m_timer.stop();
     emit viewerRequested();
-    m_onlyStars = false;
+    m_onlyStars = m_folderDenied = false;
     m_folder = info.absolutePath();
     if (info.isFile())
         rememberFolder();
@@ -284,18 +281,40 @@ void ViewerSession::scan(bool restoring)
     const auto request = ++m_scan;
     if (m_folder.isEmpty())
         return;
-    m_folderDenied = !claimFolderAccess(m_folder);
-    if (m_folderDenied) {
-        if (restoring)
-            m_folder.clear();
-        else
-            offerFolderAccess();
-        return;
-    }
-    (void)QtConcurrent::run(scanFolder, m_folder, m_sort, m_group, m_onlyStars, m_stars.paths)
-        .then(this, [this, request, restoring](QList<Photo> photos) {
+    m_folderPending = sandboxed() && count() < 2;
+    emit stateChanged();
+    struct Scan {
+        bool allowed;
+        bool asked;
+        QList<Photo> photos;
+    };
+    // Off the GUI thread, because macOS may ask about the folder before it answers.
+    (void)QtConcurrent::run([folder = m_folder, sort = m_sort, group = m_group, stars = m_onlyStars,
+                             favorites = m_stars.paths] {
+        QElapsedTimer timer;
+        timer.start();
+        const bool allowed = claimFolderAccess(folder);
+        // macOS doesn't report its question, but only a person takes this long to answer.
+        const bool asked = sandboxed() && timer.elapsed() > 500;
+        return Scan{allowed, asked, allowed ? scanFolder(folder, sort, group, stars, favorites) : QList<Photo>()};
+    }).then(this, [this, request, restoring](Scan result) {
+            m_folderAsked |= result.asked;
             if (request != m_scan)
                 return;
+            const bool reveal = result.allowed && (m_folderDenied || result.asked);
+            m_folderPending = false;
+            m_folderDenied = !result.allowed && !restoring;
+            const auto announce = qScopeGuard([this, reveal] {
+                emit stateChanged();
+                if (reveal && count() > 1)
+                    emit folderRevealed();
+            });
+            if (!result.allowed) {
+                if (restoring)
+                    m_folder.clear();
+                return;
+            }
+            auto photos = std::move(result.photos);
             if (restoring) {
                 if (photos.isEmpty()) {
                     m_folder.clear();
@@ -338,7 +357,6 @@ void ViewerSession::scan(bool restoring)
             endResetModel();
             if (count() < 2)
                 m_timer.stop();
-            emit stateChanged();
             preload();
         });
 }
@@ -357,8 +375,6 @@ void ViewerSession::select(int row)
 
 void ViewerSession::step(int delta)
 {
-    if (m_folderDenied && count() == 1)
-        return offerFolderAccess();
     qint64 row = qint64(m_index) + delta;
     if (m_loop && count() > 0)
         row = (row % count() + count()) % count();

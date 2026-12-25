@@ -1,5 +1,6 @@
 #include "app/viewersession.h"
 #include "platform/desktop.h"
+#include "platform/folderaccess.h"
 #include "platform/singleinstance.h"
 #ifdef Q_OS_MACOS
 #include "platform/macos/defaultviewer.h"
@@ -78,6 +79,11 @@ int main(int argc, char **argv)
 
     Desktop desktop(*window);
     QObject::connect(&session, &ViewerSession::closeRequested, window, &QWindow::close);
+#ifdef Q_OS_MACOS
+    QObject::connect(&session, &ViewerSession::folderAccessRequested, window, [&session, window](const QString &folder) {
+        chooseFolderAccess(window, folder, [&session](const QUrl &allowed) { session.allowFolder(allowed); });
+    });
+#endif
     QObject::connect(&app, &QGuiApplication::applicationStateChanged, &session,
                      [&session](Qt::ApplicationState state) {
                          session.setActive(state == Qt::ApplicationActive);

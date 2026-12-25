@@ -22,6 +22,8 @@
     <string>public.app-category.photography</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSDownloadsFolderUsageDescription</key>
+    <string>This lets you see the other photos in the folder.</string>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>

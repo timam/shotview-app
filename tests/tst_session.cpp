@@ -81,24 +81,70 @@ private slots:
 
         ViewerSession session;
         QSignalSpy requests(&session, &ViewerSession::folderAccessRequested);
+        QSignalSpy revealed(&session, &ViewerSession::folderRevealed);
         session.openPath(locked.filePath("b.jpg"));
-        QTRY_COMPARE(session.errorAction(), "Allow");
+        QVERIFY(session.folderPending());
+        QTRY_VERIFY(session.folderDenied());
+        QVERIFY(!session.folderPending());
         QTRY_VERIFY(!session.imageSource().isEmpty());
         QCOMPARE(session.count(), 1);
-        session.clearError();
         session.step(1);
-        QCOMPARE(session.errorAction(), "Allow");
-        session.resolveError();
+        QVERIFY(session.error().isEmpty()); // The offer in the filmstrip is enough.
+        QVERIFY(requests.isEmpty() && !session.folderAccessAsked());
+
+        session.askForFolder();
+        session.askForFolder(); // A second click must not open a second window.
         QCOMPARE(requests.size(), 1);
-        QCOMPARE(requests.constFirst().constFirst().toUrl(), QUrl::fromLocalFile(locked.path()));
+        QCOMPARE(requests.constFirst().constFirst().toString(), locked.path());
+        QVERIFY(session.folderPending() && session.folderAccessAsked());
+        session.allowFolder({}); // Cancelled.
+        QVERIFY(session.folderDenied() && !session.folderPending());
 
         QVERIFY(QFile::setPermissions(locked.path(), all));
+        session.askForFolder();
+        QTemporaryDir other;
+        session.allowFolder(QUrl::fromLocalFile(other.path())); // Doesn't contain the photo.
+        QVERIFY(session.folderPending());
+        QTRY_VERIFY(!session.folderPending());
+        QVERIFY(session.folderDenied());
+        QCOMPARE(session.fileName(), "b.jpg");
+        QVERIFY(revealed.isEmpty());
+
+        session.askForFolder();
         session.allowFolder(QUrl::fromLocalFile(locked.path()));
         QTRY_COMPARE(session.count(), 2);
+        QVERIFY(!session.folderDenied() && !session.folderPending());
+        QCOMPARE(revealed.size(), 1);
         QCOMPARE(session.fileName(), "b.jpg");
-        QVERIFY(session.error().isEmpty());
         session.step(-1);
         QCOMPARE(session.fileName(), "a.jpg");
+    }
+
+    void oneFolderCoversThoseInside()
+    {
+        qputenv("APP_SANDBOX_CONTAINER_ID", "test");
+        const auto cleanup = qScopeGuard([] {
+            qunsetenv("APP_SANDBOX_CONTAINER_ID");
+            QSettings().remove("folderAccess");
+        });
+        QTemporaryDir home;
+        for (auto name : {"one", "two"}) {
+            QVERIFY(QDir(home.path()).mkdir(name));
+            for (auto photo : {"a.jpg", "b.jpg"})
+                QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), home.filePath(name) + '/' + photo));
+        }
+        ViewerSession session;
+        QSignalSpy revealed(&session, &ViewerSession::folderRevealed);
+        session.openPath(home.filePath("one/a.jpg"));
+        QTRY_VERIFY(session.folderDenied());
+        session.allowFolder(QUrl::fromLocalFile(home.path()));
+        QTRY_COMPARE(session.count(), 2);
+        QCOMPARE(QSettings().value("folderAccess").toMap().keys(), QStringList{home.path()});
+        revealed.clear();
+        session.openPath(home.filePath("two/b.jpg"));
+        QTRY_COMPARE(session.count(), 2);
+        QVERIFY(!session.folderDenied());
+        QVERIFY(revealed.isEmpty()); // Nothing was asked, so nothing turns over.
     }
 
     void readableFolderStillNeedsPermission()
@@ -115,7 +161,7 @@ private slots:
 
         ViewerSession session;
         session.openPath(readable.filePath("b.jpg"));
-        QTRY_COMPARE(session.errorAction(), "Allow");
+        QTRY_VERIFY(session.folderDenied());
         QCOMPARE(session.count(), 1);
         QVERIFY(!QSettings().contains("folderAccess"));
 

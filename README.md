@@ -44,9 +44,9 @@ cmake --preset release \
 
 #### Install and choose a default viewer
 
-Quit ShotView and run `make install`. The installer checks the bundle before replacing an existing copy. It then moves ShotView’s settings, favorites, recent folders and thumbnails to the Trash, where you can recover them. Your photos and default apps stay as they are. Finder lists ShotView under **Open With**. Installation and updates never ask macOS to change your default apps.
+Quit ShotView and run `make install`. The installer checks the bundle before replacing an existing copy. It then moves ShotView’s settings, favorites, recent folders and thumbnails to the Trash, where you can recover them, and clears the folder access you gave ShotView, so macOS asks again. Your photos and default apps stay as they are. Finder lists ShotView under **Open With**. Installation and updates never ask macOS to change your default apps.
 
-The first time you open a photo, ShotView offers to become your default viewer for JPEG, PNG and HEIC. It asks once, and not at all if it already opens one of them by default. If you accept, macOS may ask you to confirm each format. Declining one stops the rest.
+ShotView never asks to become your default viewer on the first visit. Later, once a photo has been open for two seconds, it may offer to open that photo’s format, one format per visit. If you accept, macOS 26.4 and newer ask you to confirm. An ignored offer leaves after 12 seconds and may return once, on another day. After **Not Now**, ShotView doesn’t ask about that format again.
 
 To change a default later, open **ShotView → Preferences…** (⌘,). In **General**, click **Make Default** and choose a format. macOS may ask you to confirm. ShotView only requests the selected format, and skips formats it already opens by default. For a one-off open, use **Open With → ShotView** in Finder.
 
@@ -64,7 +64,11 @@ Run `make pkg` to create an unsigned local test package at `build/ShotView.pkg`.
 
 Run `make appstore` to create a sandboxed test copy at `build/appstore/ShotView.app`. It uses its own app ID, so it keeps separate settings from an installed ShotView.
 
-In the sandbox, opening one photo doesn’t give ShotView access to the others beside it. ShotView offers **Allow** the first time you open a photo from a folder. It remembers that folder and the folders inside it.
+In the sandbox, opening one photo doesn’t give ShotView access to the others beside it. What happens depends on where the photo is:
+
+- **Pictures:** the app has permission, so the filmstrip shows every photo.
+- **Downloads:** macOS asks once.
+- **Anywhere else:** the filmstrip shows **SEE THE REST** between face-down prints. It opens a macOS window on the home folder, or on the drive the photo is on. ShotView remembers the folder you allow and the folders inside it.
 
 For a build to upload, set the variables below. The command then creates `build/ShotView-AppStore.pkg`.
 

@@ -47,10 +47,11 @@ ShotView opens local photos directly from the desktop. The [approved prototype](
 | 29 | Provide slideshow settings for interval and shuffle. |
 | 30 | Show RAW and JPEG files separately by default. Offer optional grouping of matching pairs. |
 | 31 | Without a photo, show the badge and an **Open photo** button. Don't suggest dropping, since the viewer covers the folder windows. |
-| 32 | On macOS, offer once, over the first photo, to become the default viewer for JPEG, PNG and HEIC. Skip the offer if ShotView already opens one of them by default. Stop after the first format the user declines. |
+| 32 | On macOS, offer to open the current photo’s format by default. Never ask on the first visit. Later, ask once the photo has been open for two seconds, for one format per visit, and not in a visit where macOS asked about a folder. An ignored offer leaves after 12 seconds and may return once, on another day. Never repeat an answered one. |
 | 33 | Show problems as one short line in a small translucent pill over the photo. Offer an action only when it can help. Close it by itself after 4 seconds, or 8 with an action, unless the pointer or keyboard is on it. Esc and × also close it. Reload a photo that changes during viewing without a message. Never save or delete contents the user has not seen. |
 | 34 | On macOS, provide native ShotView, File, Edit, View, Go, Photo, Window and Help menus and display shortcuts beside their commands. Arrow keys pan the zoomed photo. |
 | 35 | Offer settings for desktop dimming, control idle delay, filmstrip on open, wheel browsing at fit, reopening the last folder and confirming Trash. Reopening a missing or empty folder leaves the viewer empty and quiet. |
+| 36 | When the App Store sandbox hides a folder’s other photos, replace the filmstrip with face-down prints around a **SEE THE REST** button lit by the open photo. Open the macOS folder window only when the user clicks it. Show no filmstrip while macOS asks. After access, turn the prints over from the middle outward, unless reduced motion is on. |
 
 ## Interaction reference
 

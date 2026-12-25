@@ -57,6 +57,8 @@ class ViewerSession : public QAbstractListModel
     Q_PROPERTY(bool shuffle READ shuffle WRITE setShuffle NOTIFY preferencesChanged)
     Q_PROPERTY(bool loop READ loop WRITE setLoop NOTIFY preferencesChanged)
     Q_PROPERTY(bool confirmTrash READ confirmTrash WRITE setConfirmTrash NOTIFY preferencesChanged)
+    Q_PROPERTY(bool folderPending READ folderPending NOTIFY stateChanged)
+    Q_PROPERTY(bool folderDenied READ folderDenied NOTIFY stateChanged)
     Q_PROPERTY(bool folderAccessAsked READ folderAccessAsked NOTIFY stateChanged)
     Q_PROPERTY(bool reopenLastFolder READ reopenLastFolder WRITE setReopenLastFolder NOTIFY preferencesChanged)
     Q_PROPERTY(bool scrollChangesPhoto READ scrollChangesPhoto WRITE setScrollChangesPhoto NOTIFY preferencesChanged)
@@ -101,10 +103,12 @@ public:
     bool shuffle() const { return m_shuffle; }
     bool loop() const { return m_loop; }
     bool confirmTrash() const { return m_confirmTrash; }
-    // Asks once for each folder. Cancelling leaves the Allow message.
+    // True in the sandbox until the folder's other photos are known, including while macOS asks.
+    bool folderPending() const { return m_folderPending; }
+    bool folderDenied() const { return m_folderDenied; }
     Q_INVOKABLE void askForFolder();
     // Stays true until ShotView restarts, so other first-use questions can wait for a later launch.
-    bool folderAccessAsked() const { return !m_askedFolder.isEmpty(); }
+    bool folderAccessAsked() const { return m_folderAsked; }
     bool reopenLastFolder() const { return m_reopenLastFolder; }
     bool scrollChangesPhoto() const { return m_scrollChangesPhoto; }
     int dim() const { return m_dim; }
@@ -124,7 +128,7 @@ public:
 
     Q_INVOKABLE void openUrl(const QUrl &url);
     Q_INVOKABLE void openFolder(const QUrl &url);
-    // Keeps the current photo open when the folder the user allowed contains it.
+    // Keeps the current photo open. An empty URL means the user cancelled.
     Q_INVOKABLE void allowFolder(const QUrl &url);
     Q_INVOKABLE void openRecentFolder(const QString &folder);
     Q_INVOKABLE void clearRecentFolders();
@@ -151,7 +155,9 @@ public:
 
 signals:
     void viewerRequested();
-    void folderAccessRequested(const QUrl &folder);
+    void folderAccessRequested(const QString &folder);
+    // The photos beside the open one have just become available.
+    void folderRevealed();
     void recentFoldersChanged();
     void pathChanged();
     void stateChanged();
@@ -198,8 +204,7 @@ private:
     int m_dim = 86;
     int m_hideControlsAfter = 2;
     bool m_filmstripOnOpen = true;
-    bool m_folderDenied = false;
-    QString m_askedFolder;
+    bool m_folderPending = false, m_folderDenied = false, m_folderAsked = false;
     bool m_busy = false, m_full = false, m_zoomed = false;
     quint64 m_profile = 0;
     quint64 m_scan = 0, m_revision = 0, m_sequence = 0;

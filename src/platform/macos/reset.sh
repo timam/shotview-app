@@ -1,9 +1,15 @@
 #!/bin/sh
-# Move ShotView's own settings, favorites and thumbnails to the Trash. Photos are not touched.
+# Move ShotView's own settings, favorites and thumbnails to the Trash, and clear its permissions.
+# Photos are not touched.
 # Neighboring folders under SyncShot belong to other apps.
 set -eu
 
 domain=com.syncshot.ShotView
+# macOS keeps answers such as access to Downloads itself, outside ShotView's settings.
+if ! tccutil reset All "$domain" > /dev/null; then
+    echo "macOS did not clear ShotView's permissions." >&2
+    exit 1
+fi
 kept="$(mktemp -d)/ShotView data $(date '+%Y-%m-%d %H.%M.%S')"
 mkdir "$kept"
 # Ask the preferences service, which caches values and may keep them in a sandbox container.

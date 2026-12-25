@@ -23,7 +23,7 @@ PhotoProvider::PhotoProvider(std::shared_ptr<DisplayFrame> frame)
         cachePath = QDir(root).filePath("thumbs");
 }
 
-QImage PhotoProvider::requestImage(const QString &id, QSize *size, const QSize &)
+QImage PhotoProvider::requestImage(const QString &id, QSize *size, const QSize &wanted)
 {
     QMutexLocker lock(&current->mutex);
     if (id.startsWith("current/")) {
@@ -68,5 +68,8 @@ QImage PhotoProvider::requestImage(const QString &id, QSize *size, const QSize &
     }
     if (size)
         *size = image.size();
+    // A few pixels stretched over a control make a soft glow in the photo's own colours.
+    if (wanted.width() > 0 && wanted.width() < image.width())
+        image = image.scaled(wanted, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
     return displayImage(std::move(image), target);
 }

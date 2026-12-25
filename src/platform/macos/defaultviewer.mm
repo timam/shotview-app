@@ -3,10 +3,10 @@
 #import <AppKit/AppKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
+#include <QDate>
+#include <QFileInfo>
 #include <QPointer>
 #include <QSettings>
-
-#include <algorithm>
 
 std::optional<DefaultViewer::Formats> DefaultViewer::availableFormats() const
 {
@@ -41,10 +41,17 @@ std::optional<DefaultViewer::Formats> DefaultViewer::availableFormats() const
     return formats;
 }
 
-void DefaultViewer::refresh()
+bool DefaultViewer::confirms() const
+{
+    if (@available(macOS 26.4, *))
+        return true;
+    return false;
+}
+
+bool DefaultViewer::refresh()
 {
     if (busy())
-        return;
+        return false;
     const auto available = availableFormats();
     m_formats = available.value_or(Formats{});
     m_status.clear();
@@ -53,6 +60,7 @@ void DefaultViewer::refresh()
     else if (m_formats.isEmpty())
         m_status = tr("ShotView is your default viewer for all supported photo formats.");
     emit changed();
+    return available.has_value();
 }
 
 void DefaultViewer::makeDefault(const QString &format)
@@ -91,50 +99,62 @@ void DefaultViewer::finished()
     const QString format = m_requested;
     m_requested.clear();
     // Read back the actual default, including when the user declines the system dialog.
-    refresh();
+    const bool known = refresh();
     const bool declined = m_formats.contains(format);
-    if (declined)
-        m_queue.clear();
     if (!m_formats.isEmpty()) {
         m_status = declined ? tr("The default for %1 hasn’t changed.").arg(format)
                             : tr("ShotView now opens %1 photos by default.").arg(format);
-        emit changed();
     }
-    requestNext();
+    if (m_offer == "waiting")
+        m_offer = known && !declined ? "done" : "";
+    emit changed();
 }
 
-void DefaultViewer::offer()
+void DefaultViewer::offerFor(const QString &photo)
 {
-    if (m_offerChecked)
+    if (m_offered || busy())
         return;
-    m_offerChecked = true;
     QSettings settings;
-    if (settings.value("defaultViewerOffered").toBool())
+    if (!settings.value("visitedBefore").toBool()) {
+        settings.setValue("visitedBefore", true);
+        m_offered = true;
         return;
+    }
+    UTType *type = [UTType typeWithFilenameExtension:QFileInfo(photo).suffix().toNSString()];
     refresh();
-    const QStringList common{"JPEG", "PNG", "HEIC"};
-    if (!std::ranges::all_of(common, [this](const QString &format) { return m_formats.contains(format); }))
+    const auto format = m_formats.key(QString::fromNSString(type.identifier));
+    const auto key = "defaultOffers/" + format;
+    const auto last = settings.value(key).toString();
+    const auto today = QDate::currentDate().toString(Qt::ISODate);
+    if (format.isEmpty() || last == "closed" || last == today)
         return;
-    settings.setValue("defaultViewerOffered", true);
-    m_queue = common;
-    m_offering = true;
+    // Recorded now, so quitting without an answer counts as ignoring it.
+    settings.setValue(key, last.isEmpty() ? today : "closed");
+    m_offered = true;
+    m_offer = "ask";
+    m_offerFormat = format;
     emit changed();
 }
 
 void DefaultViewer::answerOffer(bool accepted)
 {
-    if (!m_offering)
+    if (m_offer != "ask")
         return;
-    m_offering = false;
-    if (!accepted)
-        m_queue.clear();
+    QSettings().setValue("defaultOffers/" + m_offerFormat, "closed");
+    m_offer = accepted ? "waiting" : "";
     emit changed();
-    requestNext();
+    if (!accepted)
+        return;
+    makeDefault(m_offerFormat);
+    // Nothing was requested, because the default changed in the meantime.
+    if (!busy())
+        closeOffer();
 }
 
-void DefaultViewer::requestNext()
+void DefaultViewer::closeOffer()
 {
-    // macOS confirms one format at a time. makeDefault() skips any that changed meanwhile.
-    while (!busy() && !m_queue.isEmpty())
-        makeDefault(m_queue.takeFirst());
+    if (m_offer.isEmpty() || busy())
+        return;
+    m_offer.clear();
+    emit changed();
 }

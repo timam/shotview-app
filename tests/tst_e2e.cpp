@@ -6,6 +6,7 @@
 #endif
 
 #include <QBuffer>
+#include <QDate>
 #include <QImageReader>
 #include <QQuickItem>
 #include <QSaveFile>
@@ -190,85 +191,125 @@ private slots:
         QTRY_VERIFY(!window->property("modalOpen").toBool());
     }
 
-    void offerDefaultOnce()
+    void offerDefaultQuietly()
     {
-        const FakeDefaultViewer::Formats all{{"JPEG", "public.jpeg"}, {"PNG", "public.png"},
-                                         {"HEIC", "public.heic"}, {"GIF", "com.compuserve.gif"}};
         const auto attach = [&] {
             auto *viewer = new FakeDefaultViewer(window);
-            viewer->remaining = all;
             window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
             return viewer;
         };
+        const auto photo = QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg");
+        const auto today = QDate::currentDate().toString(Qt::ISODate);
         auto *accept = window->findChild<QQuickItem *>("acceptDefault");
-        QVERIFY(accept);
-        auto *viewer = attach();
-        QVERIFY(!accept->isVisible());
-        open(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"));
-        QTRY_VERIFY(accept->isVisible());
-        QVERIFY(viewer->requests.isEmpty());
+        auto *title = window->findChild<QQuickItem *>("defaultOfferTitle");
+        QVERIFY(accept && title);
 
+        auto *viewer = attach();
+        viewer->offerFor(photo); // The first visit only looks around.
+        viewer->offerFor(photo);
+        QVERIFY(viewer->offer().isEmpty());
+
+        // A later visit asks once the photo has been open for a moment.
+        viewer = attach();
+        open(photo);
+        QVERIFY(viewer->offer().isEmpty() && !accept->isVisible());
+        QTRY_COMPARE(viewer->offer(), "ask");
+        QTRY_VERIFY(accept->isVisible());
+        QVERIFY(title->property("text").toString().contains("JPEG"));
+        QVERIFY(viewer->requests.isEmpty());
+        QCOMPARE(QSettings().value("defaultOffers/JPEG").toString(), today);
+        if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
+            QTest::qWait(500);
+            QVERIFY(window->grabWindow().save("default-offer.png"));
+        }
         click("acceptDefault");
-        QVERIFY(!accept->isVisible());
+        QCOMPARE(viewer->offer(), "waiting");
         QCOMPARE(viewer->requests, QStringList{"public.jpeg"});
         viewer->remaining->remove("JPEG");
         viewer->finished();
-        QCOMPARE(viewer->requests.last(), "public.png");
-        viewer->finished(); // Declined, so HEIC must not be requested.
-        QCOMPARE(viewer->requests.size(), 2);
-
-        viewer = attach();
-        open(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"));
-        QVERIFY(!accept->isVisible());
-
-        QSettings().clear();
-        viewer = attach();
-        viewer->offer();
-        QTRY_VERIFY(accept->isVisible());
+        QCOMPARE(viewer->offer(), "done");
+        QCOMPARE(viewer->requests.size(), 1); // One format at a time.
         QTest::keyClick(window, Qt::Key_Escape);
-        QVERIFY(!accept->isVisible() && window->isVisible());
-        QVERIFY(viewer->requests.isEmpty());
+        QVERIFY(viewer->offer().isEmpty() && window->isVisible());
+        viewer->offerFor("other.png");
+        QVERIFY(viewer->offer().isEmpty()); // One question per visit.
 
-        // Someone who already chose ShotView for a common format has found Settings.
-        QSettings().clear();
+        // Declined in macOS: never again for that format, but others may still ask.
         viewer = attach();
-        viewer->remaining->remove("PNG");
-        viewer->offer();
-        QVERIFY(!viewer->offering());
+        viewer->offerFor("other.png");
+        QCOMPARE(viewer->offer(), "ask");
+        QCOMPARE(viewer->offerFormat(), "PNG");
+        viewer->answerOffer(true);
+        viewer->finished();
+        QVERIFY(viewer->offer().isEmpty());
+        viewer = attach();
+        viewer->offerFor("other.png");
+        QVERIFY(viewer->offer().isEmpty());
+
+        // Ignored: it returns once, on another day.
+        QSettings().setValue("defaultOffers/JPEG", today);
+        viewer = attach();
+        viewer->offerFor(photo);
+        QVERIFY(viewer->offer().isEmpty());
+        QSettings().setValue("defaultOffers/JPEG", "2026-01-01");
+        viewer->offerFor(photo);
+        QCOMPARE(viewer->offer(), "ask");
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(viewer->offer().isEmpty() && viewer->requests.isEmpty() && window->isVisible());
+        QCOMPARE(QSettings().value("defaultOffers/JPEG").toString(), "closed");
+
+        viewer = attach();
+        viewer->offerFor("clip.mov");
+        QVERIFY(viewer->offer().isEmpty());
     }
 
-    // Keep this after offerDefaultOnce: the session stops offering once it asks for a folder.
-    void folderQuestionComesBeforeDefaultOffer()
+    void seeTheRest()
     {
         qputenv("APP_SANDBOX_CONTAINER_ID", "test");
         const auto cleanup = qScopeGuard([] {
             qunsetenv("APP_SANDBOX_CONTAINER_ID");
             QSettings().clear();
         });
-        QSettings().clear();
-        auto *viewer = new FakeDefaultViewer(window);
-        viewer->remaining = {{"JPEG", "public.jpeg"}, {"PNG", "public.png"}, {"HEIC", "public.heic"}};
-        window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
-        QTemporaryDir locked;
-        QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), locked.filePath("a.jpg")));
-        const auto all = QFile::permissions(locked.path());
-        QVERIFY(QFile::setPermissions(locked.path(), QFile::ExeOwner));
-        const auto unlock = qScopeGuard([&] { QFile::setPermissions(locked.path(), all); });
-
-        auto *dialog = window->findChild<QObject *>("folderAccess");
-        QVERIFY(dialog);
+        QTemporaryDir folder;
+        for (auto name : {"a.jpg", "b.jpg", "c.jpg"})
+            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), folder.filePath(name)));
+        auto *offer = window->findChild<QQuickItem *>("seeTheRest");
+        auto *film = window->findChild<QQuickItem *>("filmstrip");
+        QVERIFY(offer && film);
         QSignalSpy asked(session.get(), &ViewerSession::folderAccessRequested);
-        open(locked.filePath("a.jpg"));
-        QTRY_VERIFY(dialog->property("visible").toBool());
-        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
-        QTRY_VERIFY(!dialog->property("visible").toBool());
-        QCOMPARE(session->errorAction(), "Allow");
-        QTRY_COMPARE(window->findChild<QQuickItem *>("mainPhoto")->property("status").toInt(), 1);
-        QVERIFY(!viewer->offering());
-        QVERIFY(!QSettings().contains("defaultViewerOffered"));
-        session->askForFolder();
-        QCOMPARE(asked.size(), 1); // Cancelling must not bring the window back by itself.
-        session->clearError();
+        open(folder.filePath("b.jpg"));
+        QTRY_VERIFY(offer->isVisible());
+        QVERIFY(!film->isVisible());
+        QVERIFY(session->error().isEmpty());
+        QVERIFY(asked.isEmpty()); // Nothing opens by itself.
+        if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
+            QTest::qWait(300);
+            QVERIFY(window->grabWindow().save("see-the-rest.png"));
+        }
+
+        click("seeTheRest");
+        QCOMPARE(asked.size(), 1);
+        QVERIFY(!offer->isVisible() && !film->isVisible()); // No filmstrip while macOS asks.
+        session->allowFolder({});
+        QVERIFY(offer->isVisible() && !film->isVisible());
+
+        click("seeTheRest");
+        session->allowFolder(QUrl::fromLocalFile(folder.path()));
+        QTRY_VERIFY(film->isVisible());
+        QCOMPARE(film->property("count").toInt(), 3);
+        for (int i = 0; i < 4 && qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"); ++i) {
+            QVERIFY(window->grabWindow().save(QString("reveal-%1.png").arg(i)));
+            QTest::qWait(120);
+        }
+        QTRY_VERIFY(!offer->isVisible());
+        QTRY_COMPARE(film->property("revealed").toReal(), 1.);
+
+        // The folder window was this visit's question.
+        auto *viewer = new FakeDefaultViewer(window);
+        QSettings().setValue("visitedBefore", true);
+        window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
+        QTest::qWait(2300);
+        QVERIFY(viewer->offer().isEmpty());
     }
 #endif
 
