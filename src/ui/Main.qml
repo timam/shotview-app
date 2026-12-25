@@ -58,6 +58,11 @@ ApplicationWindow {
         settings.open();
     }
 
+    function showShortcuts() {
+        settings.go(settings.all.length - 1);
+        showSettings();
+    }
+
     function showAbout() {
         pause();
         about.open();
@@ -80,9 +85,8 @@ ApplicationWindow {
         confirm.open();
     }
 
-    function showArticle(help: bool) {
+    function showInfo() {
         pause();
-        article.help = help;
         article.open();
     }
 
@@ -180,7 +184,7 @@ ApplicationWindow {
         turn: emptyViewer.visible ? 0 : view.rotation
         top: window.nativeMenus ? Math.max(view.nativeMenuInset, 28) : 0
         row: emptyViewer.visible ? emptyViewer.row : dock.y + filmFrame.y + film.height / 2
-        photos: emptyViewer.visible ? emptyViewer.photos : [-5, -3, 0, 3].map(away => {
+        photos: emptyViewer.visible ? emptyViewer.photos : [-5, -3, 0, 3, 5].map(away => {
             const count = window.session.count;
             return count ? window.session.thumbnailAt((window.session.index + away + 5 * count) % count) : "";
         })
@@ -313,7 +317,7 @@ ApplicationWindow {
                     window.toggleFit();
                 break;
             case Qt.Key_Question:
-                window.showArticle(true);
+                window.showShortcuts();
                 break;
             case Qt.Key_Left:
             case Qt.Key_Right:
@@ -364,7 +368,7 @@ ApplicationWindow {
                     window.session.toggleFavorite();
                     break;
                 case Qt.Key_I:
-                    window.showArticle(false);
+                    window.showInfo();
                     break;
                 case Qt.Key_T:
                     window.strip = !window.strip;
@@ -1260,7 +1264,7 @@ ApplicationWindow {
                 text: qsTr("Photo information")
                 onClicked: {
                     options.close();
-                    window.showArticle(false);
+                    window.showInfo();
                 }
             }
             MenuAction {
@@ -1303,7 +1307,7 @@ ApplicationWindow {
                 text: qsTr("Keyboard shortcuts")
                 onClicked: {
                     options.close();
-                    window.showArticle(true);
+                    window.showShortcuts();
                 }
             }
             MenuAction {
@@ -1323,15 +1327,14 @@ ApplicationWindow {
 
     Panel {
         id: article
-        property bool help: false
-        width: Math.min(window.width * .92, help ? 408 : 340)
+        width: Math.min(window.width * .92, 340)
         height: Math.min(window.height * .78, body.implicitHeight + 96)
-        x: help ? (window.width - width) / 2 : window.width - window.edge - width
-        y: help ? (window.height - height) / 2 : Math.max(48, topBar.height)
+        x: window.width - window.edge - width
+        y: Math.max(48, topBar.height)
         padding: 20
         contentItem: Item {
             Caption {
-                text: article.help ? qsTr("Keyboard shortcuts") : qsTr("Photo info")
+                text: qsTr("Photo info")
                 font.pixelSize: 17
                 font.weight: Font.DemiBold
                 y: 7
@@ -1354,7 +1357,7 @@ ApplicationWindow {
                     font.pixelSize: 14
                     textFormat: TextEdit.PlainText
                     wrapMode: TextEdit.Wrap
-                    text: article.help ? qsTr("←  →     Previous / next photo\n−  +        Zoom out / in\n0  1         Fit / actual size\nR            Rotate right (Shift+R for left)\nH            Toggle favorite\nI             Photo information\nT            Toggle filmstrip\nSpace    Slideshow\nG           Grid / viewer\nF            Toggle fit to screen\nO           Open photo\nDelete   Move to trash…\nEsc        Go back or close\n\nDrag the photo to move it, even at fit. Press 0 to recenter. Scroll to zoom or double-click to toggle actual size.") : window.session.details || window.session.fileName
+                    text: window.session.details || window.session.fileName
                 }
             }
         }

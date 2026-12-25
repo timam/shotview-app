@@ -94,32 +94,12 @@ Item {
     Item {
         anchors.fill: parent
         clip: true
-        // The photo with its brightest parts eased down, so that white words stand out on it.
-        Image {
+        CalmPhoto {
             objectName: "calmPhoto"
-            readonly property bool turned: panes.turn % 180 !== 0
-            readonly property real longest: Math.max(width, height) * Screen.devicePixelRatio
-            x: panes.whole.x + (panes.whole.width - width) / 2
-            y: panes.whole.y + (panes.whole.height - height) / 2
-            width: turned ? panes.whole.height : panes.whole.width
-            height: turned ? panes.whole.width : panes.whole.height
-            rotation: panes.turn
-            source: panes.visible && panes.picture ? "image://thumbnails/calm/" + encodeURIComponent(Qt.resolvedUrl(panes.picture)) : ""
-            sourceSize: {
-                const scale = Screen.devicePixelRatio * Math.min(1, 2560 / Math.max(1, longest));
-                return Qt.size(Math.round(width * scale), Math.round(height * scale));
-            }
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            retainWhileLoading: true
-            cache: false
-            opacity: status === Image.Ready ? 1 : 0
-            Behavior on opacity {
-                enabled: panes.animate
-                NumberAnimation {
-                    duration: 180
-                }
-            }
+            picture: panes.visible ? panes.picture : ""
+            turn: panes.turn
+            whole: panes.whole
+            animate: panes.animate
         }
     }
 

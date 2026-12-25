@@ -18,7 +18,7 @@ Item {
     required property bool wordless
     property bool dropping: false
     readonly property string photo: Scenes.scenes[scene].photo
-    readonly property var photos: ["JPEG", "HEIC", "PNG", "TIFF"].map(name => Scenes.scenes[name].photo)
+    readonly property var photos: ["JPEG", "HEIC", "PNG", "TIFF", "WEBP"].map(name => Scenes.scenes[name].photo)
     readonly property real row: strip.y + 24
     readonly property rect area: Qt.rect(landscapes.x, landscapes.y, landscapes.width, landscapes.height)
 

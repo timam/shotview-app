@@ -281,7 +281,7 @@ MenuBar {
             text: qsTr("Photo Information")
             shortcut: "I"
             enabled: bar.viewing
-            onTriggered: bar.viewer.showArticle(false)
+            onTriggered: bar.viewer.showInfo()
         }
     }
     Menu {
@@ -321,7 +321,7 @@ MenuBar {
             text: qsTr("Keyboard Shortcuts")
             shortcut: "?"
             enabled: bar.available
-            onTriggered: bar.viewer.showArticle(true)
+            onTriggered: bar.viewer.showShortcuts()
         }
         Action {
             text: qsTr("About ShotView")

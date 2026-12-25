@@ -5,7 +5,7 @@ import QtQuick.Controls.Basic
 import "formats.js" as Formats
 
 // Preferences: the open photo dims and becomes the page. Every choice is a giant word on it, hollow
-// until it is on. Four frames take the filmstrip's place, and open the groups of settings.
+// until it is on. Five frames take the filmstrip's place, and open the groups of settings.
 Popup {
     id: settings
 
@@ -26,7 +26,7 @@ Popup {
 
     readonly property string typeface: Qt.platform.os === "osx" ? "Avenir Next" : "Segoe UI"
 
-    // In the order of the frames. Every setting but the first and DESKTOP lists its choices.
+    // In the order of the frames. Every setting but the first, DESKTOP and SHORTCUTS lists its choices.
     readonly property var all: [
         {
             name: qsTr("DEFAULT FOR")
@@ -91,6 +91,9 @@ Popup {
             key: "shuffle",
             words: [qsTr("IN ORDER"), qsTr("SHUFFLED")],
             values: [false, true]
+        },
+        {
+            name: qsTr("SHORTCUTS")
         }
     ]
     readonly property var groups: [
@@ -113,6 +116,11 @@ Popup {
             name: qsTr("SLIDESHOW"),
             from: 10,
             to: 11
+        },
+        {
+            name: qsTr("SHORTCUTS"),
+            from: 12,
+            to: 12
         }
     ].slice(first)
     readonly property int first: defaultViewer ? 0 : 1
@@ -124,6 +132,7 @@ Popup {
     readonly property int group: groups.findIndex(group => at <= group.to)
     readonly property bool named: groups[group].to > groups[group].from
     readonly property bool formats: at === 0
+    readonly property bool shortcuts: at === all.length - 1
     readonly property bool numbers: current.key === "interval" || current.key === "hideControlsAfter"
 
     // The start of a format or a camera maker, as typed.
@@ -300,7 +309,7 @@ Popup {
             // Dark enough for white words over any photo.
             Rectangle {
                 anchors.fill: parent
-                color: settings.formats ? "#db090a0d" : "#a3090a0d"
+                color: settings.formats || settings.shortcuts ? "#db090a0d" : "#a3090a0d"
                 border.color: "#4dffffff"
                 Behavior on color {
                     enabled: settings.animate
@@ -445,6 +454,8 @@ Popup {
 
             Keys.onPressed: event => {
                 const key = event.key;
+                if (settings.shortcuts)
+                    keyboard.note(event, true);
                 if (event.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.AltModifier)) {
                     if (key === Qt.Key_Comma && event.modifiers === Qt.ControlModifier)
                         settings.close();
@@ -464,6 +475,11 @@ Popup {
                     return;
                 }
                 event.accepted = true;
+            }
+
+            Keys.onReleased: event => {
+                if (settings.shortcuts)
+                    keyboard.note(event, false);
             }
 
             // A time in seconds, or the start of a format or a camera maker.
@@ -563,7 +579,7 @@ Popup {
             }
 
             Label {
-                visible: !settings.named && !settings.formats
+                visible: !settings.named && !settings.formats && !settings.shortcuts
                 x: page.margin
                 y: page.layout.top - (page.large ? 50 : 38)
                 height: 20
@@ -635,6 +651,21 @@ Popup {
                     }
                     onSearched: settings.find = ""
                 }
+            }
+
+            ShortcutKeys {
+                id: keyboard
+                objectName: "shortcutKeys"
+                width: parent.width
+                height: parent.height
+                visible: settings.shortcuts && settings.visible
+                animate: settings.animate
+                typeface: settings.typeface
+                picture: settings.picture
+                turn: settings.turn
+                whole: Qt.rect(grid.whole.x - page.x, grid.whole.y - page.y, grid.whole.width, grid.whole.height)
+                head: page.high ? 78 : 46
+                edge: page.large ? 48 : 14
             }
 
             FocusScope {

@@ -316,7 +316,7 @@ private slots:
         auto *panel = window->findChild<QObject *>("settings");
         QTRY_VERIFY(panel->property("opened").toBool());
         QVERIFY(empty->property("wordless").toBool());
-        QTRY_COMPARE(strip->opacity(), 0); // The four frames stand there now.
+        QTRY_COMPARE(strip->opacity(), 0); // The five frames stand there now.
         capture("preferences");
         // Typing finds a format by its ending or its camera. One that is on goes back to Preview.
         const auto found = [&](const char *name) {
@@ -645,7 +645,7 @@ private slots:
             const std::function<void(QQuickItem *)> check = [&](QQuickItem *parent) {
                 for (auto *child : parent->childItems()) {
                     const auto name = child->objectName();
-                    if (child->isVisible() && (name.startsWith("choice") || name.startsWith("heading") || name.endsWith("Pane") || name == "settingsDim" || name == "settingsUnit") && child->width() > 0) {
+                    if (child->isVisible() && (name.startsWith("choice") || name.startsWith("heading") || name.endsWith("Pane") || name.startsWith("shortcut") && name != "shortcutKeys" || name == "settingsDim" || name == "settingsUnit") && child->width() > 0) {
                         const auto rect = child->mapRectToScene(child->boundingRect());
                         QVERIFY2(bounds.contains(rect),
                                  qPrintable(QString("%1 of %2").arg(name).arg(panel->property("at").toInt())));
@@ -784,7 +784,7 @@ private slots:
         tiny.fill(Qt::white);
         QVERIFY(tiny.save(folder.filePath("tiny.png")));
         const auto last = panel->property("all").toList().size() - 1;
-        QCOMPARE(last, 11);
+        QCOMPARE(last, 12);
         for (const auto &path : {QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), QStringLiteral(SAMPLE_DIR "/IMG_2843.jpg"), folder.filePath("tiny.png")}) {
             session->openUrl(QUrl::fromLocalFile(path));
             QTRY_VERIFY(!session->busy());
@@ -814,10 +814,76 @@ private slots:
                     session->setInterval(4);
                 }
                 capture(QFileInfo(path).baseName() + QString("-%1").arg(setting));
+                if (setting == last) {
+                    click("shortcutCMD");
+                    fits();
+                    capture(QFileInfo(path).baseName() + "-more");
+                    click("shortcutCMD");
+                }
             }
             QTest::keyClick(window, Qt::Key_Escape);
             QTRY_VERIFY(!panel->property("visible").toBool());
         }
+    }
+
+    void shortcutKeys()
+    {
+        auto *panel = window->findChild<QObject *>("settings");
+        auto *page = window->findChild<QQuickItem *>("settingsPage");
+        QTemporaryDir folder;
+        const auto path = folder.filePath("1.jpg");
+        QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), path));
+        open(path);
+        QTest::keyClick(window, Qt::Key_Question);
+        QTRY_VERIFY(panel->property("opened").toBool());
+        QCOMPARE(panel->property("at").toInt(), 12);
+        const auto name = [&](const QString &key) {
+            auto *item = visualItem(page, "shortcutName" + key);
+            return item ? item->property("text").toString() : QString();
+        };
+        QCOMPARE(name("R"), "ROTATE");
+        QCOMPARE(name("CMD"), "MORE");
+
+        // Holding the key and clicking it show the same. Letting go ends only the first.
+        QTest::keyPress(window, Qt::Key_Control);
+        QCOMPARE(name("S"), "SAVE ROTATION");
+        QCOMPARE(name("R"), "");
+        QTest::keyRelease(window, Qt::Key_Control);
+        QCOMPARE(name("R"), "ROTATE");
+        click("shortcutCMD");
+        QCOMPARE(name("S"), "SAVE ROTATION");
+#ifdef Q_OS_MACOS
+        click("shortcutSHIFT");
+        QCOMPARE(name("R"), "SHOW IN FINDER");
+        click("shortcutSHIFT");
+        click("shortcutALT");
+        QCOMPARE(name("C"), "COPY PATH");
+#endif
+        click("shortcutCMD");
+        QCOMPARE(name("R"), "ROTATE");
+
+        // Pressing keys here changes nothing.
+        const auto rotation = session->rotation();
+        const auto favorite = session->favorite();
+        const auto strip = window->property("strip");
+        for (const auto key : {Qt::Key_R, Qt::Key_H, Qt::Key_T, Qt::Key_G, Qt::Key_Space, Qt::Key_Delete, Qt::Key_Backspace, Qt::Key_Down})
+            QTest::keyClick(window, key);
+        QTest::keyClick(window, Qt::Key_S, Qt::ControlModifier);
+        QCOMPARE(session->rotation(), rotation);
+        QCOMPARE(session->favorite(), favorite);
+        QCOMPARE(window->property("strip"), strip);
+        QVERIFY(!window->property("grid").toBool() && !session->playing());
+        QVERIFY(QFile::exists(path));
+        QCOMPARE(panel->property("at").toInt(), 12);
+
+        // A click is forgotten when the page closes.
+        click("shortcutCMD");
+        QTest::keyClick(window, Qt::Key_Left);
+        QCOMPARE(panel->property("at").toInt(), 11);
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(name("R"), "ROTATE");
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!panel->property("visible").toBool());
     }
 
     void emptyViewer()
@@ -858,6 +924,13 @@ private slots:
                 if (setting == 2 || setting == 7)
                     capture(QString("empty-settings-%1").arg(setting));
             }
+            QVERIFY(QMetaObject::invokeMethod(panel, "go", Q_ARG(int, 12)));
+            QVERIFY(!window->grabWindow().isNull());
+            for (const auto *key : {"shortcut1", "shortcutDELETE", "shortcutNameRIGHT", "shortcutNameCMD"}) {
+                auto *cap = visualItem(page, key);
+                QVERIFY2(cap && bounds.contains(cap->mapRectToScene(cap->boundingRect())), key);
+            }
+            capture("empty-settings-12");
             QTest::keyClick(window, Qt::Key_Escape);
             QTRY_VERIFY(!panel->property("visible").toBool());
         }
