@@ -980,7 +980,7 @@ ApplicationWindow {
         Timer {
             id: offerDelay
             interval: 2000
-            running: !!window.defaultViewer && photo.visible && photo.status === Image.Ready && !window.zoomed && !window.session.playing && !window.modalOpen && !window.session.error && !window.session.folderPending && !window.session.folderAccessAsked
+            running: !!window.defaultViewer && photo.visible && photo.status === Image.Ready && !window.zoomed && !window.session.playing && !window.modalOpen && !window.session.error && !window.session.folderPending && !window.session.folderDenied && !window.session.folderAccessAsked
             onTriggered: window.defaultViewer.offerFor(window.currentPath)
         }
         DropArea {

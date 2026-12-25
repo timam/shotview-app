@@ -211,6 +211,8 @@ private slots:
         viewer->offerFor(photo); // The first visit only looks around.
         viewer->offerFor(photo);
         QVERIFY(viewer->offer().isEmpty());
+        QSettings().clear();
+        attach(); // A first visit counts even if no question was due in it.
 
         // A later visit asks once the photo has been open for a moment.
         viewer = attach();
@@ -296,6 +298,14 @@ private slots:
         QVERIFY(!film->isVisible());
         QVERIFY(session->error().isEmpty());
         QVERIFY(asked.isEmpty()); // Nothing opens by itself.
+        // The default viewer question waits for a visit with a filmstrip.
+        QSettings().setValue("visitedBefore", true);
+        auto *early = new FakeDefaultViewer(window);
+        window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(early));
+        QTest::qWait(2300);
+        QVERIFY(early->offer().isEmpty());
+        QTest::mouseMove(window, {200, 300}); // Wake the controls, which fade when idle.
+        QTRY_VERIFY(offer->isVisible());
         if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
             QTest::qWait(300);
             QVERIFY(window->grabWindow().save("see-the-rest.png"));

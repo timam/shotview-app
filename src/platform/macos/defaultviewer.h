@@ -16,7 +16,8 @@ class DefaultViewer : public QObject
     Q_PROPERTY(QString offerFormat READ offerFormat NOTIFY changed)
 
 public:
-    using QObject::QObject;
+    // Counts this launch as a visit.
+    explicit DefaultViewer(QObject *parent = nullptr);
 
     QStringList formats() const { return m_formats.keys(); }
     QString status() const { return m_status; }
@@ -51,5 +52,6 @@ private:
     QString m_status;
     QString m_offer;
     QString m_offerFormat;
+    // Also true on the first visit, which only looks around.
     bool m_offered = false;
 };

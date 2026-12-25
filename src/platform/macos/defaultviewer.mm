@@ -41,6 +41,14 @@ std::optional<DefaultViewer::Formats> DefaultViewer::availableFormats() const
     return formats;
 }
 
+DefaultViewer::DefaultViewer(QObject *parent)
+    : QObject(parent)
+{
+    QSettings settings;
+    m_offered = !settings.value("visitedBefore").toBool();
+    settings.setValue("visitedBefore", true);
+}
+
 bool DefaultViewer::refresh()
 {
     if (busy())
@@ -108,11 +116,6 @@ void DefaultViewer::offerFor(const QString &photo)
     if (m_offered || busy())
         return;
     QSettings settings;
-    if (!settings.value("visitedBefore").toBool()) {
-        settings.setValue("visitedBefore", true);
-        m_offered = true;
-        return;
-    }
     UTType *type = [UTType typeWithFilenameExtension:QFileInfo(photo).suffix().toNSString()];
     refresh();
     const auto format = m_formats.key(QString::fromNSString(type.identifier));
