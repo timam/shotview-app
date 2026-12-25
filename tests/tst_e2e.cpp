@@ -201,8 +201,11 @@ private slots:
         const auto photo = QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg");
         const auto today = QDate::currentDate().toString(Qt::ISODate);
         auto *accept = window->findChild<QQuickItem *>("acceptDefault");
-        auto *title = window->findChild<QQuickItem *>("defaultOfferTitle");
-        QVERIFY(accept && title);
+        auto *film = window->findChild<QQuickItem *>("filmstrip");
+        auto *choose = window->findChild<QQuickItem *>("chooseDefault");
+        auto *menu = window->findChild<QObject *>("chooseDefaultMenu");
+        QVERIFY(accept && film && choose && menu);
+        const auto settled = [&] { return accept->isVisible() && qFuzzyCompare(accept->parentItem()->opacity(), 1); };
 
         auto *viewer = attach();
         viewer->offerFor(photo); // The first visit only looks around.
@@ -214,8 +217,9 @@ private slots:
         open(photo);
         QVERIFY(viewer->offer().isEmpty() && !accept->isVisible());
         QTRY_COMPARE(viewer->offer(), "ask");
-        QTRY_VERIFY(accept->isVisible());
-        QVERIFY(title->property("text").toString().contains("JPEG"));
+        QTRY_VERIFY(settled());
+        QVERIFY(film->isVisible()); // The photos stay on both sides.
+        QCOMPARE(choose->property("text").toString(), "JPEG");
         QVERIFY(viewer->requests.isEmpty());
         QCOMPARE(QSettings().value("defaultOffers/JPEG").toString(), today);
         if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
@@ -224,11 +228,13 @@ private slots:
         }
         click("acceptDefault");
         QCOMPARE(viewer->offer(), "waiting");
+        QVERIFY(!film->isVisible() && !accept->isVisible()); // Nothing competes with the macOS window.
         QCOMPARE(viewer->requests, QStringList{"public.jpeg"});
         viewer->remaining->remove("JPEG");
         viewer->finished();
         QCOMPARE(viewer->offer(), "done");
         QCOMPARE(viewer->requests.size(), 1); // One format at a time.
+        QVERIFY(film->isVisible());
         QTest::keyClick(window, Qt::Key_Escape);
         QVERIFY(viewer->offer().isEmpty() && window->isVisible());
         viewer->offerFor("other.png");
@@ -239,14 +245,14 @@ private slots:
         viewer->offerFor("other.png");
         QCOMPARE(viewer->offer(), "ask");
         QCOMPARE(viewer->offerFormat(), "PNG");
-        viewer->answerOffer(true);
+        viewer->acceptOffer("PNG");
         viewer->finished();
         QVERIFY(viewer->offer().isEmpty());
         viewer = attach();
         viewer->offerFor("other.png");
         QVERIFY(viewer->offer().isEmpty());
 
-        // Ignored: it returns once, on another day.
+        // Ignored or not now: it returns once, on another day.
         QSettings().setValue("defaultOffers/JPEG", today);
         viewer = attach();
         viewer->offerFor(photo);
@@ -254,7 +260,15 @@ private slots:
         QSettings().setValue("defaultOffers/JPEG", "2026-01-01");
         viewer->offerFor(photo);
         QCOMPARE(viewer->offer(), "ask");
-        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(settled());
+        // Another format can be chosen instead.
+        click("chooseDefault");
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(!window->grabWindow().isNull());
+        click("chooseDefaultOption1");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QCOMPARE(choose->property("text").toString(), "PNG");
+        click("declineDefault");
         QVERIFY(viewer->offer().isEmpty() && viewer->requests.isEmpty() && window->isVisible());
         QCOMPARE(QSettings().value("defaultOffers/JPEG").toString(), "closed");
 

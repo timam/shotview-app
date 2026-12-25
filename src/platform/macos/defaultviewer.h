@@ -14,7 +14,6 @@ class DefaultViewer : public QObject
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(QString offer READ offer NOTIFY changed)
     Q_PROPERTY(QString offerFormat READ offerFormat NOTIFY changed)
-    Q_PROPERTY(bool confirms READ confirms CONSTANT)
 
 public:
     using QObject::QObject;
@@ -25,17 +24,16 @@ public:
     // Empty, "ask", "waiting" for macOS, or "done".
     QString offer() const { return m_offer; }
     QString offerFormat() const { return m_offerFormat; }
-    // Newer macOS versions ask the user to confirm each change.
-    bool confirms() const;
 
     // Returns whether macOS could tell which formats are left.
     Q_INVOKABLE bool refresh();
     Q_INVOKABLE void makeDefault(const QString &format);
     // Offers the open photo's format, at most once per launch and never on the first one.
-    // An ignored offer returns once, on another day. An answered one never does.
+    // Without a yes, it returns once, on another day.
     Q_INVOKABLE void offerFor(const QString &photo);
-    Q_INVOKABLE void answerOffer(bool accepted);
-    // The question was ignored, or its confirmation has been seen.
+    // The user may choose another format than the open photo's.
+    Q_INVOKABLE void acceptOffer(const QString &format);
+    // The user said not now or ignored the question, or its confirmation has been seen.
     Q_INVOKABLE void closeOffer();
 
 signals:

@@ -1,144 +1,184 @@
-import QtQuick
+pragma ComponentBehavior: Bound
 
-// One quiet question about the open photo's format. It leaves by itself when ignored.
-Rectangle {
-    id: card
+import QtQuick
+import QtQuick.Controls.Basic
+
+// One quiet question where the filmstrip parts. It leaves by itself when ignored.
+Item {
+    id: offer
 
     required property string thumbnail
+    // The open photo's format, and those ShotView could still open by default.
     required property string format
+    required property var formats
     // Empty, "ask", "waiting" or "done", as in DefaultViewer.
     required property string step
-    required property bool confirms
-    required property bool animate
-    // Keeps the last words while the card fades out.
-    property string shownStep: "ask"
+    // Thumbnail places the filmstrip has moved aside on each side, from 0 to 2.
+    required property real parted
+    required property int stride
+    property string chosen
+    readonly property int fullWidth: 5 * stride - 8
+    readonly property var choices: ["JPEG", "HEIC", "PNG"].filter(name => formats.includes(name)).concat(formats.filter(name => !["JPEG", "HEIC", "PNG"].includes(name)))
+    readonly property string typeface: Qt.platform.os === "osx" ? "Avenir Next" : "Segoe UI"
 
-    signal answered(accepted: bool)
+    signal accepted(format: string)
     signal closed
 
-    implicitWidth: 560
-    implicitHeight: 80
-    radius: 16
-    color: "#19191b"
-    border.color: "#1affffff"
-    visible: opacity > 0
-    enabled: step !== ""
-    opacity: step ? 1 : 0
+    // Grows out of the open photo's thumbnail, and shrinks back into it.
+    width: parted > 1 ? 104 + (fullWidth - 104) * (parted - 1) : 60 + 44 * parted
+    height: 32
+    opacity: Math.min(1, parted)
+    visible: opacity > 0 && step !== "waiting"
     Accessible.role: Accessible.Grouping
-    Accessible.name: title.text
+    Accessible.name: qsTr("Open %1 photos in ShotView by default?").arg(chosen)
     onStepChanged: {
-        if (step)
-            shownStep = step;
+        if (step === "ask")
+            chosen = format;
+        else
+            menu.close();
     }
 
-    Behavior on opacity {
-        enabled: card.animate
-        NumberAnimation {
-            duration: 400
-            easing.type: Easing.OutQuint
-        }
-    }
     Timer {
-        interval: card.step === "done" ? 4000 : 12000
-        running: (card.step === "ask" || card.step === "done") && !hover.hovered && !decline.activeFocus && !accept.activeFocus
-        onTriggered: card.closed()
+        interval: offer.step === "done" ? 2500 : 12000
+        running: offer.step === "done" || (offer.step === "ask" && !hover.hovered && !menu.visible && !choose.activeFocus && !accept.activeFocus && !decline.activeFocus)
+        onTriggered: offer.closed()
     }
     HoverHandler {
         id: hover
     }
-    // Keep clicks and scrolling away from the photo underneath.
-    MouseArea {
+
+    PhotoBack {
         anchors.fill: parent
-        onWheel: wheel => wheel.accepted = true
+        photo: offer.visible ? offer.thumbnail : ""
+        stride: offer.width
+        slot: 0
+        slots: 1
+    }
+    // Keeps the white words readable over a snow scene.
+    Rectangle {
+        anchors.fill: parent
+        color: "#40090a0d"
+        border.color: "#33ffffff"
     }
 
-    Rectangle {
-        id: art
-        x: 16
-        anchors.verticalCenter: parent.verticalCenter
-        width: 66
-        height: 48
-        radius: 4
-        color: "#ffc985"
-        Image {
-            anchors.fill: parent
-            anchors.margins: 2
-            source: card.visible ? card.thumbnail : ""
-            asynchronous: true
-            fillMode: Image.PreserveAspectCrop
-            clip: true
+    component Part: PhotoButton {
+        id: part
+        height: offer.height
+        font.family: offer.typeface
+        font.pixelSize: 11
+        font.weight: Font.Medium
+        labelLimit: width - 30
+        background: Rectangle {
+            color: part.down ? "#33ffffff" : part.hovered || part.visualFocus ? "#24ffffff" : "transparent"
+            border.color: "white"
+            border.width: part.visualFocus ? 1 : 0
         }
     }
-    Column {
-        anchors.left: art.right
-        anchors.leftMargin: 16
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: 2
-        Text {
-            id: title
-            objectName: "defaultOfferTitle"
-            text: card.shownStep === "ask" ? qsTr("Open %1 photos in ShotView?").arg(card.format) : card.shownStep === "waiting" ? qsTr("Waiting for macOS") : qsTr("%1 photos now open in ShotView").arg(card.format)
-            textFormat: Text.PlainText
-            color: "#ededed"
-            font.pixelSize: 15
-            font.weight: Font.Medium
+    component Divider: Rectangle {
+        width: 1
+        height: offer.height
+        color: "#33ffffff"
+    }
+
+    Row {
+        id: question
+        anchors.centerIn: parent
+        enabled: offer.step === "ask"
+        opacity: Math.max(0, 4 * offer.parted - 7)
+        visible: opacity > 0
+        Part {
+            id: choose
+            objectName: "chooseDefault"
+            width: offer.stride + 20
+            text: offer.chosen
+            hint: qsTr("Choose a format")
+            font.letterSpacing: 1
+            font.weight: Font.DemiBold
+            dropdown: true
+            onClicked: menu.open()
         }
-        Text {
-            text: card.shownStep === "done" ? qsTr("Change this any time in Preferences") : !card.confirms ? qsTr("Double-click one in Finder to see it here") : card.shownStep === "ask" ? qsTr("macOS will ask you to confirm") : qsTr("Choose Use “ShotView” in the window above")
-            textFormat: Text.PlainText
-            color: "#a1a1a6"
-            font.pixelSize: 13
+        Divider {}
+        Part {
+            id: accept
+            objectName: "acceptDefault"
+            width: offer.fullWidth - choose.width - decline.width - 2
+            labelLimit: width
+            text: qsTr("SET AS DEFAULT")
+            font.letterSpacing: offer.stride < 56 ? 1 : 1.5
+            onClicked: offer.accepted(offer.chosen)
+        }
+        Divider {}
+        Part {
+            id: decline
+            objectName: "declineDefault"
+            width: 35
+            glyph: "close"
+            glyphSize: 14
+            hint: qsTr("Not Now")
+            onClicked: offer.closed()
         }
     }
     Text {
-        visible: card.shownStep === "done"
-        anchors.right: parent.right
-        anchors.rightMargin: 24
-        anchors.verticalCenter: parent.verticalCenter
-        text: "✓"
-        color: "#ededed"
-        font.pixelSize: 18
-        Accessible.ignored: true
+        objectName: "defaultDone"
+        anchors.centerIn: parent
+        visible: offer.step === "done"
+        text: "✓  " + offer.chosen
+        textFormat: Text.PlainText
+        color: "white"
+        font: choose.font
+        Accessible.name: qsTr("%1 photos now open in ShotView").arg(offer.chosen)
     }
-    Row {
-        visible: card.shownStep === "ask"
-        anchors.right: parent.right
-        anchors.rightMargin: 16
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: 4
-        PhotoButton {
-            id: decline
-            objectName: "declineDefault"
-            height: 32
-            implicitWidth: contentItem.implicitWidth + 24
-            text: qsTr("Not Now")
-            labelColor: "#a1a1a6"
-            font.pixelSize: 13
-            font.weight: Font.Medium
-            onClicked: card.answered(false)
-            background: Rectangle {
-                radius: 8
-                color: decline.down ? "#26ffffff" : decline.hovered ? "#14ffffff" : "transparent"
-                border.color: "#ffc985"
-                border.width: decline.visualFocus ? 2 : 0
-            }
+
+    Menu {
+        id: menu
+        objectName: "chooseDefaultMenu"
+        y: -height - 6
+        width: 120
+        height: Math.min(implicitHeight, 8 * 28 + topPadding + bottomPadding)
+        verticalPadding: 6
+        horizontalPadding: 1
+        popupType: Popup.Item
+        background: Rectangle {
+            color: "#f01b1c20"
+            border.color: "#33ffffff"
         }
-        PhotoButton {
-            id: accept
-            objectName: "acceptDefault"
-            height: 32
-            implicitWidth: contentItem.implicitWidth + 32
-            text: qsTr("Set as Default")
-            labelColor: "#15100a"
-            font.pixelSize: 13
-            font.weight: Font.Medium
-            onClicked: card.answered(true)
-            background: Rectangle {
-                radius: 8
-                color: accept.down ? "#e6b578" : accept.hovered ? "#ffd59e" : "#ffc985"
-                border.color: "white"
-                border.width: accept.visualFocus ? 2 : 0
+        Instantiator {
+            model: offer.choices
+            delegate: MenuItem {
+                id: option
+                required property int index
+                required property string modelData
+                objectName: "chooseDefaultOption" + index
+                implicitHeight: 28
+                text: modelData
+                onTriggered: offer.chosen = modelData
+                background: Rectangle {
+                    color: option.highlighted ? "#24ffffff" : "transparent"
+                }
+                contentItem: Text {
+                    text: option.text
+                    textFormat: Text.PlainText
+                    color: "white"
+                    font.family: offer.typeface
+                    font.pixelSize: 11
+                    font.weight: Font.Medium
+                    font.letterSpacing: 1
+                    leftPadding: 6
+                    verticalAlignment: Text.AlignVCenter
+                    Rectangle {
+                        visible: option.modelData === offer.chosen
+                        anchors.right: parent.right
+                        anchors.rightMargin: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 5
+                        height: 5
+                        radius: 2.5
+                        color: "white"
+                    }
+                }
             }
+            onObjectAdded: (index, item) => menu.insertItem(index, item)
+            onObjectRemoved: (index, item) => menu.removeItem(item)
         }
     }
 }

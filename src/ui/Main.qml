@@ -10,6 +10,7 @@ ApplicationWindow {
 
     required property var session
     property var defaultViewer: null
+    readonly property string offerStep: photo.visible && !session.playing ? defaultViewer?.offer ?? "" : ""
     readonly property bool nativeMenus: Qt.platform.os === "osx"
     // Play, share, star, × and the step arrows are drawn to one 20-unit box, so one size matches all.
     readonly property int cornerGlyph: 18
@@ -261,9 +262,7 @@ ApplicationWindow {
                     break;
                 if (window.session.error)
                     window.session.clearError();
-                else if (window.defaultViewer?.offer === "ask")
-                    window.defaultViewer.answerOffer(false);
-                else if (window.defaultViewer?.offer === "done")
+                else if (window.offerStep === "ask" || window.offerStep === "done")
                     window.defaultViewer.closeOffer();
                 else if (window.session.playing)
                     window.pause();
@@ -728,7 +727,17 @@ ApplicationWindow {
             height: view.dockHeight
             anchors.bottom: parent.bottom
             side: Viewport.Bottom
-            shown: !window.grid && window.hasPhoto && requested
+            // Stays while it asks about the default viewer, even when the pointer rests.
+            shown: !window.grid && window.hasPhoto && (requested || (window.offerStep && !window.zoomed))
+            // Places the filmstrip moves aside for that question.
+            property real parted: window.offerStep === "ask" ? 2 : window.offerStep ? 1 : 0
+            Behavior on parted {
+                enabled: !window.session.reducedMotion
+                NumberAnimation {
+                    duration: 500
+                    easing.type: Easing.OutQuint
+                }
+            }
             Accessible.role: Accessible.Grouping
             Accessible.name: qsTr("Photo controls")
 
@@ -764,13 +773,15 @@ ApplicationWindow {
                 readonly property int neighbors: Math.max(0, Math.floor((availableWidth / stride - 1) / 2))
                 // A folder that fits shows every photo in a strip just its size; a longer one scrolls.
                 readonly property bool scrolls: count > 2 * neighbors + 1
+                // A strip that fits the folder grows as it parts. A longer one loses its outer photos instead.
+                readonly property real growth: scrolls ? 0 : Math.min(dock.parted, Math.max(0, Math.floor((dock.width - 2 * window.edge - 2 * sideSpace - width) / 2 / stride)))
                 // Runs from 0 to 1 while the face-down prints turn over.
                 property real revealed: 1
                 readonly property real slid: ease(revealed * reveal.duration / 500)
                 function ease(progress: real): real {
                     return 1 - Math.pow(1 - Math.max(0, Math.min(1, progress)), 4);
                 }
-                visible: window.strip && !window.shortWindow && !window.session.folderPending && !window.session.folderDenied
+                visible: window.strip && !window.shortWindow && !window.session.folderPending && !window.session.folderDenied && window.offerStep !== "waiting"
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: (dock.stacked ? 40 : dock.rowCenter) - height / 2
                 width: stride * Math.max(1, Math.min(count, 2 * neighbors + 1))
@@ -799,6 +810,10 @@ ApplicationWindow {
                 delegate: Thumbnail {
                     id: tile
                     readonly property int away: index - window.session.index
+                    readonly property real aside: Math.sign(away) * film.stride * dock.parted
+                    readonly property real place: x - film.contentX + aside
+                    readonly property real outside: Math.max(-place, place + width - film.width) / film.stride - film.growth
+                    readonly property real room: dock.parted > 0 ? Math.max(0, Math.min(1, 1 - outside)) : 1
                     readonly property int prints: Math.min(4, Math.abs(away) - 1)
                     readonly property real turn: selected ? 0 : 180 * (1 - film.ease((film.revealed * reveal.duration - 120 - 60 * prints) / 600))
                     transform: [
@@ -812,7 +827,7 @@ ApplicationWindow {
                             angle: tile.turn
                         },
                         Translate {
-                            x: tile.selected ? 0 : (1 - film.slid) * (Math.sign(tile.away) * film.stride + folderOffer.travel)
+                            x: tile.selected ? 0 : (1 - film.slid) * (Math.sign(tile.away) * film.stride + folderOffer.travel) + tile.aside
                         }
                     ]
                     PhotoBack {
@@ -847,7 +862,7 @@ ApplicationWindow {
                     bottomInset: (selected ? 0 : 5) + 6 * lift
                     small: true
                     hoverEnabled: true
-                    opacity: selected ? film.slid : turn > 90 ? 1 : .76 + .24 * lift
+                    opacity: selected ? film.slid * Math.max(0, 1 - dock.parted) : turn > 90 ? 1 : room * (.76 + .24 * lift)
                     selected: index === window.session.index
                     onClicked: window.session.select(index)
                 }
@@ -907,13 +922,34 @@ ApplicationWindow {
                 }
             }
 
+            DefaultOffer {
+                id: defaultOffer
+                objectName: "defaultOffer"
+                x: Math.max(window.edge, Math.min(dock.width - window.edge - width, (dock.width - width) / 2 - (film.visible ? folderOffer.travel : 0)))
+                y: (film.visible ? film.y + film.height / 2 : dock.rowCenter) - height / 2
+                thumbnail: window.session.thumbnail
+                format: window.defaultViewer?.offerFormat ?? ""
+                formats: window.defaultViewer?.formats ?? []
+                step: window.offerStep
+                parted: dock.parted
+                stride: film.stride
+                onAccepted: format => {
+                    window.defaultViewer.acceptOffer(format);
+                    stage.forceActiveFocus();
+                }
+                onClosed: {
+                    window.defaultViewer.closeOffer();
+                    stage.forceActiveFocus();
+                }
+            }
+
             Row {
                 id: toolbar
-                visible: !window.session.folderPending && !window.session.folderDenied
+                visible: !window.session.folderPending && !window.session.folderDenied && window.offerStep !== "waiting"
                 // Previous and next sit at the filmstrip's ends, or side by side when it is hidden or above.
                 x: (dock.width - width) / 2
                 y: dock.rowCenter - height / 2
-                spacing: film.visible && !dock.stacked ? film.width + 16 : 4
+                spacing: film.visible && !dock.stacked ? film.width + 2 * film.growth * film.stride + 16 : defaultOffer.visible && !dock.stacked ? defaultOffer.width + 16 : 4
                 StepButton {
                     direction: -1
                 }
@@ -941,44 +977,12 @@ ApplicationWindow {
             }
         }
 
-        Rectangle {
-            anchors.fill: parent
-            visible: opacity > 0
-            opacity: window.defaultViewer?.offer === "waiting" ? 1 : 0
-            color: "#80080809"
-            Behavior on opacity {
-                enabled: !window.session.reducedMotion
-                NumberAnimation {
-                    duration: 400
-                    easing.type: Easing.OutQuint
-                }
-            }
-        }
         Timer {
             id: offerDelay
             interval: 2000
-            running: !!window.defaultViewer && photo.visible && photo.status === Image.Ready && !window.session.playing && !window.modalOpen && !window.session.error && !window.session.folderPending && !window.session.folderAccessAsked
+            running: !!window.defaultViewer && photo.visible && photo.status === Image.Ready && !window.zoomed && !window.session.playing && !window.modalOpen && !window.session.error && !window.session.folderPending && !window.session.folderAccessAsked
             onTriggered: window.defaultViewer.offerFor(window.currentPath)
         }
-        DefaultOffer {
-            objectName: "defaultOffer"
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: view.dockHeight + 24
-            transformOrigin: Item.Bottom
-            scale: Math.min(1, (stage.width - 2 * window.edge) / width)
-            thumbnail: window.session.thumbnail
-            format: window.defaultViewer?.offerFormat ?? ""
-            step: photo.visible && !window.session.playing ? window.defaultViewer?.offer ?? "" : ""
-            confirms: window.defaultViewer?.confirms ?? false
-            animate: !window.session.reducedMotion
-            onAnswered: accepted => {
-                window.defaultViewer.answerOffer(accepted);
-                stage.forceActiveFocus();
-            }
-            onClosed: window.defaultViewer.closeOffer()
-        }
-
         DropArea {
             anchors.fill: parent
             enabled: !window.modalOpen

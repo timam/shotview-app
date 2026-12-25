@@ -41,13 +41,6 @@ std::optional<DefaultViewer::Formats> DefaultViewer::availableFormats() const
     return formats;
 }
 
-bool DefaultViewer::confirms() const
-{
-    if (@available(macOS 26.4, *))
-        return true;
-    return false;
-}
-
 bool DefaultViewer::refresh()
 {
     if (busy())
@@ -136,16 +129,15 @@ void DefaultViewer::offerFor(const QString &photo)
     emit changed();
 }
 
-void DefaultViewer::answerOffer(bool accepted)
+void DefaultViewer::acceptOffer(const QString &format)
 {
-    if (m_offer != "ask")
+    if (m_offer != "ask" || !m_formats.contains(format))
         return;
-    QSettings().setValue("defaultOffers/" + m_offerFormat, "closed");
-    m_offer = accepted ? "waiting" : "";
+    QSettings().setValue("defaultOffers/" + format, "closed");
+    m_offerFormat = format;
+    m_offer = "waiting";
     emit changed();
-    if (!accepted)
-        return;
-    makeDefault(m_offerFormat);
+    makeDefault(format);
     // Nothing was requested, because the default changed in the meantime.
     if (!busy())
         closeOffer();
