@@ -136,8 +136,10 @@ ApplicationWindow {
             stage.forceActiveFocus();
         }
         function onFolderRevealed() {
-            if (!window.session.reducedMotion && film.visible)
+            if (film.visible) {
                 reveal.restart();
+                film.forceLayout(); // Puts the open photo in its place before the first frame.
+            }
         }
     }
 
@@ -177,7 +179,7 @@ ApplicationWindow {
         picture: emptyViewer.visible ? emptyViewer.photo : window.session.imageSource
         turn: emptyViewer.visible ? 0 : view.rotation
         top: window.nativeMenus ? Math.max(view.nativeMenuInset, 28) : 0
-        row: emptyViewer.visible ? emptyViewer.row : dock.y + film.y + film.height / 2
+        row: emptyViewer.visible ? emptyViewer.row : dock.y + filmFrame.y + film.height / 2
         photos: emptyViewer.visible ? emptyViewer.photos : [-5, -3, 0, 3, 5].map(away => {
             const count = window.session.count;
             return count ? window.session.thumbnailAt((window.session.index + away + 5 * count) % count) : "";
@@ -788,166 +790,196 @@ ApplicationWindow {
                 }
             }
 
-            ListView {
-                id: film
-                objectName: "filmstrip"
-                readonly property int stride: window.compact ? 48 : 56
-                // Room for previous or next beside the strip.
-                readonly property int sideSpace: dock.stacked ? 0 : 52
-                // The strip grows with the window: up to two-thirds of it beside the arrows, or the full width above them.
-                readonly property real availableWidth: (dock.stacked ? dock.width - 2 * window.edge : dock.width * 2 / 3) - 2 * sideSpace
-                readonly property int neighbors: Math.max(0, Math.floor((availableWidth / stride - 1) / 2))
-                // A folder that fits shows every photo in a strip just its size; a longer one scrolls.
-                readonly property bool scrolls: count > 2 * neighbors + 1
-                // A strip that fits the folder grows as it parts. A longer one loses its outer photos instead.
-                readonly property real growth: scrolls ? 0 : Math.min(dock.parted, Math.max(0, Math.floor((dock.width - 2 * window.edge - 2 * sideSpace - width) / 2 / stride)))
-                // The photo that lights the places still loading. It holds during a swipe, so the light doesn't flicker.
-                property string glow: window.session.thumbnail
-                readonly property string latest: window.session.thumbnail
-                onLatestChanged: rest.restart()
-                Timer {
-                    id: rest
-                    interval: 250
-                    onTriggered: film.glow = film.latest
+            // Uncovers the filmstrip while the button's frame widens over it.
+            Item {
+                id: filmFrame
+                // Milliseconds since macOS let ShotView see the folder.
+                property real time: length
+                readonly property int length: window.session.reducedMotion ? 160 : 560
+                readonly property bool opening: reveal.running && !window.session.reducedMotion
+                // From 0 to 1 while the frame grows from the button to the whole filmstrip.
+                property real spread: 1
+                // The button's two edges, on their way to the outermost photos. Near the start or end of a
+                // long folder there are fewer on one side, and the frame doesn't open over the empty places.
+                readonly property real leftEdge: edge(-1, film.currentIndex)
+                readonly property real rightEdge: edge(1, film.count - 1 - film.currentIndex)
+                function edge(side: int, photos: int): real {
+                    const empty = film.scrolls ? Math.max(0, film.neighbors - photos) * film.stride : 0;
+                    const button = 1.5 * film.stride - 4;
+                    return dock.width / 2 + side * (button + (film.width / 2 - 4 - empty - button) * spread);
                 }
-                // Runs from 0 to 1 while the face-down prints turn over.
-                property real revealed: 1
-                readonly property real slid: ease(revealed * reveal.duration / 500)
-                function ease(progress: real): real {
-                    return 1 - Math.pow(1 - Math.max(0, Math.min(1, progress)), 4);
+                function part(from: real, duration: real): real {
+                    return Math.max(0, Math.min(1, (time - from) / duration));
                 }
-                visible: window.strip && !window.shortWindow && !window.session.folderPending && !window.session.folderDenied && window.offerStep !== "waiting"
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: (dock.stacked ? 40 : dock.rowCenter) - height / 2
-                width: stride * Math.max(1, Math.min(count, 2 * neighbors + 1))
-                height: 42
-                // Keep the selection centered across grid and filmstrip visibility changes.
-                model: window.session.photos
-                currentIndex: window.session.index
-                orientation: ListView.Horizontal
-                // Load two strips ahead on each side, so photos are ready when a swipe brings them in.
-                cacheBuffer: scrolls ? 2 * width : 0
-                interactive: false
-                keyNavigationEnabled: false
-                // A strip that fits the folder keeps each photo in its own slot instead of centering the selection.
-                preferredHighlightBegin: scrolls ? (width - stride) / 2 : currentIndex * stride
-                preferredHighlightEnd: preferredHighlightBegin + stride
-                highlightRangeMode: ListView.StrictlyEnforceRange
-                highlightMoveDuration: window.session.reducedMotion ? 0 : 180
-                highlightMoveVelocity: -1
-                Accessible.name: qsTr("Filmstrip")
-                NumberAnimation on revealed {
+                SequentialAnimation {
                     id: reveal
-                    running: false
-                    from: 0
-                    to: 1
-                    duration: 960
-                }
-                delegate: Thumbnail {
-                    id: tile
-                    readonly property int away: index - window.session.index
-                    readonly property real aside: Math.sign(away) * film.stride * dock.parted
-                    readonly property real place: x - film.contentX + aside
-                    readonly property real outside: Math.max(-place, place + width - film.width) / film.stride - film.growth
-                    readonly property real room: dock.parted > 0 ? Math.max(0, Math.min(1, 1 - outside)) : 1
-                    readonly property int prints: Math.min(4, Math.abs(away) - 1)
-                    readonly property real turn: selected ? 0 : 180 * (1 - film.ease((film.revealed * reveal.duration - 120 - 60 * prints) / 600))
-                    transform: [
-                        Rotation {
-                            origin.x: tile.width / 2
-                            axis {
-                                x: 0
-                                y: 1
-                                z: 0
-                            }
-                            angle: tile.turn
-                        },
-                        Translate {
-                            x: tile.selected ? 0 : (1 - film.slid) * (Math.sign(tile.away) * film.stride + folderOffer.travel) + tile.aside
-                        }
-                    ]
-                    PhotoBack {
-                        visible: !tile.ready && tile.turn <= 90
-                        photo: visible ? film.glow.replace("thumbnails/", "thumbnails/quick-") : ""
-                        framed: false
-                        stride: film.stride
-                        slots: 2 * film.neighbors + 1
-                        // Stays in place while the cards pass through it.
-                        slot: (tile.x - film.contentX) / film.stride - (slots - 1) / 2
-                        x: tile.leftInset
-                        y: tile.topInset
-                        z: -2
-                        width: tile.width - tile.leftInset - tile.rightInset
-                        height: tile.height - tile.topInset - tile.bottomInset
+                    onStarted: arrivals.restart()
+                    PropertyAction {
+                        target: filmFrame
+                        property: "spread"
+                        value: window.session.reducedMotion ? 1 : 0
                     }
-                    PhotoBack {
-                        visible: tile.turn > 90
-                        photo: visible ? window.session.thumbnail : ""
-                        stride: film.stride
-                        slot: tile.away
-                        slots: 2 * film.neighbors + 1
-                        x: 4
-                        y: 5
-                        z: 1
-                        width: tile.width - 8
-                        height: tile.height - 10
-                    }
-                    // Animate only the picture and border, keeping pointer targets fixed.
-                    readonly property real distance: Math.abs(x - film.contentX - film.preferredHighlightBegin) / film.stride
-                    property real lift: hovered && dock.shown ? 1 : 0
-                    Behavior on lift {
-                        enabled: !window.session.reducedMotion
+                    ParallelAnimation {
                         NumberAnimation {
-                            duration: 240
-                            easing.type: Easing.OutCubic
+                            target: filmFrame
+                            property: "time"
+                            from: 0
+                            to: filmFrame.length
+                            duration: filmFrame.length
+                        }
+                        SequentialAnimation {
+                            PauseAnimation {
+                                duration: window.session.reducedMotion ? 0 : 60
+                            }
+                            NumberAnimation {
+                                target: filmFrame
+                                property: "spread"
+                                to: 1
+                                duration: window.session.reducedMotion ? 0 : 500
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: [.35, 0, .25, 1, 1, 1]
+                            }
                         }
                     }
-                    visible: !film.scrolls || distance < film.neighbors + .5
-                    width: film.stride
-                    height: film.height
-                    z: lift > 0 ? 2 : selected ? 1 : 0
-                    leftInset: (selected ? -2 : 4) - 9 * lift
-                    rightInset: leftInset
-                    topInset: (selected ? 0 : 5) - 18 * lift
-                    bottomInset: (selected ? 0 : 5) + 6 * lift
-                    small: true
-                    hoverEnabled: true
-                    opacity: selected ? film.slid * Math.max(0, 1 - dock.parted) : turn > 90 ? 1 : room * (.76 + .24 * lift)
-                    selected: index === window.session.index
-                    onClicked: window.session.select(index)
                 }
-                MouseArea {
-                    property real travel: 0
-                    anchors.fill: parent
-                    enabled: !zoomWheel.zooming && !zoomWheel.browsing
-                    acceptedButtons: Qt.NoButton
+                // Photos that load a little later fade in where they stand.
+                Timer {
+                    id: arrivals
+                    interval: 2000
+                }
+                clip: opening
+                opacity: opening ? part(0, 80) : part(0, 160)
+                // The open photo is wider than its place, so the edge moves past it as the frame fades.
+                width: opening ? rightEdge - leftEdge + 12 * part(400, 160) : film.width
+                height: film.height
+                x: opening ? leftEdge - 6 * part(400, 160) : Math.round((dock.width - width) / 2)
+                y: (dock.stacked ? 40 : dock.rowCenter) - height / 2
+
+                ListView {
+                    id: film
+                    objectName: "filmstrip"
+                    readonly property int stride: window.compact ? 48 : 56
+                    // Room for previous or next beside the strip.
+                    readonly property int sideSpace: dock.stacked ? 0 : 52
+                    // The strip grows with the window: up to two-thirds of it beside the arrows, or the full width above them.
+                    readonly property real availableWidth: (dock.stacked ? dock.width - 2 * window.edge : dock.width * 2 / 3) - 2 * sideSpace
+                    readonly property int neighbors: Math.max(0, Math.floor((availableWidth / stride - 1) / 2))
+                    // A folder that fits shows every photo in a strip just its size; a longer one scrolls.
+                    readonly property bool scrolls: count > 2 * neighbors + 1
+                    // A strip that fits the folder grows as it parts. A longer one loses its outer photos instead.
+                    readonly property real growth: scrolls ? 0 : Math.min(dock.parted, Math.max(0, Math.floor((dock.width - 2 * window.edge - 2 * sideSpace - width) / 2 / stride)))
+                    // The photo that lights the places still loading. It holds during a swipe, so the light doesn't flicker.
+                    property string glow: window.session.thumbnail
+                    readonly property string latest: window.session.thumbnail
+                    onLatestChanged: rest.restart()
                     Timer {
-                        id: cooldown
-                        interval: 90
+                        id: rest
+                        interval: 250
+                        onTriggered: film.glow = film.latest
                     }
-                    Timer {
-                        id: reset
-                        interval: 180
-                        onTriggered: parent.travel = 0
+                    // The open photo grows out of the button to its own size.
+                    readonly property real grown: filmFrame.opening ? 1 - Math.pow(1 - filmFrame.part(60, 200), 3) : 1
+                    visible: window.strip && !window.shortWindow && !window.session.folderPending && !window.session.folderDenied && window.offerStep !== "waiting"
+                    x: Math.round((dock.width - width) / 2) - filmFrame.x
+                    width: stride * Math.max(1, Math.min(count, 2 * neighbors + 1))
+                    height: 42
+                    // Keep the selection centered across grid and filmstrip visibility changes.
+                    model: window.session.photos
+                    currentIndex: window.session.index
+                    orientation: ListView.Horizontal
+                    // Load two strips ahead on each side, so photos are ready when a swipe brings them in.
+                    cacheBuffer: scrolls ? 2 * width : 0
+                    interactive: false
+                    keyNavigationEnabled: false
+                    // A strip that fits the folder keeps each photo in its own slot instead of centering the selection.
+                    preferredHighlightBegin: scrolls ? (width - stride) / 2 : currentIndex * stride
+                    preferredHighlightEnd: preferredHighlightBegin + stride
+                    highlightRangeMode: ListView.StrictlyEnforceRange
+                    highlightMoveDuration: window.session.reducedMotion || filmFrame.time === 0 ? 0 : 180
+                    highlightMoveVelocity: -1
+                    Accessible.name: qsTr("Filmstrip")
+                    delegate: Thumbnail {
+                        id: tile
+                        readonly property int away: index - window.session.index
+                        readonly property real aside: Math.sign(away) * film.stride * dock.parted
+                        readonly property real place: x - film.contentX + aside
+                        readonly property real outside: Math.max(-place, place + width - film.width) / film.stride - film.growth
+                        readonly property real room: dock.parted > 0 ? Math.max(0, Math.min(1, 1 - outside)) : 1
+                        arriving: arrivals.running && !window.session.reducedMotion
+                        transform: Translate {
+                            x: tile.selected ? 0 : tile.aside
+                        }
+                        PhotoBack {
+                            visible: tile.arrived < 1
+                            photo: visible ? film.glow.replace("thumbnails/", "thumbnails/quick-") : ""
+                            framed: false
+                            stride: film.stride
+                            slots: 2 * film.neighbors + 1
+                            // Stays in place while the photos pass through it.
+                            slot: (tile.x - film.contentX) / film.stride - (slots - 1) / 2
+                            x: tile.leftInset
+                            y: tile.topInset
+                            z: -2
+                            width: tile.width - tile.leftInset - tile.rightInset
+                            height: tile.height - tile.topInset - tile.bottomInset
+                        }
+                        // Animate only the picture and border, keeping pointer targets fixed.
+                        readonly property real distance: Math.abs(x - film.contentX - film.preferredHighlightBegin) / film.stride
+                        property real lift: hovered && dock.shown ? 1 : 0
+                        Behavior on lift {
+                            enabled: !window.session.reducedMotion
+                            NumberAnimation {
+                                duration: 240
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+                        visible: !film.scrolls || distance < film.neighbors + .5
+                        width: film.stride
+                        height: film.height
+                        z: lift > 0 ? 2 : selected ? 1 : 0
+                        leftInset: (selected ? 4 - 6 * film.grown : 4) - 9 * lift
+                        rightInset: leftInset
+                        topInset: (selected ? 5 - 5 * film.grown : 5) - 18 * lift
+                        bottomInset: (selected ? 5 - 5 * film.grown : 5) + 6 * lift
+                        small: true
+                        hoverEnabled: true
+                        opacity: selected ? Math.max(0, 1 - dock.parted) : room * (.76 + .24 * lift)
+                        selected: index === window.session.index
+                        onClicked: window.session.select(index)
                     }
-                    onWheel: event => {
-                        const pixels = event.pixelDelta;
-                        const trackpad = pixels.x || pixels.y;
-                        // A swipe glides on only if it began here, not over the photo.
-                        if ((event.phase === Qt.ScrollMomentum && !reset.running) || panGesture.active || pinch.active)
-                            return;
-                        if (!trackpad && cooldown.running)
-                            return;
-                        const delta = trackpad ? pixels : event.angleDelta;
-                        const amount = Math.abs(delta.x) > Math.abs(delta.y) ? delta.x : delta.y;
-                        travel = travel * amount < 0 ? amount : travel + amount;
-                        reset.restart();
-                        const photos = Math.trunc(travel / 32);
-                        if (!photos)
-                            return;
-                        window.session.step(trackpad ? -photos : -Math.sign(photos));
-                        travel = trackpad ? travel - 32 * photos : 0;
-                        cooldown.start();
+                    MouseArea {
+                        property real travel: 0
+                        anchors.fill: parent
+                        enabled: !zoomWheel.zooming && !zoomWheel.browsing
+                        acceptedButtons: Qt.NoButton
+                        Timer {
+                            id: cooldown
+                            interval: 90
+                        }
+                        Timer {
+                            id: reset
+                            interval: 180
+                            onTriggered: parent.travel = 0
+                        }
+                        onWheel: event => {
+                            const pixels = event.pixelDelta;
+                            const trackpad = pixels.x || pixels.y;
+                            // A swipe glides on only if it began here, not over the photo.
+                            if ((event.phase === Qt.ScrollMomentum && !reset.running) || panGesture.active || pinch.active)
+                                return;
+                            if (!trackpad && cooldown.running)
+                                return;
+                            const delta = trackpad ? pixels : event.angleDelta;
+                            const amount = Math.abs(delta.x) > Math.abs(delta.y) ? delta.x : delta.y;
+                            travel = travel * amount < 0 ? amount : travel + amount;
+                            reset.restart();
+                            const photos = Math.trunc(travel / 32);
+                            if (!photos)
+                                return;
+                            window.session.step(trackpad ? -photos : -Math.sign(photos));
+                            travel = trackpad ? travel - 32 * photos : 0;
+                            cooldown.start();
+                        }
                     }
                 }
             }
@@ -955,17 +987,19 @@ ApplicationWindow {
             FolderOffer {
                 id: folderOffer
                 objectName: "seeTheRest"
-                // How far the open photo's slot is from the middle, where the button was.
-                readonly property real travel: dock.width / 2 - film.x - film.preferredHighlightBegin - film.stride / 2
-                visible: reveal.running || (window.session.folderDenied && !window.session.folderPending)
-                enabled: !reveal.running
-                x: (dock.width - width) / 2 - travel * closing
+                visible: filmFrame.opening || (window.session.folderDenied && !window.session.folderPending)
+                enabled: !filmFrame.opening
+                x: filmFrame.opening ? filmFrame.leftEdge : (dock.width - width) / 2
+                width: filmFrame.opening ? filmFrame.rightEdge - filmFrame.leftEdge : implicitWidth
                 y: (window.narrow && window.strip && !window.shortWindow ? 40 : dock.height / 2) - height / 2
                 photo: visible ? window.session.thumbnail : ""
                 stride: film.stride
                 sides: Math.max(0, film.neighbors - 1)
                 animate: !window.session.reducedMotion
-                closing: reveal.running ? film.slid : 0
+                opening: filmFrame.opening
+                opacity: opening ? filmFrame.part(0, 80) * (1 - filmFrame.part(400, 160)) : 1
+                glass: opening ? 1 - filmFrame.part(60, 200) : 1
+                rim: opening ? .2 + .3 * filmFrame.part(60, 160) : .2
                 onClicked: {
                     window.session.askForFolder();
                     stage.forceActiveFocus();
@@ -975,8 +1009,8 @@ ApplicationWindow {
             DefaultOffer {
                 id: defaultOffer
                 objectName: "defaultOffer"
-                x: Math.max(window.edge, Math.min(dock.width - window.edge - width, (dock.width - width) / 2 - (film.visible ? folderOffer.travel : 0)))
-                y: (film.visible ? film.y + film.height / 2 : dock.rowCenter) - height / 2
+                x: Math.max(window.edge, Math.min(dock.width - window.edge - width, (dock.width - width) / 2 - (film.visible ? film.width / 2 - film.preferredHighlightBegin - film.stride / 2 : 0)))
+                y: (film.visible ? filmFrame.y + film.height / 2 : dock.rowCenter) - height / 2
                 thumbnail: window.session.thumbnail
                 format: window.defaultViewer?.offerFormat ?? ""
                 formats: window.defaultViewer?.formats ?? []
@@ -996,10 +1030,11 @@ ApplicationWindow {
             Row {
                 id: toolbar
                 visible: !window.session.folderPending && !window.session.folderDenied && window.offerStep !== "waiting"
+                opacity: filmFrame.part(0, filmFrame.opening ? 100 : 160)
                 // Previous and next sit at the filmstrip's ends, or side by side when it is hidden or above.
                 x: (dock.width - width) / 2
                 y: dock.rowCenter - height / 2
-                spacing: film.visible && !dock.stacked ? film.width + 2 * film.growth * film.stride + 16 : defaultOffer.visible && !dock.stacked ? defaultOffer.width + 16 : 4
+                spacing: film.visible && !dock.stacked ? 3 * film.stride + (film.width - 3 * film.stride) * filmFrame.spread + 2 * film.growth * film.stride + 16 : defaultOffer.visible && !dock.stacked ? defaultOffer.width + 16 : 4
                 StepButton {
                     direction: -1
                 }

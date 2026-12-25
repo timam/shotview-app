@@ -303,6 +303,9 @@ private slots:
             const auto *step = window->findChild<QQuickItem *>("previousPhoto");
             const auto *next = window->findChild<QQuickItem *>("nextPhoto");
             QVERIFY(step && next);
+            // The row places them a frame after the filmstrip appears or changes width.
+            const double gap = window->width() <= 740 ? 4 : film->width() + 16;
+            QTRY_COMPARE(next->mapToScene({0, 0}).x() - step->mapToScene({step->width(), 0}).x(), gap);
             const auto playCenter = step->mapToScene(step->boundingRect().center());
             const auto stepRect = step->mapRectToScene(step->boundingRect());
             const auto nextRect = next->mapRectToScene(next->boundingRect());

@@ -488,12 +488,24 @@ private slots:
         session->allowFolder(QUrl::fromLocalFile(folder.path()));
         QTRY_VERIFY(film->isVisible());
         QCOMPARE(film->property("count").toInt(), 3);
-        for (int i = 0; i < 4 && qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"); ++i) {
-            QVERIFY(window->grabWindow().save(QString("reveal-%1.png").arg(i)));
-            QTest::qWait(120);
+        // The button's frame opens over the strip, whose photos stay in place.
+        const auto middle = [&] { return film->mapToScene(film->boundingRect().center()).x(); };
+        const auto place = middle();
+        if (!session->reducedMotion()) {
+            QVERIFY(offer->isVisible() && !offer->isEnabled());
+            QVERIFY(film->parentItem()->clip());
+            session->step(1); // Nothing waits for the animation.
+            QCOMPARE(session->index(), 2);
         }
-        QTRY_VERIFY(!offer->isVisible());
-        QTRY_COMPARE(film->property("revealed").toReal(), 1.);
+        while (offer->isVisible()) {
+            QVERIFY(std::abs(middle() - place) < .01);
+            QTest::qWait(10);
+        }
+        auto *strip = film->parentItem();
+        QTRY_COMPARE(strip->property("time"), strip->property("length"));
+        QVERIFY(!strip->clip());
+        QCOMPARE(strip->opacity(), 1.);
+        QCOMPARE(strip->width(), film->width());
 
         // The folder window was this visit's question.
         auto *viewer = new FakeDefaultViewer(window);
@@ -503,6 +515,48 @@ private slots:
         QVERIFY(viewer->offer().isEmpty());
     }
 #endif
+
+    void seeTheRestFromTheEnds()
+    {
+        qputenv("APP_SANDBOX_CONTAINER_ID", "test");
+        const auto cleanup = qScopeGuard([] {
+            qunsetenv("APP_SANDBOX_CONTAINER_ID");
+            QSettings().clear();
+        });
+        if (session->reducedMotion())
+            QSKIP("With reduced motion the filmstrip only fades in.");
+        auto *offer = window->findChild<QQuickItem *>("seeTheRest");
+        auto *film = window->findChild<QQuickItem *>("filmstrip");
+        QVERIFY(offer && film);
+        for (const bool first : {true, false}) {
+            QTemporaryDir folder; // ShotView remembers a folder it was allowed to see.
+            for (int i = 10; i < 50; ++i)
+                QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), folder.filePath(QString("%1.jpg").arg(i))));
+            open(folder.filePath(first ? "10.jpg" : "49.jpg"));
+            QTRY_VERIFY(offer->isVisible());
+            QTest::mouseMove(window, {200, first ? 300 : 310});
+            const double middle = offer->x() + offer->width() / 2;
+            const double button = offer->width() / 2;
+            session->askForFolder();
+            session->allowFolder(QUrl::fromLocalFile(folder.path()));
+            QTRY_VERIFY(film->isVisible());
+            double before = 0, after = 0;
+            while (offer->isVisible()) {
+                before = middle - offer->x();
+                after = offer->x() + offer->width() - middle;
+                // All photos are on one side, so the frame only opens to that side.
+                QVERIFY((first ? before : after) <= button + .01);
+                if (film->parentItem()->opacity() > 0) {
+                    for (auto *tile : film->property("contentItem").value<QQuickItem *>()->childItems()) {
+                        if (tile->property("selected").toBool())
+                            QVERIFY(std::abs(tile->mapToItem(offer->parentItem(), {tile->width() / 2, 0}).x() - middle) <= 1);
+                    }
+                }
+                QTest::qWait(10);
+            }
+            QVERIFY((first ? after : before) > 2 * button);
+        }
+    }
 
     void swipeFilmstrip()
     {

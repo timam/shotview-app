@@ -12,6 +12,16 @@ AbstractButton {
     required property bool selected
     property bool small: false
     readonly property bool ready: picture.status === Image.Ready
+    // While true, a picture that finishes loading fades in.
+    property bool arriving: false
+    property real arrived: ready ? 1 : 0
+    Behavior on arrived {
+        enabled: tile.arriving
+        NumberAnimation {
+            duration: 180
+            easing.type: Easing.OutCubic
+        }
+    }
 
     // In the filmstrip, a thumbnail already grows under the pointer, so only the open photo has a frame.
     // Its color comes from the photo.
@@ -34,6 +44,7 @@ AbstractButton {
     contentItem: Image {
         id: picture
         source: tile.thumbnail
+        opacity: tile.ready ? tile.arrived : 1
         asynchronous: true
         fillMode: Image.PreserveAspectCrop
         clip: true
@@ -67,7 +78,7 @@ AbstractButton {
     }
     background: Rectangle {
         // Holds the place in the filmstrip until the photo is ready, so a fast swipe leaves no gap.
-        color: !tile.small ? "#0affffff" : tile.ready ? "transparent" : "#1fffffff"
+        color: !tile.small ? "#0affffff" : tile.arrived === 1 ? "transparent" : "#1fffffff"
         radius: 2
         border.width: tile.small ? 0 : tile.frame
         border.color: tile.selected ? "white" : "#99ffffff"
@@ -76,7 +87,7 @@ AbstractButton {
         Image {
             anchors.fill: parent
             anchors.margins: tile.frame
-            source: tile.small && !tile.ready ? tile.thumbnail.replace("thumbnails/", "thumbnails/quick-") : ""
+            source: tile.small && tile.arrived < 1 ? tile.thumbnail.replace("thumbnails/", "thumbnails/quick-") : ""
             asynchronous: true
             fillMode: Image.PreserveAspectCrop
             clip: true
