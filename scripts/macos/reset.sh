@@ -1,5 +1,6 @@
 #!/bin/sh
 # Move ShotView's own settings, favorites and thumbnails to the Trash, and clear its permissions.
+# Give the formats it was made the default for back to Preview.
 # Photos are not touched.
 # Neighboring folders under SyncShot belong to other apps.
 set -eu
@@ -33,6 +34,7 @@ move "$HOME/Library/Caches/SyncShot/ShotView" Caches
 container="$HOME/Library/Containers/$domain/Data/Library"
 move "$container/Application Support/SyncShot/ShotView" "Sandbox Application Support"
 move "$container/Caches/SyncShot/ShotView" "Sandbox Caches"
+swift "$(dirname "$0")/reset-defaults.swift" || echo "Your default apps were not reset." >&2
 if rmdir "$kept" 2>/dev/null; then
     echo "ShotView will start fresh."
 elif trash "$kept"; then

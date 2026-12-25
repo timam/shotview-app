@@ -44,7 +44,7 @@ cmake --preset release \
 
 #### Install and choose a default viewer
 
-Quit ShotView and run `make install`. The installer checks the bundle before replacing an existing copy. It then moves ShotView’s settings, favorites, recent folders and thumbnails to the Trash, where you can recover them, and clears the folder access you gave ShotView, so macOS asks again. Your photos and default apps stay as they are. Finder lists ShotView under **Open With**. Installation and updates never ask macOS to change your default apps.
+Run `make install`. It closes ShotView if it is open, and checks the new bundle before replacing an existing copy. It then moves ShotView’s settings, favorites, recent folders and thumbnails to the Trash, where you can recover them, and clears the folder access you gave ShotView, so macOS asks again. Formats you made ShotView the default for go back to Preview; macOS may ask you to confirm each one. Your photos stay as they are. Finder lists ShotView under **Open With**.
 
 ShotView never asks to become your default viewer on the first visit. Later, once a photo has been open for two seconds, the filmstrip parts around a **SET AS DEFAULT** button for that photo’s format. Click the format’s name to choose another. It asks once per visit. If you accept, macOS 26.4 and newer ask you to confirm. After × (**Not Now**), or 12 seconds without an answer, the filmstrip closes. ShotView may ask about that format once more, on another day.
 

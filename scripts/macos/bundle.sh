@@ -51,4 +51,4 @@ if [ -d "$target" ]; then
     mv "$target" "$stage/previous.app"
 fi
 mv "$app" "$target"
-echo "Installed $target. No changes requested to default viewers."
+echo "Installed $target."
