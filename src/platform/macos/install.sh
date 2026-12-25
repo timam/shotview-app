@@ -1,5 +1,6 @@
 #!/bin/sh
 # Register supported formats through Info.plist. Leave defaults to the user.
+# With SANDBOX=1, the app runs under the same limits as the App Store version.
 set -eu
 
 destination=${APPLICATIONS_DIR:-/Applications}
@@ -37,6 +38,11 @@ test "$(plutil -extract CFBundleDocumentTypes.0.CFBundleTypeRole raw "$app/Conte
 test "$(plutil -extract CFBundleDocumentTypes.0.LSHandlerRank raw "$app/Contents/Info.plist")" = Alternate
 printf '[Paths]\nPrefix = .\nPlugins = PlugIns\nQmlImports = Resources/qml\n' > "$app/Contents/Resources/qt.conf"
 codesign --force --deep --sign - --timestamp=none "$app"
+if [ "${SANDBOX:-}" = 1 ]; then
+    rules="$(dirname "$0")/appstore"
+    codesign --force --sign - --entitlements "$rules/helper.entitlements" "$app/Contents/MacOS/shotview-gpr"
+    codesign --force --sign - --entitlements "$rules/ShotView.entitlements" "$app"
+fi
 codesign --verify --deep --strict "$app"
 
 check_target

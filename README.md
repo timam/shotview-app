@@ -23,7 +23,7 @@ The Makefile configures the existing CMake presets automatically. Run these comm
 | --- | --- |
 | `make run` | Build and launch the release viewer with the sample lake photo |
 | `make dev` | Build and launch the debug viewer with the same photo |
-| `make install` | Install the local Mac build in `/Applications` and start it fresh, as for a first-time user |
+| `make install` | Install the local Mac build in `/Applications`, sandboxed like the App Store version, and start it fresh, as for a first-time user |
 | `make appstore` | Build a sandboxed copy for the Mac App Store |
 | `make build` | Build the release viewer and tests |
 | `make test` | Build and run the release test suites |

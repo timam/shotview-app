@@ -6,6 +6,9 @@ set -eu
 
 domain=com.syncshot.ShotView
 # macOS keeps answers such as access to Downloads itself, outside ShotView's settings.
+# It only clears them for an app it knows, which a first install may not be yet.
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
+    -f "${APPLICATIONS_DIR:-/Applications}/ShotView.app"
 if ! tccutil reset All "$domain" > /dev/null; then
     echo "macOS did not clear ShotView's permissions." >&2
     exit 1
@@ -26,6 +29,10 @@ move() {
 move "$HOME/Library/Preferences/$domain.plist" preferences.plist
 move "$HOME/Library/Application Support/SyncShot/ShotView" "Application Support"
 move "$HOME/Library/Caches/SyncShot/ShotView" Caches
+# A sandboxed copy keeps the same folders in a container of its own.
+container="$HOME/Library/Containers/$domain/Data/Library"
+move "$container/Application Support/SyncShot/ShotView" "Sandbox Application Support"
+move "$container/Caches/SyncShot/ShotView" "Sandbox Caches"
 if rmdir "$kept" 2>/dev/null; then
     echo "ShotView will start fresh."
 elif trash "$kept"; then
