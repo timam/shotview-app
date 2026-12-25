@@ -2,7 +2,9 @@
 #include "imaging/imaging.h"
 #include "models/album.h"
 
+#include <QBuffer>
 #include <QColorSpace>
+#include <QDataStream>
 #include <QDir>
 #include <QFile>
 #include <QImageReader>
@@ -35,6 +37,52 @@ private slots:
         // A gray photo gets a gray frame, and a colorful one keeps its hue.
         QCOMPARE(frame(QColor("#808080")).hslSaturation(), 0);
         QVERIFY(std::abs(frame(QColor("#2aa79b")).hslHue() - QColor("#2aa79b").hslHue()) < 10);
+    }
+
+    void storedThumbnail()
+    {
+#ifdef Q_OS_MACOS
+        const auto jpeg = [](const QImage &image) {
+            QByteArray bytes;
+            QBuffer buffer(&bytes);
+            image.save(&buffer, "JPEG");
+            return bytes;
+        };
+        // A 3:2 photo is red. Its camera thumbnail is blue, between black bars.
+        QImage photo(1200, 800, QImage::Format_RGB32);
+        photo.fill(Qt::red);
+        QImage small(160, 120, QImage::Format_RGB32);
+        small.fill(Qt::black);
+        for (int y = 7; y < 113; ++y)
+            for (int x = 0; x < 160; ++x)
+                small.setPixelColor(x, y, Qt::blue);
+        const auto picture = jpeg(small);
+        QByteArray exif;
+        QDataStream out(&exif, QIODevice::WriteOnly);
+        out.writeRawData("Exif\0\0MM\0*", 10);
+        out << quint32(8) << quint16(0) << quint32(14); // An empty main directory.
+        out << quint16(3) << quint16(0x103) << quint16(3) << quint32(1) << quint16(6) << quint16(0)
+            << quint16(0x201) << quint16(4) << quint32(1) << quint32(56)
+            << quint16(0x202) << quint16(4) << quint32(1) << quint32(picture.size()) << quint32(0);
+        exif += picture;
+        QByteArray header("\xff\xe1");
+        header += char((exif.size() + 2) >> 8);
+        header += char(exif.size() + 2);
+        auto bytes = jpeg(photo);
+        QTemporaryDir folder;
+        const auto save = [&](const QString &name) {
+            QFile file(folder.filePath(name));
+            return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+        };
+        QVERIFY(save("plain.jpg"));
+        QVERIFY(Imaging::storedThumbnail(folder.filePath("plain.jpg")).isNull());
+        bytes.insert(2, header + exif);
+        QVERIFY(save("camera.jpg"));
+        const auto found = Imaging::storedThumbnail(folder.filePath("camera.jpg"));
+        QCOMPARE(found.size(), QSize(160, 106));
+        for (const int y : {2, 53, 104})
+            QVERIFY(found.pixelColor(80, y).blue() > 150);
+#endif
     }
 
     void samplePhotos()

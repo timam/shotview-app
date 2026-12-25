@@ -347,6 +347,13 @@ private slots:
         QVERIFY(film);
         QTRY_COMPARE(session->count(), 40);
         QTRY_VERIFY(film->isVisible());
+        // Photos beyond the strip are loaded before a swipe brings them in.
+        const int beyond = film->property("neighbors").toInt() + 3;
+        QTRY_VERIFY(std::ranges::any_of(film->property("contentItem").value<QQuickItem *>()->childItems(),
+                                        [&](QQuickItem *tile) {
+            const auto *picture = tile->property("contentItem").value<QQuickItem *>();
+            return tile->property("index") == beyond && picture && picture->property("status") == 1;
+        }));
         const auto middle = film->mapToScene(film->boundingRect().center()).toPoint();
         const auto swipe = [&](int pixels, Qt::ScrollPhase phase) {
             QTest::wheelEvent(window, middle, {pixels * 2, 0}, {pixels, 0}, Qt::NoModifier, phase);

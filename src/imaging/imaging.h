@@ -17,6 +17,9 @@ QImage load(const QString &path, QSize maxSize, QString *error, QSize *originalS
 bool isRaw(const QString &path);
 // Embedded camera preview for immediate display only. load() still develops the sensor data.
 QImage rawPreview(const QString &path, QSize bounds, QSize *originalSize = nullptr);
+// The small picture a camera saves inside the photo. Fast, but an editor may leave an outdated one,
+// so show it only until load() is ready. Null when the file has none.
+QImage storedThumbnail(const QString &path);
 QString details(const QString &path);
 QStringList extensions();
 // The final JPEG layout and file contents are checked again before atomic replacement.

@@ -6,9 +6,12 @@
 #include <QDir>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QThread>
 #include <QtConcurrentRun>
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <functional>
 #include <vector>
 
 QImage displayImage(QImage image, const QColorSpace &target)
@@ -71,31 +74,25 @@ QColor frameColor(const QImage &photo)
     return best;
 }
 
-PhotoProvider::PhotoProvider(std::shared_ptr<DisplayFrame> frame)
-    : QQuickImageProvider(Image), current(std::move(frame))
+namespace {
+QImage thumbnail(const QString &id, const QSize &wanted, const QString &cachePath, const QColorSpace &target)
 {
-    const auto root = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
-    if (!root.isEmpty() && QDir(root).mkpath("thumbs"))
-        cachePath = QDir(root).filePath("thumbs");
-}
-
-QImage PhotoProvider::requestImage(const QString &id, QSize *size, const QSize &wanted)
-{
-    QMutexLocker lock(&current->mutex);
-    if (id.startsWith("current/")) {
-        if (size)
-            *size = current->image.size();
-        return displayImage(current->image, current->target);
-    }
-    const auto target = current->target;
-    lock.unlock();
     const auto key = QByteArray::fromBase64(id.section('/', 1).toLatin1(), QByteArray::Base64UrlEncoding);
     const auto name = QCryptographicHash::hash(key, QCryptographicHash::Sha256).toHex() + ".png";
     const auto file = QDir(cachePath).filePath(QString::fromLatin1(name));
+    const auto path = QString::fromUtf8(key).section('/', 2);
     QImage image;
-    if (cachePath.isEmpty() || !image.load(file, "PNG")) {
+    const bool saved = !cachePath.isEmpty() && image.load(file, "PNG");
+    if (id.startsWith("quick-")) {
+        if (!saved)
+            image = Imaging::storedThumbnail(path);
+        if (image.isNull()) {
+            // Nothing to show yet, which is not an error.
+            image = QImage(1, 1, QImage::Format_ARGB32);
+            image.fill(Qt::transparent);
+        }
+    } else if (!saved) {
         QString error;
-        const auto path = QString::fromUtf8(key).section('/', 2);
         if (Imaging::isRaw(path))
             image = Imaging::rawPreview(path, {320, 320});
         if (image.isNull())
@@ -122,20 +119,75 @@ QImage PhotoProvider::requestImage(const QString &id, QSize *size, const QSize &
         image = QImage(64, 64, QImage::Format_RGB32);
         image.fill(QColor("#3c4045"));
     }
-    if (size)
-        *size = image.size();
     if (id.startsWith("frame-")) {
         // One pixel of color around a clear middle, for a BorderImage.
         QImage frame(3, 3, QImage::Format_ARGB32);
         frame.fill(frameColor(image));
         frame.setPixelColor(1, 1, Qt::transparent);
         frame.setColorSpace(QColorSpace::SRgb);
-        if (size)
-            *size = frame.size();
         return displayImage(std::move(frame), target);
     }
     // A few pixels stretched over a control make a soft glow in the photo's own colours.
     if (wanted.width() > 0 && wanted.width() < image.width())
         image = image.scaled(wanted, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
     return displayImage(std::move(image), target);
+}
+
+class ThumbnailResponse final : public QQuickImageResponse, public QRunnable
+{
+public:
+    explicit ThumbnailResponse(std::function<QImage()> load) : load(std::move(load))
+    {
+        // The engine deletes it after finished().
+        setAutoDelete(false);
+    }
+    void run() override
+    {
+        if (!cancelled)
+            image = load();
+        emit finished();
+    }
+    void cancel() override { cancelled = true; }
+    QQuickTextureFactory *textureFactory() const override
+    {
+        return QQuickTextureFactory::textureFactoryForImage(image);
+    }
+private:
+    std::function<QImage()> load;
+    QImage image;
+    std::atomic_bool cancelled = false;
+};
+}
+
+PhotoProvider::PhotoProvider(std::shared_ptr<DisplayFrame> frame)
+    : QQuickImageProvider(Image), current(std::move(frame))
+{
+}
+
+QImage PhotoProvider::requestImage(const QString &, QSize *size, const QSize &)
+{
+    QMutexLocker lock(&current->mutex);
+    if (size)
+        *size = current->image.size();
+    return displayImage(current->image, current->target);
+}
+
+ThumbnailProvider::ThumbnailProvider(std::shared_ptr<DisplayFrame> frame) : current(std::move(frame))
+{
+    // Enough to keep up with a fast swipe, while leaving room to decode the open photo.
+    pool.setMaxThreadCount(std::clamp(QThread::idealThreadCount() / 2, 1, 4));
+    const auto root = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+    if (!root.isEmpty() && QDir(root).mkpath("thumbs"))
+        cachePath = QDir(root).filePath("thumbs");
+}
+
+QQuickImageResponse *ThumbnailProvider::requestImageResponse(const QString &id, const QSize &wanted)
+{
+    QMutexLocker lock(&current->mutex);
+    auto *response = new ThumbnailResponse([id, wanted, path = cachePath, target = current->target] {
+        return thumbnail(id, wanted, path, target);
+    });
+    // Quick pictures fill the filmstrip first.
+    pool.start(response, id.startsWith("quick-") ? 1 : 0);
+    return response;
 }

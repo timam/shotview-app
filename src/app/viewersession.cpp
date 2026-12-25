@@ -135,7 +135,7 @@ QVariant ViewerSession::data(const QModelIndex &item, int role) const
     switch (role) {
     case Name: return QFileInfo(photo.path).fileName();
     case Thumbnail:
-        return QString("image://photos/%1/").arg(m_profile) + QString::fromLatin1(
+        return QString("image://thumbnails/%1/").arg(m_profile) + QString::fromLatin1(
             photo.key().toUtf8().toBase64(QByteArray::Base64UrlEncoding));
     case Favorite: return m_stars.paths.contains(photo.path);
     case Paired: return !photo.alternate.isEmpty();

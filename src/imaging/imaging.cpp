@@ -23,7 +23,7 @@ namespace Imaging {
 #ifdef Q_OS_WIN
 QImage decodeWic(const QString &path);
 #elif defined(Q_OS_MACOS)
-QImage decodeImageIO(const QString &path, QSize bounds, QSize *originalSize);
+QImage decodeImageIO(const QString &path, QSize bounds, QSize *originalSize, bool stored = false);
 PhotoInfo readImageIO(const QString &path);
 #endif
 
@@ -306,6 +306,25 @@ QImage rawPreview(const QString &path, QSize bounds, QSize *originalSize)
     if (originalSize)
         *originalSize = original;
     return image;
+}
+
+QImage storedThumbnail(const QString &path)
+{
+    constexpr QSize bounds(160, 160);
+    QSize original;
+    QImage image;
+    if (isRaw(path))
+        image = rawPreview(path, bounds, &original);
+#ifdef Q_OS_MACOS
+    else
+        image = decodeImageIO(path, bounds, &original, true);
+#endif
+    if (image.isNull() || original.isEmpty())
+        return {};
+    // Cameras fit the photo into a 4:3 thumbnail with black bars.
+    QRect photo({}, original.scaled(image.size(), Qt::KeepAspectRatio));
+    photo.moveCenter(image.rect().center());
+    return image.copy(photo);
 }
 
 QImage load(const QString &path, QSize maxSize, QString *error, QSize *originalSize)

@@ -775,6 +775,15 @@ ApplicationWindow {
                 readonly property bool scrolls: count > 2 * neighbors + 1
                 // A strip that fits the folder grows as it parts. A longer one loses its outer photos instead.
                 readonly property real growth: scrolls ? 0 : Math.min(dock.parted, Math.max(0, Math.floor((dock.width - 2 * window.edge - 2 * sideSpace - width) / 2 / stride)))
+                // The photo that lights the places still loading. It holds during a swipe, so the light doesn't flicker.
+                property string glow: window.session.thumbnail
+                readonly property string latest: window.session.thumbnail
+                onLatestChanged: rest.restart()
+                Timer {
+                    id: rest
+                    interval: 250
+                    onTriggered: film.glow = film.latest
+                }
                 // Runs from 0 to 1 while the face-down prints turn over.
                 property real revealed: 1
                 readonly property real slid: ease(revealed * reveal.duration / 500)
@@ -790,7 +799,8 @@ ApplicationWindow {
                 model: window.session.photos
                 currentIndex: window.session.index
                 orientation: ListView.Horizontal
-                cacheBuffer: 0
+                // Load two strips ahead on each side, so photos are ready when a swipe brings them in.
+                cacheBuffer: scrolls ? 2 * width : 0
                 interactive: false
                 keyNavigationEnabled: false
                 // A strip that fits the folder keeps each photo in its own slot instead of centering the selection.
@@ -830,6 +840,20 @@ ApplicationWindow {
                             x: tile.selected ? 0 : (1 - film.slid) * (Math.sign(tile.away) * film.stride + folderOffer.travel) + tile.aside
                         }
                     ]
+                    PhotoBack {
+                        visible: !tile.ready && tile.turn <= 90
+                        photo: visible ? film.glow.replace("thumbnails/", "thumbnails/quick-") : ""
+                        framed: false
+                        stride: film.stride
+                        slots: 2 * film.neighbors + 1
+                        // Stays in place while the cards pass through it.
+                        slot: (tile.x - film.contentX) / film.stride - (slots - 1) / 2
+                        x: tile.leftInset
+                        y: tile.topInset
+                        z: -2
+                        width: tile.width - tile.leftInset - tile.rightInset
+                        height: tile.height - tile.topInset - tile.bottomInset
+                    }
                     PhotoBack {
                         visible: tile.turn > 90
                         photo: visible ? window.session.thumbnail : ""

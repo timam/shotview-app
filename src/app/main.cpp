@@ -71,6 +71,7 @@ int main(int argc, char **argv)
 #endif
     QQmlApplicationEngine engine;
     engine.addImageProvider("photos", session.imageProvider());
+    engine.addImageProvider("thumbnails", session.thumbnailProvider());
     engine.setInitialProperties(properties);
     engine.loadFromModule("ShotView", "Main");
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));

@@ -11,6 +11,7 @@ AbstractButton {
     required property int index
     required property bool selected
     property bool small: false
+    readonly property bool ready: picture.status === Image.Ready
 
     // In the filmstrip, a thumbnail already grows under the pointer, so only the open photo has a frame.
     // Its color comes from the photo.
@@ -65,16 +66,26 @@ AbstractButton {
         }
     }
     background: Rectangle {
-        color: tile.small ? "transparent" : "#0affffff"
+        // Holds the place in the filmstrip until the photo is ready, so a fast swipe leaves no gap.
+        color: !tile.small ? "#0affffff" : tile.ready ? "transparent" : "#1fffffff"
         radius: 2
         border.width: tile.small ? 0 : tile.frame
         border.color: tile.selected ? "white" : "#99ffffff"
 
+        // The camera's own small picture appears at once. The accurate thumbnail covers it when ready.
+        Image {
+            anchors.fill: parent
+            anchors.margins: tile.frame
+            source: tile.small && !tile.ready ? tile.thumbnail.replace("thumbnails/", "thumbnails/quick-") : ""
+            asynchronous: true
+            fillMode: Image.PreserveAspectCrop
+            clip: true
+        }
         BorderImage {
             objectName: "photoFrame"
             anchors.fill: parent
             visible: tile.small && tile.selected
-            source: visible ? tile.thumbnail.replace("photos/", "photos/frame-") : ""
+            source: visible ? tile.thumbnail.replace("thumbnails/", "thumbnails/frame-") : ""
             asynchronous: true
             smooth: false
             border {

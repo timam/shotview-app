@@ -72,6 +72,7 @@ public:
     void setActive(bool active);
     void setDisplayProfile(const QColorSpace &target);
     QQuickImageProvider *imageProvider() { return new PhotoProvider(m_frame); }
+    QQuickAsyncImageProvider *thumbnailProvider() { return new ThumbnailProvider(m_frame); }
     QObject *photos() { return this; }
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &item, int role) const override;

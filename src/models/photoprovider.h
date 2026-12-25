@@ -5,6 +5,9 @@
 #include <QMutex>
 #include <QColorSpace>
 #include <QSurfaceFormat>
+#include <QThreadPool>
+
+#include <memory>
 
 QImage displayImage(QImage image, const QColorSpace &target);
 
@@ -17,6 +20,7 @@ struct DisplayFrame {
     QColorSpace target = QSurfaceFormat::defaultFormat().colorSpace();
 };
 
+// The open photo, already decoded.
 class PhotoProvider final : public QQuickImageProvider
 {
 public:
@@ -24,5 +28,16 @@ public:
     QImage requestImage(const QString &id, QSize *size, const QSize &requestedSize) override;
 private:
     std::shared_ptr<DisplayFrame> current;
+};
+
+// Loads several thumbnails at once, and skips those that left the screen before their turn.
+class ThumbnailProvider final : public QQuickAsyncImageProvider
+{
+public:
+    explicit ThumbnailProvider(std::shared_ptr<DisplayFrame> frame);
+    QQuickImageResponse *requestImageResponse(const QString &id, const QSize &requestedSize) override;
+private:
+    std::shared_ptr<DisplayFrame> current;
     QString cachePath;
+    QThreadPool pool;
 };

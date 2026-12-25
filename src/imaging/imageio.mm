@@ -11,7 +11,8 @@
 namespace Imaging {
 
 // Use the system's composite image for layered files. Render HDR into the viewer's SDR space.
-QImage decodeImageIO(const QString &path, QSize bounds, QSize *originalSize)
+// With stored, return only a thumbnail that is already in the file.
+QImage decodeImageIO(const QString &path, QSize bounds, QSize *originalSize, bool stored)
 {
     @autoreleasepool {
         NSURL *url = [NSURL fileURLWithPath:path.toNSString()];
@@ -33,7 +34,7 @@ QImage decodeImageIO(const QString &path, QSize bounds, QSize *originalSize)
         const auto target = bounds.isEmpty() ? size
             : size.boundedTo(size.scaled(bounds, Qt::KeepAspectRatio));
         NSDictionary *options = @{
-            (NSString *)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
+            (NSString *)kCGImageSourceCreateThumbnailFromImageAlways: @(!stored),
             (NSString *)kCGImageSourceCreateThumbnailWithTransform: @YES,
             (NSString *)kCGImageSourceThumbnailMaxPixelSize: @(qMax(target.width(), target.height()))
         };

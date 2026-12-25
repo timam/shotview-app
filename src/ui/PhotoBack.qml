@@ -8,8 +8,9 @@ Item {
     required property string photo
     required property int stride
     // Places from the middle of the row, and how many the row has.
-    required property int slot
+    required property real slot
     required property int slots
+    property bool framed: true
 
     clip: true
 
@@ -22,10 +23,12 @@ Item {
         source: back.photo
         sourceSize: Qt.size(10, 7)
         asynchronous: true
+        retainWhileLoading: true
     }
     Rectangle {
         anchors.fill: parent
         color: "#73090a0d"
         border.color: "#26ffffff"
+        border.width: back.framed ? 1 : 0
     }
 }
