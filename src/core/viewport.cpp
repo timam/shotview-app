@@ -36,17 +36,19 @@ int Viewport::bottomInset() const
     return dockHeight() + (m_surface.height() <= 530 ? 7 : 10);
 }
 
-// Where the center of a fitted photo stands. It leaves the middle only as far as the room aside needs.
+// Where the center of a fitted photo stands. Beside the room aside, every photo shares one center line,
+// so that nothing slides while browsing between tall and wide ones.
 QPointF Viewport::home() const
 {
     QPointF home(m_surface.width() / 2., m_surface.height() / 2.);
     if (m_immersive)
         return home;
-    const auto half = QSizeF(rotatedSize()) * fitScale() / 2;
     if (m_aside.width() > 0)
-        home.rx() = std::min(home.x(), m_surface.width() - m_aside.width() - half.width());
-    if (m_aside.height() > 0)
-        home.ry() = std::min(home.y(), m_surface.height() - bottomInset() - m_aside.height() - half.height());
+        home.rx() = (sideMargin() + m_surface.width() - m_aside.width()) / 2.;
+    if (m_aside.height() > 0) {
+        const double half = rotatedSize().height() * fitScale() / 2;
+        home.ry() = std::min(home.y(), m_surface.height() - bottomInset() - m_aside.height() - half);
+    }
     return home;
 }
 

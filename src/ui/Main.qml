@@ -32,17 +32,6 @@ ApplicationWindow {
     readonly property bool infoBelow: width < 900 && height >= 620
     readonly property bool infoBeside: infoShown && !infoBelow
     readonly property int infoGap: narrow ? 24 : 56
-    // The filmstrip goes left with the first photo that has to, and stays there until the details close.
-    property bool stripLeft: false
-    readonly property bool photoLeft: infoBeside && view.center.x < stage.width / 2 - 1
-    onPhotoLeftChanged: {
-        if (photoLeft)
-            stripLeft = true;
-    }
-    onInfoBesideChanged: {
-        if (!infoBeside)
-            stripLeft = false;
-    }
     // The photo that waits for a yes before it goes to the Trash.
     property string trashTarget
     readonly property bool asking: trashTarget !== ""
@@ -152,6 +141,7 @@ ApplicationWindow {
         }
     }
     onCurrentPathChanged: {
+        photo.leave();
         if (offerDelay.running)
             offerDelay.restart();
         // The question names the format of the photo that was open.
@@ -452,6 +442,26 @@ ApplicationWindow {
             }
         }
 
+        // The last photo stays under the next one while its details are open. If one stands and the other lies,
+        // the next one is laid on top from the side the browsing goes to. Otherwise it takes over at once.
+        Image {
+            id: last
+            property bool wide
+            // True until the open photo has taken over.
+            property bool holding: false
+            property int index
+            function release() {
+                holding = false;
+                source = photo.source;
+            }
+            objectName: "lastPhoto"
+            visible: holding && !window.grid && (window.session.busy || lay.running)
+            opacity: {
+                const gone = Math.max(0, Math.min(1, (photo.laid - .1) / .75));
+                return 1 - gone * gone * (3 - 2 * gone);
+            }
+            Accessible.ignored: true
+        }
         Image {
             id: photo
             property real centerX: view.center.x
@@ -459,14 +469,63 @@ ApplicationWindow {
             ZoomMotion on centerX {}
             ZoomMotion on centerY {}
             ZoomMotion on width {}
+            // From 0 to 1 while this photo is laid on the last one.
+            property real laid: 1
+            property int side: 1
+            readonly property bool sized: view.source.width > 0
+            function leave() {
+                lay.stop();
+                last.holding = window.infoShown && !pace.running && !window.session.reducedMotion && width > 0;
+                pace.restart();
+                laid = last.holding ? 0 : 1;
+                side = Math.sign(window.session.index - last.index);
+                last.index = window.session.index;
+                last.x = centerX - width / 2;
+                last.y = y;
+                last.width = width;
+                last.height = height;
+                last.rotation = rotation;
+                last.wide = rotation % 180 === 0 ? width > height : height > width;
+                if (!window.currentPath)
+                    last.source = "";
+            }
+            onSourceChanged: {
+                if (source.toString() && !last.holding)
+                    last.source = source;
+            }
+            onSizedChanged: {
+                if (!sized || !last.holding)
+                    return;
+                const size = window.session.imageSize;
+                if (last.wide !== (window.session.rotation % 180 === 0 ? size.width > size.height : size.height > size.width)) {
+                    lay.start();
+                } else {
+                    laid = 1;
+                    last.release();
+                }
+            }
+            // Photos that follow each other faster change at once.
+            Timer {
+                id: pace
+                interval: lay.duration
+            }
+            NumberAnimation {
+                id: lay
+                target: photo
+                property: "laid"
+                from: 0
+                to: 1
+                duration: 260
+                onFinished: last.release()
+            }
             objectName: "mainPhoto"
             visible: !window.grid && window.hasPhoto && (status === Image.Ready || status === Image.Loading)
             retainWhileLoading: true
-            cache: false
             source: window.session.imageSource
             width: Math.max(0, view.source.width * view.scale)
             height: view.source.width > 0 ? width * view.source.height / view.source.width : 0
-            x: centerX - width / 2
+            opacity: Math.min(1, laid / .22)
+            x: centerX - width / 2 + side * 48 * Math.pow(1 - laid, 3)
             y: centerY - height / 2
             rotation: view.rotation
             Accessible.role: Accessible.Graphic
@@ -576,6 +635,7 @@ ApplicationWindow {
         PhotoLoading {
             objectName: "photoLoading"
             anchors.centerIn: parent
+            anchors.horizontalCenterOffset: view.center.x - parent.width / 2
             waiting: window.session.busy && !photo.visible && !window.grid
             animate: !window.session.reducedMotion
         }
@@ -821,8 +881,8 @@ ApplicationWindow {
             readonly property bool stacked: film.visible && window.narrow
             readonly property real rowCenter: stacked ? height - 30 : height / 2
 
-            // The filmstrip and its buttons share the space beside the photo's details.
-            readonly property real room: width - (window.stripLeft ? details.width + window.infoGap : 0)
+            // The filmstrip and its buttons share the photo's center line beside its details.
+            readonly property real room: width - (window.infoBeside ? details.width + window.infoGap : 0)
             property real shift: (width - room) / 2
             readonly property real center: width / 2 - shift
             ZoomMotion on shift {}

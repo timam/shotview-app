@@ -1013,9 +1013,9 @@ private slots:
         QVERIFY(folder.isValid());
         for (const auto name : {"1.jpg", "2.jpg"})
             QVERIFY(replaceFile(folder.filePath(name), first));
-        QImage wide(3000, 2000, QImage::Format_RGB32);
-        wide.fill(Qt::darkCyan);
-        QVERIFY(wide.save(folder.filePath("3.jpg")));
+        QImage tall(2000, 3000, QImage::Format_RGB32);
+        tall.fill(Qt::darkCyan);
+        QVERIFY(tall.save(folder.filePath("3.jpg")));
         open(folder.filePath("1.jpg"));
         QTRY_COMPARE(session->count(), 3);
         // The opening screen has a viewport of its own.
@@ -1030,11 +1030,15 @@ private slots:
         desktop.reset(); // Lets the window take a size of its own.
         window->setGeometry({{}, QSize(1200, 800)});
         QTRY_COMPARE(view->surface(), QSize(1200, 800));
+        QCOMPARE(strip(), 600);
         const auto place = view->center();
         QTest::keyClick(window, Qt::Key_I);
         QTRY_VERIFY(info->isVisible() && info->isEnabled());
-        // This small photo leaves enough room, so it stays in place.
-        QCOMPARE(view->center(), place);
+        // Photo and filmstrip go left together, whatever the photo's shape.
+        const auto beside = view->center();
+        const int line = qRound(beside.x());
+        QVERIFY(line < 500);
+        QTRY_VERIFY(qAbs(strip() - line) <= 1);
         // The photo's right edge stays clear of its details.
         QVERIFY(view->center().x() + view->source().width() * view->scale() / 2 < info->x());
         QTRY_COMPARE(name->property("text").toString(), "1.jpg");
@@ -1042,18 +1046,36 @@ private slots:
         QTest::keyClick(window, Qt::Key_Right);
         QTRY_COMPARE(name->property("text").toString(), "2.jpg");
         QVERIFY(window->property("infoShown").toBool());
-        // The filmstrip stays with the photo, and goes left with the first one that has to.
-        QCOMPARE(strip(), 600);
+        // Browsing moves nothing off the line. A tall photo is laid on the wide one from the right.
+        const auto *photo = window->findChild<QQuickItem *>("mainPhoto");
+        const auto *last = window->findChild<QQuickItem *>("lastPhoto");
+        QVERIFY(photo && last && !last->isVisible()); // The first two are both wide.
+        const auto center = [photo] { return photo->x() + photo->width() / 2; };
+        QTest::qWait(300); // Calm browsing, not a rush.
+        const QSizeF wide = photo->size();
         QTest::keyClick(window, Qt::Key_Right);
-        QTRY_COMPARE(view->source(), QSize(3000, 2000));
-        const int left = qRound(view->center().x());
-        QVERIFY(left < 500);
-        QTRY_VERIFY(qAbs(strip() - left) <= 1);
-        // It stays there until the details close, also when a photo returns to the middle.
+        QVERIFY(last->isVisible());
+        QCOMPARE(last->size(), wide);
+        QTRY_COMPARE(view->source(), QSize(2000, 3000));
+        QVERIFY(last->isVisible() && center() > beside.x());
+        QCOMPARE(photo->size(), QSizeF(2000, 3000) * view->scale());
+        QCOMPARE(view->center(), beside);
+        QVERIFY(qAbs(strip() - line) <= 1);
+        QTRY_VERIFY(!last->isVisible());
+        QCOMPARE(photo->opacity(), 1.);
+        QCOMPARE(center(), beside.x());
+        // A rush changes the photo at once.
         QTest::keyClick(window, Qt::Key_Left);
-        QTRY_COMPARE(view->center(), place);
-        QTest::qWait(100);
-        QVERIFY(qAbs(strip() - left) <= 1);
+        QTest::keyClick(window, Qt::Key_Right);
+        QVERIFY(!last->isVisible());
+        QTRY_COMPARE(view->source(), QSize(2000, 3000));
+        QVERIFY(!last->isVisible());
+        QCOMPARE(center(), beside.x());
+        // Back, it comes from the left.
+        QTest::qWait(300);
+        QTest::keyClick(window, Qt::Key_Left);
+        QTRY_VERIFY(last->isVisible() && photo->width() > 0);
+        QVERIFY(center() < beside.x());
         QTRY_COMPARE(name->property("text").toString(), "2.jpg");
         // A click on them doesn't close the viewer, as one on the backdrop does.
         QSignalSpy close(session.get(), &ViewerSession::closeRequested);
