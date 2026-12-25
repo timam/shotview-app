@@ -55,6 +55,7 @@ ApplicationWindow {
 
     function showSettings() {
         pause();
+        settings.following = true;
         settings.open();
     }
 
@@ -177,6 +178,9 @@ ApplicationWindow {
 
     Settings {
         id: settings
+        // Its many panes move with the photo. While closed, that would slow every step and zoom.
+        property bool following: false
+        onClosed: following = false
         session: window.session
         defaultViewer: window.defaultViewer
         animate: !window.session.reducedMotion
@@ -189,6 +193,8 @@ ApplicationWindow {
             return count ? window.session.thumbnailAt((window.session.index + away + 5 * count) % count) : "";
         })
         whole: {
+            if (!following)
+                return Qt.rect(0, 0, 0, 0);
             if (emptyViewer.visible)
                 return emptyViewer.area;
             const turned = view.rotation % 180 !== 0;
@@ -197,6 +203,8 @@ ApplicationWindow {
             return Qt.rect(photo.centerX - width / 2, photo.centerY - height / 2, width, height);
         }
         area: {
+            if (!following)
+                return Qt.rect(0, 0, 0, 0);
             if (emptyViewer.visible)
                 return emptyViewer.area;
             if (!photo.visible)

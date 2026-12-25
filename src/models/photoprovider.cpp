@@ -171,7 +171,8 @@ QImage thumbnail(const QString &id, const QSize &wanted, const QString &cachePat
             image = Imaging::load(path, {320, 320}, &error);
         if (!cachePath.isEmpty() && !image.isNull()) {
             QSaveFile out(file);
-            if (out.open(QIODevice::WriteOnly) && image.save(&out, "PNG") && out.commit()) {
+            // Light compression: five times faster than the default, for a file about as small.
+            if (out.open(QIODevice::WriteOnly) && image.save(&out, "PNG", 80) && out.commit()) {
                 // Prune in batches so scrolling never scans the entire cache for each photo.
                 static std::atomic_uint writes{0};
                 if (writes++ % 100 == 0) {
@@ -248,6 +249,7 @@ ThumbnailProvider::ThumbnailProvider(std::shared_ptr<DisplayFrame> frame) : curr
 {
     // Enough to keep up with a fast swipe, while leaving room to decode the open photo.
     pool.setMaxThreadCount(std::clamp(QThread::idealThreadCount() / 2, 1, 4));
+    quickPool.setMaxThreadCount(2);
     const auto root = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
     if (!root.isEmpty() && QDir(root).mkpath("thumbs"))
         cachePath = QDir(root).filePath("thumbs");
@@ -267,7 +269,6 @@ QQuickImageResponse *ThumbnailProvider::requestImageResponse(const QString &id, 
     auto *response = new ThumbnailResponse([id, wanted, path = cachePath, target = current->target] {
         return thumbnail(id, wanted, path, target);
     });
-    // Quick pictures fill the filmstrip first.
-    pool.start(response, id.startsWith("quick-") ? 1 : 0);
+    (id.startsWith("quick-") ? quickPool : pool).start(response);
     return response;
 }

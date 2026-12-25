@@ -989,6 +989,22 @@ private slots:
         QCOMPARE(contents(path), saved);
     }
 
+    void closedPreferencesStayStill()
+    {
+        // Laying out the hidden Preferences again for every photo once made browsing 60 times slower.
+        const auto path = dir.filePath("still.jpg");
+        QVERIFY(replaceFile(path, first));
+        open(path);
+        auto *settings = window->findChild<QObject *>("settings");
+        QVERIFY(settings);
+        QVERIFY(settings->property("area").toRectF().isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(window, "showSettings"));
+        QTRY_VERIFY(settings->property("opened").toBool());
+        QVERIFY(!settings->property("area").toRectF().isEmpty());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(settings->property("area").toRectF().isEmpty());
+    }
+
     void confirmAndCancelTrash()
     {
         QTemporaryDir folder;

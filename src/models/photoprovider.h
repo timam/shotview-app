@@ -44,4 +44,6 @@ private:
     std::shared_ptr<DisplayFrame> current;
     QString cachePath;
     QThreadPool pool;
+    // The camera's own small pictures take a few milliseconds and never wait behind a full decode.
+    QThreadPool quickPool;
 };
