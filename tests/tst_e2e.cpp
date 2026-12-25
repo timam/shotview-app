@@ -793,6 +793,7 @@ private slots:
     {
         auto *panel = window->findChild<QObject *>("settings");
         auto *page = window->findChild<QQuickItem *>("settingsPage");
+        panel->setProperty("animate", false); // A key fading in can't be clicked yet.
         QTemporaryDir folder;
         const auto path = folder.filePath("1.jpg");
         QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), path));

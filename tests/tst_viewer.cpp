@@ -6,6 +6,9 @@
 #include "viewerfixture.h"
 #include "core/viewport.h"
 #include "platform/desktop.h"
+#ifdef Q_OS_MACOS
+#include "platform/macos/preferencesname.h"
+#endif
 #include <QQmlComponent>
 #include <QQuickItem>
 #include <QNativeGestureEvent>
@@ -75,6 +78,9 @@ private slots:
     {
         QStandardPaths::setTestModeEnabled(true);
         qmlRegisterType<Viewport>("ShotView", 1, 0, "Viewport");
+#ifdef Q_OS_MACOS
+        QCoreApplication::installTranslator(new PreferencesName(qApp));
+#endif
     }
 
     void settingsApply()
@@ -268,7 +274,10 @@ private slots:
             NSMenu *application = [menus itemAtIndex:0].submenu;
             QVERIFY(![application itemAtIndex:0].hidden);
             QVERIFY([[application itemAtIndex:0].title hasPrefix:@"About "]);
-            QVERIFY([application itemWithTitle:@"Preferences..."] || [application itemWithTitle:@"Settings…"]);
+            // macOS renames this item whenever it gets the menu, unless the title keeps it from that.
+            NSApp.mainMenu = nil;
+            NSApp.mainMenu = menus;
+            QVERIFY([application itemWithTitle:@"Preferences\u2060…"]);
             NSMenu *file = [menus itemWithTitle:@"File"].submenu;
             QVERIFY([file itemWithTitle:@"Open Photo…"]);
             QVERIFY([file itemWithTitle:@"Recent Folders"].submenu.numberOfItems >= 3);

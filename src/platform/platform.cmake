@@ -15,6 +15,7 @@ if(APPLE)
         src/platform/macos/share.mm
         src/platform/macos/folderaccess.mm
         src/platform/macos/defaultviewer.mm src/platform/macos/defaultviewer.h
+        src/platform/macos/preferencesname.h
     )
     target_link_libraries(shotviewcore PRIVATE "-framework AppKit" "-framework UniformTypeIdentifiers")
     target_sources(ShotView PRIVATE assets/logo/ShotView.icns)

@@ -4,6 +4,7 @@
 #include "platform/singleinstance.h"
 #ifdef Q_OS_MACOS
 #include "platform/macos/defaultviewer.h"
+#include "platform/macos/preferencesname.h"
 #endif
 
 #include <QColorSpace>
@@ -34,7 +35,10 @@ int main(int argc, char **argv)
     QSurfaceFormat::setDefaultFormat(format);
     QQuickWindow::setDefaultAlphaBuffer(true);
     QGuiApplication app(argc, argv);
-#ifndef Q_OS_MACOS
+#ifdef Q_OS_MACOS
+    PreferencesName preferencesName;
+    app.installTranslator(&preferencesName);
+#else
     // On macOS this would replace the bundle icon in the Dock.
     app.setWindowIcon(QIcon(":/qt/qml/ShotView/icons/mark.svg"));
 #endif
