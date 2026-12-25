@@ -25,7 +25,7 @@ ShotView opens local photos directly from the desktop. The [approved prototype](
 | 12 | Use an in-memory cache and a persistent disk thumbnail cache. |
 | 13 | Adapt preloading to available memory and navigation direction. |
 | 14 | Honor ICC profiles and support wide-gamut rendering. |
-| 15 | Ask for confirmation before moving a photo to Trash or Recycle Bin. If that operation is unavailable, leave the original in place. |
+| 15 | Ask for confirmation before moving a photo to Trash or Recycle Bin. Ask in the filmstrip’s place, wait for an answer, and never take Space as yes. If that operation is unavailable, leave the original in place. |
 | 16 | Rotate visually first. Write rotation to the file only on explicit Save. |
 | 17 | Automatically play animated GIF, WebP and APNG files. |
 | 18 | Show all supported images in the current folder in the filmstrip. Exclude subfolders. |
@@ -43,7 +43,7 @@ ShotView opens local photos directly from the desktop. The [approved prototype](
 | 25 | Click the exposed backdrop outside the photo to close the viewer. Controls, dialogs and drag releases do not count as backdrop clicks. |
 | 26 | Make sorting configurable. Default to natural filename order, so `IMG_2` precedes `IMG_10`. |
 | 27 | Browsing and slideshows stop at the ends by default. A shared looping setting wraps both. |
-| 28 | Show file information and available EXIF details including camera, lens, ISO, aperture, shutter speed and GPS coordinates. |
+| 28 | Show file information and available EXIF details including camera, lens, ISO, aperture, shutter speed and GPS coordinates. Show them beside the photo, or below it in a small window, and keep them in step with browsing. Show the date taken, or the file’s modified date when there is none, and leave out what the photo does not record. |
 | 29 | Provide slideshow settings for interval and shuffle. |
 | 30 | Show RAW files separately by default. Offer optional stacks of a RAW and the JPEG or HEIC with the same name. When there are both, stack the JPEG and leave the HEIC on its own. |
 | 31 | Without a photo, show a landscape with **OPEN A PHOTO** standing behind its horizon. The whole landscape opens a photo, and a photo can be dropped on it. It stands exactly where a photo of its shape would. Behind Preferences, it shows no words. |

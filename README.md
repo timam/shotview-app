@@ -118,14 +118,16 @@ To add a development build to the current user's Open With menu, run `.\src\plat
 | First or last photo | Home or End (Mac) |
 | Show in Finder | ⇧⌘R |
 | Copy photo or file path | ⌘C or ⌥⌘C (Mac) |
-| Move to Trash or Recycle Bin | Delete, Backspace, or ⌘⌫ (Mac). Confirmation is on by default |
+| Move to Trash or Recycle Bin | Delete, Backspace, or ⌘⌫ (Mac). The filmstrip asks first: Return or **YES** moves the photo, Esc keeps it |
 | Minimize | ⌘M (Mac) |
 | Shortcuts | ?, or **SHORTCUTS** in Preferences |
 | Close | Esc, × in the top-right corner, or click the exposed backdrop |
 
 The bottom row shows the thumbnails in the center, with previous and next at their ends. The slideshow and share buttons sit in the top-left corner, and the favorite star and × in the top-right. Share opens the macOS share menu; nothing is sent until you pick a destination. All of them fade with the controls. The selected photo has a thin outline in one of its own colors, chosen to stand out from it. Hover over a thumbnail to enlarge it or click to open it. On narrow screens the thumbnails move above the row.
 
-Press **+** or **−** to zoom in steps. Find rotation and photo information in the **Photo** menu on macOS or **More options** on Windows.
+Press **+** or **−** to zoom in steps. Press **I** for photo information. The photo makes room, if it needs to, for its date, size and camera settings, which follow it as you browse; a small window shows them below it. Press **I** or Esc to close them.
+
+Find rotation and photo information in the **Photo** menu on macOS or **More options** on Windows.
 
 At fit, controls fade after two idle seconds, even with the pointer resting on a thumbnail. Move the pointer to bring them back. Zooming past fit hides them immediately. Move to the top edge for menus or the header, or to the bottom for photo controls. The sides stay clear.
 

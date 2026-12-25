@@ -36,6 +36,20 @@ int Viewport::bottomInset() const
     return dockHeight() + (m_surface.height() <= 530 ? 7 : 10);
 }
 
+// Where the center of a fitted photo stands. It leaves the middle only as far as the room aside needs.
+QPointF Viewport::home() const
+{
+    QPointF home(m_surface.width() / 2., m_surface.height() / 2.);
+    if (m_immersive)
+        return home;
+    const auto half = QSizeF(rotatedSize()) * fitScale() / 2;
+    if (m_aside.width() > 0)
+        home.rx() = std::min(home.x(), m_surface.width() - m_aside.width() - half.width());
+    if (m_aside.height() > 0)
+        home.ry() = std::min(home.y(), m_surface.height() - bottomInset() - m_aside.height() - half.height());
+    return home;
+}
+
 QSize Viewport::rotatedSize() const
 {
     return m_rotation % 180 == 0 ? m_source : m_source.transposed();
@@ -47,9 +61,11 @@ double Viewport::fitScale() const
         return 1;
     const double width = m_surface.width();
     const double height = m_surface.height();
-    const double margin = width < 740 ? 16 : std::min(260., width * .2);
+    const double margin = m_aside.width() > 0 ? sideMargin() + m_aside.width()
+        : m_aside.height() > 0 || width < 740 ? 16 : std::min(260., width * .2);
     // Keep the photo centered on screen while clearing both control areas.
-    const double reserved = 2 * std::max(headerHeight(), bottomInset());
+    const double reserved = m_aside.height() > 0 ? headerHeight() + bottomInset() + m_aside.height()
+        : 2 * std::max(headerHeight(), bottomInset());
     const auto size = rotatedSize();
     return std::min({1., std::max(1., width - (m_immersive ? 0 : margin)) / size.width(),
                      std::max(1., height - (m_immersive ? 0 : reserved)) / size.height()});
@@ -78,6 +94,7 @@ void Viewport::setSurface(QSize size)
     if (m_surface == size)
         return;
     m_surface = size;
+    emit surfaceChanged();
     layout();
 }
 
@@ -126,6 +143,18 @@ void Viewport::setNativeMenuInset(int inset)
     if (m_nativeMenuInset == inset)
         return;
     m_nativeMenuInset = inset;
+    layout();
+}
+
+void Viewport::setAside(QSize size)
+{
+    if (m_aside == size)
+        return;
+    const auto old = home();
+    m_aside = size;
+    // A zoomed or moved photo stays where it is.
+    if (!m_fitting || m_repositioned)
+        m_pan += old - home();
     layout();
 }
 

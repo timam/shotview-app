@@ -1,5 +1,6 @@
 #include "models/photoprovider.h"
 #include "imaging/imaging.h"
+#include "imaging/photoinfo.h"
 #include "models/album.h"
 
 #include <QBuffer>
@@ -232,13 +233,20 @@ private slots:
         QVERIFY(file.seek(0));
         QCOMPARE(file.write(jpeg), jpeg.size());
         file.close();
-        QVERIFY(Imaging::details(path).contains("Camera  QT6"));
+        const auto details = Imaging::details(path);
+        QVERIFY(details.contains("Camera  QT6"));
+        // Without a date from the camera, the file's own date stands in.
+        QVERIFY(details.contains("Modified  ") && !details.contains("Taken  "));
+        QCOMPARE(Imaging::cameraText("Canon", "Canon EOS R5"), "Canon EOS R5");
+        QCOMPARE(Imaging::cameraText("SONY", "ILCE-7M4"), "SONY ILCE-7M4");
+        QCOMPARE(Imaging::exifDateText("0000:00:00 00:00:00"), QString());
+        QVERIFY(Imaging::exifDateText("2026:08:24 19:42:05").startsWith("24 "));
     }
 
     void rawMetadata()
     {
         const auto details = Imaging::details(QStringLiteral(GPR_SAMPLE_DIR "/HERO7/GOPR9231.GPR"));
-        for (auto label : {"Camera  GoPro", "ISO  ", "Aperture  F", "Shutter  1/"})
+        for (auto label : {"Taken  ", "Camera  GoPro", "ISO  ", "Aperture  ƒ/", "Shutter  1/"})
             QVERIFY2(details.contains(label), qPrintable(details));
     }
 

@@ -56,6 +56,30 @@ private slots:
         QCOMPARE(view.controls(), Viewport::Bottom);
     }
 
+    void aside()
+    {
+        Viewport view;
+        view.setSurface({1728, 1117});
+        view.setNativeMenuInset(32);
+        view.setSource({3000, 2000});
+        view.setAside({464, 0});
+        QCOMPARE(view.scale(), (1728 - 48 - 464) / 3000.);
+        QCOMPARE(view.center(), QPointF(48 + (1728 - 48 - 464) / 2., 1117 / 2.));
+        // A tall photo leaves enough room, so it doesn't move.
+        view.setSource({2000, 3000});
+        QCOMPARE(view.center(), QPointF(864, 1117 / 2.));
+        view.setSource({3000, 2000});
+        view.setAside({0, 300});
+        QCOMPARE(view.center(), QPointF(864, 32 + (1117 - 32 - 88 - 300) / 2.));
+        // A zoomed photo stays in place when the room is given back.
+        view.zoomBy(4, view.center());
+        const auto center = view.center();
+        view.setAside({});
+        QCOMPARE(view.center(), center);
+        view.fit();
+        QCOMPARE(view.center(), QPointF(864, 1117 / 2.));
+    }
+
     void narrowLayout()
     {
         Viewport view;

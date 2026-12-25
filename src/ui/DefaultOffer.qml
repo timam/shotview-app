@@ -3,32 +3,22 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 // One quiet question where the filmstrip parts. It leaves by itself when ignored.
-Item {
+OfferStrip {
     id: offer
 
-    required property string thumbnail
     // The open photo's format, and those ShotView could still open by default.
     required property string format
     required property var formats
     // Empty, "ask", "waiting" or "done", as in DefaultViewer.
     required property string step
-    // Thumbnail places the filmstrip has moved aside on each side, from 0 to 2.
-    required property real parted
-    required property int stride
     property string chosen
-    readonly property int fullWidth: 5 * stride - 8
     readonly property var choices: ["JPEG", "HEIC", "PNG"].filter(name => formats.includes(name)).concat(formats.filter(name => !["JPEG", "HEIC", "PNG"].includes(name)))
-    readonly property string typeface: Qt.platform.os === "osx" ? "Avenir Next" : "Segoe UI"
 
     signal accepted(format: string)
     signal closed
 
-    // Grows out of the open photo's thumbnail, and shrinks back into it.
-    width: parted > 1 ? 104 + (fullWidth - 104) * (parted - 1) : 60 + 44 * parted
-    height: 32
-    opacity: Math.min(1, parted)
-    visible: opacity > 0 && step !== "waiting"
-    Accessible.role: Accessible.Grouping
+    spread: 2
+    visible: opacity > 0 && step !== "" && step !== "waiting"
     Accessible.name: qsTr("Open %1 photos in ShotView by default?").arg(chosen)
     onStepChanged: {
         if (step === "ask")
@@ -46,33 +36,6 @@ Item {
         id: hover
     }
 
-    PhotoBack {
-        anchors.fill: parent
-        photo: offer.visible ? offer.thumbnail : ""
-        stride: offer.width
-        slot: 0
-        slots: 1
-    }
-    // Keeps the white words readable over a snow scene.
-    Rectangle {
-        anchors.fill: parent
-        color: "#40090a0d"
-        border.color: "#33ffffff"
-    }
-
-    component Part: PhotoButton {
-        id: part
-        height: offer.height
-        font.family: offer.typeface
-        font.pixelSize: 11
-        font.weight: Font.Medium
-        labelLimit: width - 30
-        background: Rectangle {
-            color: part.down ? "#33ffffff" : part.hovered || part.visualFocus ? "#24ffffff" : "transparent"
-            border.color: "white"
-            border.width: part.visualFocus ? 1 : 0
-        }
-    }
     component Divider: Rectangle {
         width: 1
         height: offer.height
@@ -83,9 +46,9 @@ Item {
         id: question
         anchors.centerIn: parent
         enabled: offer.step === "ask"
-        opacity: Math.max(0, 4 * offer.parted - 7)
+        opacity: offer.clarity
         visible: opacity > 0
-        Part {
+        OfferButton {
             id: choose
             objectName: "chooseDefault"
             width: offer.stride + 20
@@ -97,7 +60,7 @@ Item {
             onClicked: menu.open()
         }
         Divider {}
-        Part {
+        OfferButton {
             id: accept
             objectName: "acceptDefault"
             width: offer.fullWidth - choose.width - decline.width - 2
@@ -107,7 +70,7 @@ Item {
             onClicked: offer.accepted(offer.chosen)
         }
         Divider {}
-        Part {
+        OfferButton {
             id: decline
             objectName: "declineDefault"
             width: 35

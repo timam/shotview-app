@@ -85,9 +85,10 @@ PhotoInfo readImageIO(const QString &path)
         const auto text = [](id value) {
             return QString::fromNSString([value description]).trimmed();
         };
-        result.camera = text(tiff[(NSString *)kCGImagePropertyTIFFMake]) + " "
-            + text(tiff[(NSString *)kCGImagePropertyTIFFModel]);
+        result.camera = cameraText(text(tiff[(NSString *)kCGImagePropertyTIFFMake]),
+                                   text(tiff[(NSString *)kCGImagePropertyTIFFModel]));
         result.lens = text(exif[(NSString *)kCGImagePropertyExifLensModel]);
+        result.taken = exifDateText(text(exif[(NSString *)kCGImagePropertyExifDateTimeOriginal]));
         id iso = exif[(NSString *)kCGImagePropertyExifISOSpeedRatings];
         if ([iso isKindOfClass:NSArray.class])
             iso = [iso firstObject];

@@ -194,7 +194,9 @@ PhotoInfo readPhotoInfo(const QString &path)
     if (const auto raw = openRaw(path)) {
         const auto &id = raw->imgdata.idata;
         const auto &shot = raw->imgdata.other;
-        info.camera = QString("%1 %2").arg(id.make, id.model);
+        info.camera = cameraText(id.make, id.model);
+        if (info.taken.isEmpty() && shot.timestamp > 0)
+            info.taken = dateText(QDateTime::fromSecsSinceEpoch(shot.timestamp));
         if (shot.iso_speed > 0)
             info.iso = QString::number(qRound(shot.iso_speed));
         if (shot.aperture > 0)
@@ -220,8 +222,9 @@ PhotoInfo readPhotoInfo(const QString &path)
             const auto item = exif.findKey(Exiv2::ExifKey(key));
             return item == exif.end() ? QString() : QString::fromStdString(item->print(&exif));
         };
-        info.camera = value("Exif.Image.Make") + " " + value("Exif.Image.Model");
+        info.camera = cameraText(value("Exif.Image.Make"), value("Exif.Image.Model"));
         info.lens = value("Exif.Photo.LensModel");
+        info.taken = exifDateText(value("Exif.Photo.DateTimeOriginal"));
         info.iso = value("Exif.Photo.ISOSpeedRatings");
         info.aperture = value("Exif.Photo.FNumber");
         info.shutter = value("Exif.Photo.ExposureTime");
@@ -400,20 +403,24 @@ QString details(const QString &path)
 {
     const QFileInfo file(path);
     const auto size = QImageReader(path).size();
-    QStringList lines{file.fileName(), QLocale().formattedDataSize(file.size()),
-                      QLocale().toString(file.lastModified(), QLocale::ShortFormat)};
-    if (!size.isEmpty())
-        lines << QString("%1 × %2").arg(size.width()).arg(size.height());
     const auto info = readPhotoInfo(path);
+    QStringList lines{file.fileName()};
     auto add = [&lines](const QString &label, const QString &text) {
         if (!text.trimmed().isEmpty())
             lines << label + "  " + text.trimmed();
     };
+    if (info.taken.isEmpty())
+        add("Modified", dateText(file.lastModified()));
+    else
+        add("Taken", info.taken);
+    if (!size.isEmpty())
+        add("Pixels", QString("%1 × %2").arg(size.width()).arg(size.height()));
+    add("Size", QLocale().formattedDataSize(file.size(), 1, QLocale::DataSizeSIFormat));
     add("Camera", info.camera);
     add("Lens", info.lens);
-    add("ISO", info.iso);
-    add("Aperture", info.aperture);
     add("Shutter", info.shutter);
+    add("Aperture", info.aperture);
+    add("ISO", info.iso);
     add("GPS", info.gps);
     return lines.join('\n');
 }

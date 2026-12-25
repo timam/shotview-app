@@ -5,6 +5,8 @@
 #include "platform/macos/defaultviewer.h"
 #endif
 
+#include <algorithm>
+
 #include <QBuffer>
 #include <QDate>
 #include <QImageReader>
@@ -947,10 +949,10 @@ private slots:
         QTRY_VERIFY(!session->busy());
         QCOMPARE(session->fileName(), "2.jpg");
         QTest::keyClick(window, Qt::Key_I);
-        QTRY_VERIFY(window->property("modalOpen").toBool());
+        QVERIFY(window->property("infoShown").toBool());
         QVERIFY(session->details().contains("2.jpg"));
         QTest::keyClick(window, Qt::Key_Escape);
-        QTRY_VERIFY(!window->property("modalOpen").toBool());
+        QVERIFY(!window->property("infoShown").toBool());
         session->setInterval(1);
         QTest::keyClick(window, Qt::Key_Space);
         QVERIFY(session->playing());
@@ -1005,6 +1007,55 @@ private slots:
         QTRY_VERIFY(settings->property("area").toRectF().isEmpty());
     }
 
+    void photoInfo()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        for (const auto name : {"1.jpg", "2.jpg"})
+            QVERIFY(replaceFile(folder.filePath(name), first));
+        open(folder.filePath("1.jpg"));
+        QTRY_COMPARE(session->count(), 2);
+        // The opening screen has a viewport of its own.
+        const auto views = window->findChildren<Viewport *>();
+        const auto found = std::ranges::find(views, session->imageSize(), &Viewport::source);
+        auto *view = found == views.end() ? nullptr : *found;
+        auto *info = window->findChild<QQuickItem *>("photoInfo");
+        const auto *name = window->findChild<QQuickItem *>("infoName");
+        QVERIFY(view && info && name);
+        desktop.reset(); // Lets the window take a size of its own.
+        window->setGeometry({{}, QSize(1200, 800)});
+        QTRY_COMPARE(view->surface(), QSize(1200, 800));
+        const auto place = view->center();
+        QTest::keyClick(window, Qt::Key_I);
+        QTRY_VERIFY(info->isVisible() && info->isEnabled());
+        // This small photo leaves enough room, so it stays in place.
+        QCOMPARE(view->center(), place);
+        // The photo's right edge stays clear of its details.
+        QVERIFY(view->center().x() + view->source().width() * view->scale() / 2 < info->x());
+        QTRY_COMPARE(name->property("text").toString(), "1.jpg");
+        // The details follow the photo.
+        QTest::keyClick(window, Qt::Key_Right);
+        QTRY_COMPARE(name->property("text").toString(), "2.jpg");
+        QVERIFY(window->property("infoShown").toBool());
+        // A click on them doesn't close the viewer, as one on the backdrop does.
+        QSignalSpy close(session.get(), &ViewerSession::closeRequested);
+        QTest::mouseClick(window, Qt::LeftButton, {}, info->mapToScene({40, info->height() - 4}).toPoint());
+        QCOMPARE(close.count(), 0);
+        window->grabWindow(); // New lines take their places with the next frame.
+        click("infoClose");
+        QVERIFY(!window->property("infoShown").toBool());
+        QCOMPARE(view->center(), place);
+        QTRY_VERIFY(!info->isVisible());
+        QTest::keyClick(window, Qt::Key_I);
+        QTest::keyClick(window, Qt::Key_I);
+        QVERIFY(!window->property("infoShown").toBool());
+        // A small window shows them below the photo.
+        QTest::keyClick(window, Qt::Key_I);
+        window->resize(600, 800);
+        QTRY_VERIFY(window->property("infoBelow").toBool());
+        QTRY_VERIFY(view->center().y() + view->source().height() * view->scale() / 2 < info->y());
+    }
+
     void confirmAndCancelTrash()
     {
         QTemporaryDir folder;
@@ -1016,14 +1067,25 @@ private slots:
         QTRY_VERIFY(window->property("modalOpen").toBool());
         if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"))
             QVERIFY(window->grabWindow().save("confirm-trash.png"));
+        // Neither Space nor a click beside the question answers yes, and Escape works from anywhere.
+        QTest::keyClick(window, Qt::Key_Space);
+        QVERIFY(window->property("asking").toBool());
+        QVERIFY(!session->playing());
+        QTest::keyClick(window, Qt::Key_Tab);
+        QTest::keyClick(window, Qt::Key_Tab);
         QTest::keyClick(window, Qt::Key_Escape);
-        QTRY_VERIFY(!window->property("modalOpen").toBool());
+        QVERIFY(!window->property("modalOpen").toBool());
+        QTest::keyClick(window, Qt::Key_Backspace);
+        click("keepPhoto");
+        QVERIFY(!window->property("asking").toBool());
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QTest::mouseClick(window, Qt::LeftButton, {}, {5, window->height() / 2});
+        QVERIFY(!window->property("asking").toBool());
         QCOMPARE(contents(path), first);
         if (qEnvironmentVariableIntValue("SHOTVIEW_TEST_TRASH") == 1) {
             QCOMPARE(session->path(), path);
             QTest::keyClick(window, Qt::Key_Delete);
             QTRY_VERIFY(window->property("modalOpen").toBool());
-            // Return confirms even though Cancel has focus, as in a macOS dialog.
             QTest::keyClick(window, Qt::Key_Return);
             QTRY_COMPARE(session->count(), 0);
             QVERIFY(!QFile::exists(path));

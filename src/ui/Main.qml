@@ -23,9 +23,16 @@ ApplicationWindow {
     readonly property bool narrow: width <= 740
     readonly property bool shortWindow: height <= 530
     readonly property int edge: narrow ? 14 : Math.max(18, Math.min(46, width * .0235))
-    readonly property bool modalOpen: collections.visible || options.visible || article.visible || confirm.visible || files.visible || folders.visible || settings.visible || about.visible
+    readonly property bool modalOpen: collections.visible || options.visible || asking || files.visible || folders.visible || settings.visible || about.visible
     readonly property string trashLabel: Qt.platform.os === "windows" ? qsTr("Move to Recycle Bin") : qsTr("Move to Trash")
     property bool grid: false
+    // The photo's details stand beside it. A small window has room for them only below.
+    property bool info: false
+    readonly property bool infoShown: info && hasPhoto && !grid
+    readonly property bool infoBelow: width < 900 && height >= 620
+    // The photo that waits for a yes before it goes to the Trash.
+    property string trashTarget
+    readonly property bool asking: trashTarget !== ""
     property MacMenuBar nativeMenu
     readonly property bool stripOnOpen: session.filmstripOnOpen
     property bool strip: stripOnOpen
@@ -38,7 +45,10 @@ ApplicationWindow {
 
     function switchGrid() {
         pause();
+        if (asking)
+            answerTrash(false);
         view.fit();
+        info = false;
         grid = !grid;
         stage.forceActiveFocus();
     }
@@ -55,6 +65,7 @@ ApplicationWindow {
 
     function showSettings() {
         pause();
+        info = false;
         settings.following = true;
         settings.open();
     }
@@ -72,6 +83,8 @@ ApplicationWindow {
     function toggleFit() {
         if (hasPhoto && !grid && !session.playing)
             fitToScreen = !fitToScreen;
+        if (fitToScreen)
+            info = false;
     }
 
     function askForTrash() {
@@ -82,13 +95,25 @@ ApplicationWindow {
             session.trash();
             return;
         }
-        confirm.targetPath = currentPath;
-        confirm.open();
+        defaultViewer?.closeOffer();
+        trashTarget = currentPath;
+    }
+
+    function answerTrash(yes: bool) {
+        const target = trashTarget;
+        trashTarget = "";
+        stage.forceActiveFocus();
+        if (yes && target === currentPath && !session.busy)
+            session.trash();
     }
 
     function showInfo() {
         pause();
-        article.open();
+        fitToScreen = false;
+        if (!info)
+            view.fit();
+        info = !info;
+        stage.forceActiveFocus();
     }
 
     minimumWidth: 440
@@ -123,20 +148,24 @@ ApplicationWindow {
             view.fit();
         if (options.visible)
             options.close();
-        if (confirm.visible)
-            confirm.close();
+        if (asking)
+            answerTrash(false);
     }
-    onZoomedChanged: session.zoomed(zoomed)
+    onZoomedChanged: {
+        session.zoomed(zoomed);
+        if (zoomed)
+            info = false;
+    }
 
     Connections {
         target: window.session
         function onViewerRequested() {
             window.grid = false;
             window.strip = window.session.filmstripOnOpen;
-            confirm.close();
+            window.trashTarget = "";
+            window.info = false;
             options.close();
             collections.close();
-            article.close();
             view.fit();
             stage.forceActiveFocus();
         }
@@ -157,6 +186,7 @@ ApplicationWindow {
         filmstrip: window.strip
         idleDelay: window.session.hideControlsAfter * 1000
         nativeMenuInset: window.nativeMenus ? Math.max(12, stage.SafeArea.margins.top) : -1
+        aside: !window.infoShown ? Qt.size(0, 0) : window.infoBelow ? Qt.size(0, details.height + 20) : Qt.size(details.width + view.sideMargin + (window.narrow ? 24 : 56), 0)
         pinned: window.modalOpen || window.grid || !window.hasPhoto || topBar.held || playBar.held || closeBar.held || dock.held
     }
 
@@ -284,7 +314,7 @@ ApplicationWindow {
         anchors.fill: parent
         focus: true
         // A slideshow plays on solid black, whatever the Dim setting.
-        color: window.session.playing ? "black" : Qt.rgba(0.051, 0.055, 0.075, window.session.dim / 100)
+        color: window.session.playing ? "black" : Qt.rgba(0.051, 0.055, 0.075, (window.infoShown ? 100 : window.session.dim) / 100)
         Behavior on color {
             enabled: !window.session.reducedMotion
             ColorAnimation {
@@ -293,6 +323,11 @@ ApplicationWindow {
         }
 
         Keys.onPressed: event => {
+            if (window.asking && event.key === Qt.Key_Escape) {
+                window.answerTrash(false);
+                event.accepted = true;
+                return;
+            }
             if (window.modalOpen || (event.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.AltModifier)))
                 return;
             if (window.nativeMenus && window.nativeMenu?.owns(event.key, event.modifiers))
@@ -305,6 +340,8 @@ ApplicationWindow {
                     break;
                 if (window.session.error)
                     window.session.clearError();
+                else if (window.infoShown)
+                    window.info = false;
                 else if (window.offerStep === "ask" || window.offerStep === "done")
                     window.defaultViewer.closeOffer();
                 else if (window.session.playing)
@@ -486,7 +523,7 @@ ApplicationWindow {
                 onActiveChanged: {
                     if (active) {
                         swipe = !window.zoomed && centroid.device.type === PointerDevice.TouchScreen;
-                        movingPhoto = !swipe && stage.overImage(centroid.pressPosition.x, centroid.pressPosition.y);
+                        movingPhoto = !swipe && !window.infoShown && stage.overImage(centroid.pressPosition.x, centroid.pressPosition.y);
                         return;
                     }
                     movingPhoto = false;
@@ -505,6 +542,8 @@ ApplicationWindow {
                     }
                 }
                 onTapped: (eventPoint, button) => {
+                    if (window.asking)
+                        return window.answerTrash(false);
                     if (!onPhoto && !stage.overImage(eventPoint.position.x, eventPoint.position.y))
                         window.session.closeViewer();
                     else if (!window.zoomed || point.device.type === PointerDevice.TouchScreen)
@@ -716,7 +755,7 @@ ApplicationWindow {
         // macOS has no viewer header, so play and share sit top-left, mirroring favorite and close.
         Bar {
             id: playBar
-            shown: window.nativeMenus && requested && window.hasPhoto && !window.grid && !settings.visible
+            shown: window.nativeMenus && requested && window.hasPhoto && !window.grid && !settings.visible && !window.infoShown
             x: window.edge - 9
             y: closeBar.y
             width: leftRow.width
@@ -738,8 +777,8 @@ ApplicationWindow {
         // macOS has no viewer header, so favorite and close sit below where the menu bar appears.
         Bar {
             id: closeBar
-            // Preferences has its own ×.
-            shown: window.nativeMenus && requested && !settings.visible
+            // Preferences and the details have their own ×.
+            shown: window.nativeMenus && requested && !settings.visible && !window.infoShown
             x: parent.width - width - window.edge + 9
             y: Math.max(view.nativeMenuInset, 28) + 6
             width: closeRow.width
@@ -775,9 +814,9 @@ ApplicationWindow {
             side: Viewport.Bottom
             // Stays while it asks about the default viewer, even when the pointer rests.
             // Preferences puts its own frames in the filmstrip's place.
-            shown: !window.grid && window.hasPhoto && !settings.visible && (requested || (window.offerStep && !window.zoomed))
-            // Places the filmstrip moves aside for that question.
-            property real parted: window.offerStep === "ask" ? 2 : window.offerStep ? 1 : 0
+            shown: !window.grid && window.hasPhoto && !settings.visible && (requested || window.asking || (window.offerStep && !window.zoomed))
+            // Places the filmstrip moves aside for a question.
+            property real parted: window.asking ? trashOffer.spread : window.offerStep === "ask" ? 2 : window.offerStep ? 1 : 0
             Behavior on parted {
                 enabled: !window.session.reducedMotion
                 NumberAnimation {
@@ -1006,7 +1045,7 @@ ApplicationWindow {
             FolderOffer {
                 id: folderOffer
                 objectName: "seeTheRest"
-                visible: filmFrame.opening || (window.session.folderDenied && !window.session.folderPending)
+                visible: !window.asking && (filmFrame.opening || (window.session.folderDenied && !window.session.folderPending))
                 enabled: !filmFrame.opening
                 x: filmFrame.opening ? filmFrame.leftEdge : (dock.width - width) / 2
                 width: filmFrame.opening ? filmFrame.rightEdge - filmFrame.leftEdge : implicitWidth
@@ -1046,6 +1085,19 @@ ApplicationWindow {
                 }
             }
 
+            TrashOffer {
+                id: trashOffer
+                objectName: "trashOffer"
+                x: Math.max(window.edge, Math.min(dock.width - window.edge - width, defaultOffer.x + (defaultOffer.width - width) / 2))
+                y: defaultOffer.y
+                thumbnail: window.session.thumbnail
+                target: window.trashTarget
+                parted: dock.parted
+                stride: film.stride
+                onAccepted: window.answerTrash(true)
+                onClosed: window.answerTrash(false)
+            }
+
             Row {
                 id: toolbar
                 visible: !window.session.folderPending && !window.session.folderDenied && window.offerStep !== "waiting"
@@ -1053,7 +1105,7 @@ ApplicationWindow {
                 // Previous and next sit at the filmstrip's ends, or side by side when it is hidden or above.
                 x: (dock.width - width) / 2
                 y: dock.rowCenter - height / 2
-                spacing: film.visible && !dock.stacked ? 3 * film.stride + (film.width - 3 * film.stride) * filmFrame.spread + 2 * film.growth * film.stride + 16 : defaultOffer.visible && !dock.stacked ? defaultOffer.width + 16 : 4
+                spacing: film.visible && !dock.stacked ? 3 * film.stride + (film.width - 3 * film.stride) * filmFrame.spread + 2 * film.growth * film.stride + 16 : (defaultOffer.visible || trashOffer.visible) && !dock.stacked ? (trashOffer.visible ? trashOffer : defaultOffer).width + 16 : 4
                 StepButton {
                     direction: -1
                 }
@@ -1062,6 +1114,25 @@ ApplicationWindow {
                 }
             }
         }
+        PhotoDetails {
+            id: details
+            objectName: "photoInfo"
+            shown: window.infoShown
+            details: window.session.details
+            fileName: window.session.fileName
+            loading: window.session.busy
+            animate: !window.session.reducedMotion
+            compact: window.infoBelow || window.height < 620
+            maxHeight: window.infoBelow ? stage.height * .45 : stage.height - 2 * (view.dockHeight + 10)
+            width: window.infoBelow ? Math.min(stage.width - 48, 560) : Math.min(360, stage.width * (window.narrow ? .45 : .36))
+            x: window.infoBelow ? (stage.width - width) / 2 : stage.width - view.sideMargin - width
+            y: window.infoBelow ? stage.height - view.dockHeight - 10 - height : (stage.height - height) / 2
+            onClosed: {
+                window.info = false;
+                stage.forceActiveFocus();
+            }
+        }
+
         Toast {
             id: toast
             objectName: "toast"
@@ -1328,140 +1399,6 @@ ApplicationWindow {
                 glyph: "close"
                 text: qsTr("Close viewer")
                 onClicked: window.session.closeViewer()
-            }
-        }
-    }
-
-    Panel {
-        id: article
-        width: Math.min(window.width * .92, 340)
-        height: Math.min(window.height * .78, body.implicitHeight + 96)
-        x: window.width - window.edge - width
-        y: Math.max(48, topBar.height)
-        padding: 20
-        contentItem: Item {
-            Caption {
-                text: qsTr("Photo info")
-                font.pixelSize: 17
-                font.weight: Font.DemiBold
-                y: 7
-            }
-            PhotoButton {
-                anchors.right: parent.right
-                glyph: "close"
-                hint: qsTr("Close")
-                onClicked: article.close()
-            }
-            ScrollView {
-                anchors.fill: parent
-                anchors.topMargin: 46
-                clip: true
-                TextArea {
-                    id: body
-                    readOnly: true
-                    selectByMouse: true
-                    color: "#eeeef2"
-                    font.pixelSize: 14
-                    textFormat: TextEdit.PlainText
-                    wrapMode: TextEdit.Wrap
-                    text: window.session.details || window.session.fileName
-                }
-            }
-        }
-    }
-
-    component DialogButton: Button {
-        id: button
-        property bool accent: false
-        implicitWidth: Math.max(96, implicitContentWidth + 36)
-        implicitHeight: 34
-        padding: 0
-        font.pixelSize: 14
-        font.weight: accent ? Font.DemiBold : Font.Medium
-        font.letterSpacing: -.15
-        opacity: enabled ? 1 : .4
-        background: Rectangle {
-            radius: 2
-            color: button.accent ? (button.down ? "#e6b578" : button.hovered ? "#ffd59e" : "#ffc985") : button.down ? "#33ffffff" : button.hovered ? "#26ffffff" : "#1affffff"
-            border.color: button.visualFocus ? (button.accent ? "white" : "#ffc985") : "transparent"
-        }
-        contentItem: Text {
-            text: button.text
-            font: button.font
-            color: button.accent ? "#1c140a" : "#f2f2f2"
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
-    }
-
-    Panel {
-        id: confirm
-        property string targetPath
-        readonly property var parts: targetPath.split(/[\\/]/)
-        readonly property bool recycle: Qt.platform.os === "windows"
-        width: Math.min(440, window.width - 32)
-        anchors.centerIn: parent
-        padding: 24
-        closePolicy: Popup.CloseOnEscape
-        onOpened: cancel.forceActiveFocus()
-        // Matches Preferences: slightly see-through, while menus and tooltips stay solid.
-        background: Rectangle {
-            color: "#e6101012"
-            radius: 4
-            border.color: "#17ffffff"
-        }
-        contentItem: Column {
-            spacing: 0
-            // Return answers with the highlighted action, as in a macOS dialog; Esc cancels.
-            Keys.onReturnPressed: confirmTrash.clicked()
-            Keys.onEnterPressed: confirmTrash.clicked()
-            Text {
-                width: parent.width
-                text: (confirm.recycle ? qsTr("Move “%1” to the Recycle Bin?") : qsTr("Move “%1” to the Trash?")).arg(confirm.parts[confirm.parts.length - 1])
-                color: "white"
-                font.pixelSize: 20
-                font.weight: Font.DemiBold
-                font.letterSpacing: -.4
-                lineHeight: 1.15
-                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-                maximumLineCount: 3
-                elide: Text.ElideMiddle
-                textFormat: Text.PlainText
-            }
-            Text {
-                width: parent.width
-                topPadding: 8
-                // The folder's name says where it came from without exposing the whole path.
-                text: (confirm.recycle ? qsTr("From “%1”. You can restore it from the Recycle Bin.") : qsTr("From “%1”. You can put it back from the Trash.")).arg(confirm.parts[confirm.parts.length - 2] ?? "")
-                color: "#8cffffff"
-                font.pixelSize: 13
-                font.letterSpacing: -.08
-                lineHeight: 1.3
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
-            }
-            Row {
-                anchors.right: parent.right
-                topPadding: 22
-                spacing: 8
-                DialogButton {
-                    id: cancel
-                    text: qsTr("Cancel")
-                    onClicked: confirm.close()
-                }
-                DialogButton {
-                    id: confirmTrash
-                    objectName: "confirmTrash"
-                    accent: true
-                    text: window.trashLabel
-                    enabled: window.currentPath === confirm.targetPath && !window.session.busy
-                    onClicked: {
-                        if (!enabled)
-                            return;
-                        confirm.close();
-                        window.session.trash();
-                    }
-                }
             }
         }
     }
