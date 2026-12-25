@@ -8,6 +8,7 @@
 #include <QRectF>
 #include <QWindow>
 #include <QCache>
+#include <QFileInfo>
 #include <QSet>
 #include <QSettings>
 #include <QThreadPool>
@@ -188,6 +189,9 @@ private:
     void sendRowChanged();
 
     FavoritesStore m_stars;
+    // In the macOS sandbox, Qt gives access to an opened photo only while one of its file objects
+    // exists. LibRaw and Image I/O read the photo without Qt, so keep one.
+    QFileInfo m_opened;
     QSettings m_settings;
     QList<Photo> m_photos;
     QHash<QString, int> m_angles;

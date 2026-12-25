@@ -252,6 +252,7 @@ void ViewerSession::openPath(const QString &file)
     emit viewerRequested();
     m_onlyStars = m_folderDenied = false;
     m_folder = info.absolutePath();
+    m_opened = info;
     if (info.isFile())
         rememberFolder();
     resetAlbum({Photo(info.absoluteFilePath())}, 0);
