@@ -14,7 +14,8 @@ bool sandboxed();
 // Returns whether it can be listed. A saved permission also covers the folders inside it.
 // macOS may ask the user about Downloads, which blocks the calling thread until they answer.
 bool claimFolderAccess(const QString &folder, bool chosen = false);
-// Opens the macOS window that gives access to the home folder, or to the drive the folder is on.
+// Opens the macOS window that gives access to Desktop, Documents or Downloads if the folder is there,
+// otherwise to the home folder or the folder’s drive.
 // Passes the folder the user allowed, or an empty URL when they cancel.
 void chooseFolderAccess(QWindow *window, const QString &folder, std::function<void(QUrl)> done);
 #else

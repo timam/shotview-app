@@ -113,6 +113,15 @@ void chooseFolderAccess(QWindow *window, const QString &folder, std::function<vo
     const auto text = [](const char *source) { return QCoreApplication::translate("FolderAccess", source); };
     auto start = userHome();
     auto message = text("Allow your home folder once. ShotView won’t ask again for any folder inside it.");
+    // macOS guards these separately, so allowing the home folder doesn't cover them for good.
+    for (const auto *name : {"Desktop", "Documents", "Downloads"}) {
+        const QString guarded = start + '/' + name;
+        if (!start.isEmpty() && contains(guarded, folder)) {
+            start = guarded;
+            message = text("Allow your %1 folder once. ShotView won’t ask again for any folder inside it.").arg(name);
+            break;
+        }
+    }
     if (start.isEmpty() || !contains(start, folder)) {
         const bool drive = folder.startsWith("/Volumes/");
         start = drive ? folder.section('/', 0, 2) : folder;

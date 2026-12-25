@@ -68,7 +68,7 @@ In the sandbox, opening one photo doesn’t give ShotView access to the others b
 
 - **Pictures:** the app has permission, so the filmstrip shows every photo.
 - **Downloads:** macOS asks once.
-- **Anywhere else:** the filmstrip shows **SEE THE REST** between face-down prints. It opens a macOS window on the home folder, or on the drive the photo is on. ShotView remembers the folder you allow and the folders inside it.
+- **Anywhere else:** the filmstrip shows **SEE THE REST** between face-down prints. It opens a macOS window on Desktop or Documents if the photo is there, otherwise on the home folder or the photo’s drive. ShotView remembers the folder you allow and the folders inside it.
 
 For a build to upload, set the variables below. The command then creates `build/ShotView-AppStore.pkg`.
 
