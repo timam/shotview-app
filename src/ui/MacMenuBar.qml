@@ -272,8 +272,8 @@ MenuBar {
             onTriggered: bar.session.toggleFavorite()
         }
         Action {
-            text: qsTr("Switch RAW / JPEG")
-            enabled: bar.viewing && bar.session.paired
+            text: qsTr("Switch RAW / %1").arg(bar.session.pair || "JPEG")
+            enabled: bar.viewing && bar.session.pair !== ""
             onTriggered: bar.session.switchPair()
         }
         Action {

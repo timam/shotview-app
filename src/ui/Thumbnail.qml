@@ -7,7 +7,7 @@ AbstractButton {
     required property string thumbnail
     required property string fileName
     required property bool favorite
-    required property bool paired
+    required property string pair
     required property int index
     required property bool selected
     property bool small: false
@@ -20,7 +20,7 @@ AbstractButton {
     topPadding: small ? topInset + frame : 9
     bottomPadding: small ? bottomInset + frame : 9
     focusPolicy: Qt.NoFocus
-    Accessible.name: fileName + (favorite ? qsTr(", favorite") : "") + (paired ? qsTr(", RAW and JPEG") : "")
+    Accessible.name: fileName + (favorite ? qsTr(", favorite") : "") + (pair ? qsTr(", RAW and %1").arg(pair) : "")
     Accessible.selected: selected
     ToolTip {
         visible: !tile.small && tile.hovered
@@ -54,11 +54,11 @@ AbstractButton {
             sourceSize: tile.small ? Qt.size(14, 14) : Qt.size(20, 20)
         }
         Text {
-            visible: tile.paired
+            visible: tile.pair !== ""
             anchors.margins: 4
             anchors.left: parent.left
             anchors.top: parent.top
-            text: "R+J"
+            text: "R+" + tile.pair.charAt(0)
             color: "white"
             font.pixelSize: 11
             style: Text.Outline

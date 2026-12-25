@@ -478,23 +478,22 @@ private slots:
         QCOMPARE(provider->requestImage("current/test", nullptr, {}).size(), session.imageSize());
     }
 
-    void groupOnlyRawWithJpeg()
+    void stackRawBehindItsPhoto()
     {
         QTemporaryDir dir;
-        for (const auto suffix : {"jpg", "hif", "crw"}) {
-            QFile file(dir.filePath(QString("test.") + suffix));
+        // Only the JPEG takes the RAW when a camera saved an HEIC too.
+        for (const auto name : {"both.jpg", "both.hif", "both.crw", "heic.HEIC", "heic.CR3", "hif.hif",
+                                "hif.nef", "heif.heif", "heif.arw", "alone.dng", "alone.png", "plain.heic"}) {
+            QFile file(dir.filePath(name));
             QVERIFY(file.open(QFile::WriteOnly));
         }
-        const auto photos = scanFolder(dir.path(), 0, true, false, {});
-        QCOMPARE(photos.size(), 2);
-        for (const auto &photo : photos) {
-            if (photo.path.endsWith(".hif"))
-                QVERIFY(photo.alternate.isEmpty());
-            else {
-                QVERIFY(photo.path.endsWith(".jpg"));
-                QVERIFY(photo.alternate.endsWith(".crw"));
-            }
-        }
+        QStringList stacked;
+        for (const auto &photo : scanFolder(dir.path(), 0, true, false, {}))
+            stacked += QFileInfo(photo.path).fileName() + ' ' + QFileInfo(photo.alternate).fileName() + ' ' + photo.pair();
+        QCOMPARE(stacked, (QStringList{"alone.dng  ", "alone.png  ", "both.hif  ", "both.jpg both.crw JPEG",
+                                       "heic.HEIC heic.CR3 HEIC", "heif.heif heif.arw HEIC", "hif.hif hif.nef HEIC",
+                                       "plain.heic  "}));
+        QCOMPARE(scanFolder(dir.path(), 0, false, false, {}).size(), 12);
     }
 
     void groupedTarget()
@@ -503,10 +502,11 @@ private slots:
         ViewerSession s;
         s.setGroupRaw(true);
         s.openPath(path("img2.jpg"));
-        QTRY_VERIFY(s.paired());
+        QTRY_COMPARE(s.pair(), "JPEG");
         QCOMPARE(s.count(), 3);
         s.switchPair();
         QCOMPARE(s.fileName(), "img2.cr2");
+        QCOMPARE(s.pair(), "JPEG");
         s.switchPair();
         QCOMPARE(s.fileName(), "img2.jpg");
         s.setGroupRaw(false);

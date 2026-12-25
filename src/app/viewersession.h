@@ -46,7 +46,7 @@ class ViewerSession : public QAbstractListModel
     Q_PROPERTY(int rotation READ rotation NOTIFY stateChanged)
     Q_PROPERTY(bool favorite READ favorite NOTIFY stateChanged)
     Q_PROPERTY(bool favoritesOnly READ favoritesOnly NOTIFY stateChanged)
-    Q_PROPERTY(bool paired READ paired NOTIFY stateChanged)
+    Q_PROPERTY(QString pair READ pair NOTIFY stateChanged)
     Q_PROPERTY(bool playing READ playing NOTIFY stateChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
     Q_PROPERTY(bool canSave READ canSave NOTIFY stateChanged)
@@ -82,7 +82,8 @@ public:
     QString folderName() const;
     QStringList recentFolders() const;
     QString fileName() const;
-    QString thumbnail() const;
+    QString thumbnail() const { return thumbnailAt(m_index); }
+    Q_INVOKABLE QString thumbnailAt(int row) const;
     QString imageSource() const { return m_source; }
     QString details() const { return m_details; }
     QString error() const { return m_error; }
@@ -93,7 +94,7 @@ public:
     int rotation() const { return m_index < 0 ? 0 : m_angles.value(m_photos.at(m_index).key()); }
     bool favorite() const { return m_stars.paths.contains(path()); }
     bool favoritesOnly() const { return m_onlyStars; }
-    bool paired() const;
+    QString pair() const { return m_index < 0 ? QString() : m_photos.at(m_index).pair(); }
     bool playing() const { return m_timer.isActive(); }
     bool busy() const { return m_busy; }
     bool canSave() const;

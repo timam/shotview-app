@@ -8,7 +8,14 @@
 #include <QPointer>
 #include <QSettings>
 
-std::optional<DefaultViewer::Formats> DefaultViewer::availableFormats() const
+namespace {
+bool isRaw(const QString &identifier)
+{
+    return [[UTType typeWithIdentifier:identifier.toNSString()] conformsToType:UTTypeRAWImage];
+}
+}
+
+std::optional<DefaultViewer::Available> DefaultViewer::availableFormats() const
 {
     NSBundle *bundle = NSBundle.mainBundle;
     NSArray *documents = [bundle objectForInfoDictionaryKey:@"CFBundleDocumentTypes"];
@@ -16,7 +23,7 @@ std::optional<DefaultViewer::Formats> DefaultViewer::availableFormats() const
     if (!identifiers.count || !bundle.bundleIdentifier)
         return std::nullopt;
 
-    Formats formats;
+    Available available;
     bool recognized = false;
     for (NSString *identifier in identifiers) {
         UTType *type = [UTType typeWithIdentifier:identifier];
@@ -24,21 +31,34 @@ std::optional<DefaultViewer::Formats> DefaultViewer::availableFormats() const
             continue;
         recognized = true;
         NSURL *url = [NSWorkspace.sharedWorkspace URLForApplicationToOpenContentType:type];
-        if (url && [[NSBundle bundleWithURL:url].bundleIdentifier isEqual:bundle.bundleIdentifier])
-            continue;
+        const bool own = url && [[NSBundle bundleWithURL:url].bundleIdentifier isEqual:bundle.bundleIdentifier];
+        Formats &formats = own ? available.own : available.others;
 
         QString label = QString::fromNSString(type.preferredFilenameExtension).toUpper();
         if (label == "JPG")
             label = "JPEG";
         if (label == "TIF")
             label = "TIFF";
-        if (label.isEmpty() || formats.contains(label))
+        if (label.isEmpty() || available.own.contains(label) || available.others.contains(label))
             label = QString::fromNSString(identifier);
         formats.insert(label, QString::fromNSString(identifier));
     }
     if (!recognized)
         return std::nullopt;
-    return formats;
+    return available;
+}
+
+QStringList DefaultViewer::rawFormats() const
+{
+    QStringList raw;
+    for (const auto *formats : {&m_formats, &m_defaults}) {
+        for (const auto &[label, identifier] : formats->asKeyValueRange()) {
+            if (isRaw(identifier))
+                raw.append(label);
+        }
+    }
+    raw.sort();
+    return raw;
 }
 
 DefaultViewer::DefaultViewer(QObject *parent)
@@ -54,7 +74,11 @@ bool DefaultViewer::refresh()
     if (busy())
         return false;
     const auto available = availableFormats();
-    m_formats = available.value_or(Formats{});
+    m_formats = available ? available->others : Formats{};
+    m_defaults = available ? available->own : Formats{};
+    // The default may have changed in Finder since the question appeared.
+    if (m_offer == "ask" && !m_formats.contains(m_offerFormat))
+        m_offer.clear();
     m_status.clear();
     if (!available)
         m_status = tr("Couldn’t check default apps. Try reopening Preferences.");
@@ -66,33 +90,58 @@ bool DefaultViewer::refresh()
 
 void DefaultViewer::makeDefault(const QString &format)
 {
-    const QString identifier = m_formats.value(format);
+    change(format, false);
+}
+
+void DefaultViewer::giveBack(const QString &format)
+{
+    change(format, true);
+    // Someone who takes a format away does not want to be asked about it again.
+    if (busy())
+        QSettings().setValue("defaultOffers/" + format, "closed");
+}
+
+void DefaultViewer::change(const QString &format, bool toPreview)
+{
+    const QString identifier = (toPreview ? m_defaults : m_formats).value(format);
     if (busy() || identifier.isEmpty())
         return;
     // A Finder change since Preferences opened may have made this request unnecessary.
     const auto available = availableFormats();
-    if (!available || available->value(format) != identifier) {
+    if (!available || (toPreview ? available->own : available->others).value(format) != identifier) {
         refresh();
         return;
     }
+    // Choosing the format in Preferences answers the question about it as well.
+    if (m_offer == "ask" && format == m_offerFormat) {
+        QSettings().setValue("defaultOffers/" + format, "closed");
+        m_offer.clear();
+    }
     m_requested = format;
+    m_givingBack = toPreview;
     m_status = tr("Waiting for macOS to confirm %1…").arg(format);
     emit changed();
-    request(identifier);
+    request(identifier, toPreview);
 }
 
-void DefaultViewer::request(const QString &identifier)
+void DefaultViewer::request(const QString &identifier, bool toPreview)
 {
     QPointer<DefaultViewer> viewer(this);
-    UTType *type = [UTType typeWithIdentifier:identifier.toNSString()];
-    [NSWorkspace.sharedWorkspace setDefaultApplicationAtURL:NSBundle.mainBundle.bundleURL
-                                         toOpenContentType:type
-                                         completionHandler:^(NSError *) {
+    const auto done = ^(NSError *) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (viewer)
                 viewer->finished();
         });
-    }];
+    };
+    NSURL *app = toPreview ? [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:@"com.apple.Preview"]
+                           : NSBundle.mainBundle.bundleURL;
+    if (!app) {
+        done(nil);
+        return;
+    }
+    [NSWorkspace.sharedWorkspace setDefaultApplicationAtURL:app
+                                         toOpenContentType:[UTType typeWithIdentifier:identifier.toNSString()]
+                                         completionHandler:done];
 }
 
 void DefaultViewer::finished()
@@ -101,13 +150,17 @@ void DefaultViewer::finished()
     m_requested.clear();
     // Read back the actual default, including when the user declines the system dialog.
     const bool known = refresh();
-    const bool declined = m_formats.contains(format);
-    if (!m_formats.isEmpty()) {
-        m_status = declined ? tr("The default for %1 hasn’t changed.").arg(format)
-                            : tr("ShotView now opens %1 photos by default.").arg(format);
+    const bool own = m_defaults.contains(format);
+    if (known) {
+        if (own == m_givingBack)
+            m_status = tr("The default for %1 hasn’t changed.").arg(format);
+        else if (m_givingBack)
+            m_status = tr("Preview now opens %1 photos by default.").arg(format);
+        else if (!m_formats.isEmpty())
+            m_status = tr("ShotView now opens %1 photos by default.").arg(format);
     }
     if (m_offer == "waiting")
-        m_offer = known && !declined ? "done" : "";
+        m_offer = own ? "done" : "";
     emit changed();
 }
 

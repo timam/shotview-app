@@ -15,6 +15,8 @@ struct Photo {
 
     explicit Photo(const QString &file);
     QString key() const;
+    // The format next to the RAW, JPEG or HEIC. Empty without a pair.
+    QString pair() const;
     bool unchanged() const;
 };
 

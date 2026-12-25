@@ -27,7 +27,9 @@ ApplicationWindow {
     readonly property string trashLabel: Qt.platform.os === "windows" ? qsTr("Move to Recycle Bin") : qsTr("Move to Trash")
     property bool grid: false
     property MacMenuBar nativeMenu
-    property bool strip: session.filmstripOnOpen
+    readonly property bool stripOnOpen: session.filmstripOnOpen
+    property bool strip: stripOnOpen
+    onStripOnOpenChanged: strip = stripOnOpen
 
     function pause() {
         if (session.playing)
@@ -171,6 +173,25 @@ ApplicationWindow {
         id: settings
         session: window.session
         defaultViewer: window.defaultViewer
+        animate: !window.session.reducedMotion
+        picture: emptyViewer.visible ? emptyViewer.photo : window.session.imageSource
+        turn: emptyViewer.visible ? 0 : view.rotation
+        top: window.nativeMenus ? Math.max(view.nativeMenuInset, 28) : 0
+        row: emptyViewer.visible ? emptyViewer.row : dock.y + film.y + film.height / 2
+        photos: emptyViewer.visible ? emptyViewer.photos : [-5, -3, 0, 3, 5].map(away => {
+            const count = window.session.count;
+            return count ? window.session.thumbnailAt((window.session.index + away + 5 * count) % count) : "";
+        })
+        area: {
+            if (emptyViewer.visible)
+                return emptyViewer.area;
+            if (!photo.visible)
+                return Qt.rect(stage.width / 2, stage.height / 2, 0, 0);
+            const turned = view.rotation % 180 !== 0;
+            const width = Math.min(stage.width, turned ? photo.height : photo.width);
+            const height = Math.min(stage.height, turned ? photo.width : photo.height);
+            return Qt.rect(photo.centerX - width / 2, photo.centerY - height / 2, width, height);
+        }
     }
 
     Dialogs.MessageDialog {
@@ -486,10 +507,13 @@ ApplicationWindow {
         }
 
         EmptyViewer {
+            id: emptyViewer
             visible: !window.session.busy && !window.hasPhoto && !window.session.favoritesOnly
-            anchors.centerIn: parent
-            scale: Math.min(1, (stage.height - 2 * view.headerHeight) / height)
-            compact: window.shortWindow
+            anchors.fill: parent
+            defaultViewer: window.defaultViewer
+            header: view.headerHeight
+            wordless: settings.visible
+            dropping: drop.containsDrag
             animate: !window.session.reducedMotion
             onOpenRequested: window.openPhoto()
         }
@@ -671,7 +695,7 @@ ApplicationWindow {
         // macOS has no viewer header, so play and share sit top-left, mirroring favorite and close.
         Bar {
             id: playBar
-            shown: window.nativeMenus && requested && window.hasPhoto && !window.grid
+            shown: window.nativeMenus && requested && window.hasPhoto && !window.grid && !settings.visible
             x: window.edge - 9
             y: closeBar.y
             width: leftRow.width
@@ -693,7 +717,8 @@ ApplicationWindow {
         // macOS has no viewer header, so favorite and close sit below where the menu bar appears.
         Bar {
             id: closeBar
-            shown: window.nativeMenus && requested
+            // Preferences has its own ×.
+            shown: window.nativeMenus && requested && !settings.visible
             x: parent.width - width - window.edge + 9
             y: Math.max(view.nativeMenuInset, 28) + 6
             width: closeRow.width
@@ -728,7 +753,8 @@ ApplicationWindow {
             anchors.bottom: parent.bottom
             side: Viewport.Bottom
             // Stays while it asks about the default viewer, even when the pointer rests.
-            shown: !window.grid && window.hasPhoto && (requested || (window.offerStep && !window.zoomed))
+            // Preferences puts its own frames in the filmstrip's place.
+            shown: !window.grid && window.hasPhoto && !settings.visible && (requested || (window.offerStep && !window.zoomed))
             // Places the filmstrip moves aside for that question.
             property real parted: window.offerStep === "ask" ? 2 : window.offerStep ? 1 : 0
             Behavior on parted {
@@ -1008,6 +1034,7 @@ ApplicationWindow {
             onTriggered: window.defaultViewer.offerFor(window.currentPath)
         }
         DropArea {
+            id: drop
             anchors.fill: parent
             enabled: !window.modalOpen
             onEntered: drag => drag.accepted = drag.hasUrls
@@ -1018,7 +1045,7 @@ ApplicationWindow {
                 }
             }
             Rectangle {
-                visible: parent.containsDrag
+                visible: parent.containsDrag && !emptyViewer.visible
                 anchors.fill: parent
                 anchors.margins: 14
                 radius: 4
@@ -1203,8 +1230,8 @@ ApplicationWindow {
                 }
             }
             MenuAction {
-                visible: !window.grid && window.session.paired
-                text: qsTr("Switch RAW / JPEG")
+                visible: !window.grid && window.session.pair !== ""
+                text: qsTr("Switch RAW / %1").arg(window.session.pair)
                 onClicked: {
                     options.close();
                     window.session.switchPair();

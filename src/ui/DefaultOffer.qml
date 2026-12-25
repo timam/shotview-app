@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
 
 // One quiet question where the filmstrip parts. It leaves by itself when ignored.
 Item {
@@ -129,56 +128,13 @@ Item {
         Accessible.name: qsTr("%1 photos now open in ShotView").arg(offer.chosen)
     }
 
-    Menu {
+    FormatMenu {
         id: menu
         objectName: "chooseDefaultMenu"
+        prefix: "chooseDefaultOption"
         y: -height - 6
-        width: 120
-        height: Math.min(implicitHeight, 8 * 28 + topPadding + bottomPadding)
-        verticalPadding: 6
-        horizontalPadding: 1
-        popupType: Popup.Item
-        background: Rectangle {
-            color: "#f01b1c20"
-            border.color: "#33ffffff"
-        }
-        Instantiator {
-            model: offer.choices
-            delegate: MenuItem {
-                id: option
-                required property int index
-                required property string modelData
-                objectName: "chooseDefaultOption" + index
-                implicitHeight: 28
-                text: modelData
-                onTriggered: offer.chosen = modelData
-                background: Rectangle {
-                    color: option.highlighted ? "#24ffffff" : "transparent"
-                }
-                contentItem: Text {
-                    text: option.text
-                    textFormat: Text.PlainText
-                    color: "white"
-                    font.family: offer.typeface
-                    font.pixelSize: 11
-                    font.weight: Font.Medium
-                    font.letterSpacing: 1
-                    leftPadding: 6
-                    verticalAlignment: Text.AlignVCenter
-                    Rectangle {
-                        visible: option.modelData === offer.chosen
-                        anchors.right: parent.right
-                        anchors.rightMargin: 8
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 5
-                        height: 5
-                        radius: 2.5
-                        color: "white"
-                    }
-                }
-            }
-            onObjectAdded: (index, item) => menu.insertItem(index, item)
-            onObjectRemoved: (index, item) => menu.removeItem(item)
-        }
+        names: offer.choices
+        chosen: offer.chosen
+        onPicked: format => offer.chosen = format
     }
 }

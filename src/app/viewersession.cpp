@@ -23,7 +23,7 @@
 #endif
 
 namespace {
-enum Role { Name = Qt::UserRole + 1, Thumbnail, Favorite, Paired };
+enum Role { Name = Qt::UserRole + 1, Thumbnail, Favorite, Pair };
 
 int validIdleSeconds(int seconds)
 {
@@ -124,7 +124,7 @@ int ViewerSession::rowCount(const QModelIndex &parent) const
 
 QHash<int, QByteArray> ViewerSession::roleNames() const
 {
-    return {{Name, "fileName"}, {Thumbnail, "thumbnail"}, {Favorite, "favorite"}, {Paired, "paired"}};
+    return {{Name, "fileName"}, {Thumbnail, "thumbnail"}, {Favorite, "favorite"}, {Pair, "pair"}};
 }
 
 QVariant ViewerSession::data(const QModelIndex &item, int role) const
@@ -138,7 +138,7 @@ QVariant ViewerSession::data(const QModelIndex &item, int role) const
         return QString("image://thumbnails/%1/").arg(m_profile) + QString::fromLatin1(
             photo.key().toUtf8().toBase64(QByteArray::Base64UrlEncoding));
     case Favorite: return m_stars.paths.contains(photo.path);
-    case Paired: return !photo.alternate.isEmpty();
+    case Pair: return photo.pair();
     default: return {};
     }
 }
@@ -149,14 +149,9 @@ QString ViewerSession::path() const
 }
 
 QString ViewerSession::fileName() const { return QFileInfo(path()).fileName(); }
-QString ViewerSession::thumbnail() const { return data(createIndex(m_index, 0), Thumbnail).toString(); }
+QString ViewerSession::thumbnailAt(int row) const { return data(createIndex(row, 0), Thumbnail).toString(); }
 QString ViewerSession::folderName() const { return QFileInfo(m_folder).fileName(); }
 bool ViewerSession::reducedMotion() const { return ::reducedMotion(); }
-bool ViewerSession::paired() const
-{
-    return m_index >= 0 && !m_photos.at(m_index).alternate.isEmpty();
-}
-
 bool ViewerSession::canSave() const
 {
     return rotation() && !m_source.isEmpty() && !m_busy && Imaging::canSave(path());
@@ -390,7 +385,7 @@ void ViewerSession::sendRowChanged()
 
 void ViewerSession::switchPair()
 {
-    if (!paired())
+    if (pair().isEmpty())
         return;
     const auto old = path();
     auto &item = m_photos[m_index];
@@ -781,7 +776,7 @@ void ViewerSession::trash()
     m_angles.remove(m_photos.at(m_index).key());
     const bool starFailed = favorite() && !m_stars.setFavorite(current, false);
     auto items = m_photos;
-    if (paired())
+    if (!pair().isEmpty())
         items[m_index] = Photo(items.at(m_index).alternate);
     else
         items.removeAt(m_index);

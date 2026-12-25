@@ -8,6 +8,7 @@
 #include <QBuffer>
 #include <QDate>
 #include <QImageReader>
+#include <QMimeData>
 #include <QQuickItem>
 #include <QSaveFile>
 #include <QScopeGuard>
@@ -27,11 +28,23 @@ public:
     using DefaultViewer::DefaultViewer;
     using DefaultViewer::finished;
     using DefaultViewer::Formats;
-    std::optional<Formats> remaining = Formats{{"JPEG", "public.jpeg"}, {"PNG", "public.png"}};
+    // Formats missing from remaining already open in ShotView.
+    Formats known{{"JPEG", "public.jpeg"}, {"PNG", "public.png"}};
+    std::optional<Formats> remaining = known;
     QStringList requests;
 
-    std::optional<Formats> availableFormats() const override { return remaining; }
-    void request(const QString &identifier) override { requests.append(identifier); }
+    std::optional<Available> availableFormats() const override
+    {
+        if (!remaining)
+            return std::nullopt;
+        auto own = known;
+        own.removeIf([this](const auto &format) { return remaining->contains(format.key()); });
+        return Available{*remaining, own};
+    }
+    void request(const QString &identifier, bool toPreview) override
+    {
+        requests.append((toPreview ? "Preview " : "") + identifier);
+    }
 };
 #endif
 
@@ -86,13 +99,20 @@ class EndToEndTest : public QObject
 
     void click(const char *name)
     {
-        auto *item = window->findChild<QQuickItem *>(name);
+        // A replaced button may still wait to be deleted, so one on screen comes first.
+        auto *item = visualItem(window->contentItem(), QString::fromUtf8(name));
         if (!item)
-            item = visualItem(window->contentItem(), QString::fromUtf8(name));
+            item = window->findChild<QQuickItem *>(name);
         QVERIFY2(item, name);
         QTRY_VERIFY(item->isVisible() && item->isEnabled());
         QTest::mouseClick(item->window(), Qt::LeftButton, {},
                           item->mapToScene(item->boundingRect().center()).toPoint());
+    }
+
+    void type(const char *text)
+    {
+        for (; *text; ++text)
+            QTest::keyClick(window, *text);
     }
 
     void open(const QString &path)
@@ -145,50 +165,177 @@ private slots:
     {
         auto *viewer = new FakeDefaultViewer(window);
         window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
-        auto *button = window->findChild<QQuickItem *>("makeDefault");
-        QVERIFY(button);
-        QVERIFY(viewer->formats().isEmpty());
+        auto *panel = window->findChild<QObject *>("settings");
+        const auto shown = [&] { return panel->property("listing").toString(); };
+        const auto on = [&] {
+            auto *choice = visualItem(window->contentItem(), "choice0");
+            return choice && choice->property("on").toBool();
+        };
         QVERIFY(QMetaObject::invokeMethod(window, "showSettings"));
-        QTRY_COMPARE(viewer->formats().size(), 2);
+        QTRY_VERIFY(panel->property("opened").toBool());
+        QCOMPARE(viewer->formats().size(), 2);
         QVERIFY(viewer->requests.isEmpty());
-        // Render the pending layout before clicking items that were just populated.
-        QVERIFY(!window->grabWindow().isNull());
-        click("makeDefault");
-        auto *menu = window->findChild<QObject *>("makeDefaultMenu");
-        QVERIFY(menu);
-        QTRY_VERIFY(menu->property("opened").toBool());
-        QVERIFY(!window->grabWindow().isNull());
-        click("makeDefaultOption0");
-        QTRY_VERIFY(!menu->property("visible").toBool());
-        QTRY_COMPARE(viewer->requests, QStringList{"public.jpeg"});
-        QVERIFY(!button->isEnabled());
+        // Without a photo, it opens on JPEG.
+        QCOMPARE(shown(), "JPEG");
+        click("choice0");
+        QCOMPARE(viewer->requests, QStringList{"public.jpeg"});
+        // Nothing else changes while macOS asks.
+        click("headingP");
+        click("frame1");
+        click("choice0");
+        QCOMPARE(shown(), "JPEG");
         viewer->makeDefault("PNG");
         viewer->finished(); // Declined.
         QCOMPARE(viewer->requests.size(), 1);
         QCOMPARE(viewer->formats().size(), 2);
-        QVERIFY(viewer->status().contains("JPEG"));
+        QVERIFY(viewer->status().contains("JPEG") && !on());
 
-        QVERIFY(!window->grabWindow().isNull());
-        click("makeDefault");
-        QTRY_VERIFY(menu->property("opened").toBool());
-        QVERIFY(!window->grabWindow().isNull());
-        click("makeDefaultOption1");
-        QTRY_COMPARE(viewer->requests.size(), 2);
+        click("headingP");
+        QCOMPARE(shown(), "PNG");
+        click("choice0");
         QCOMPARE(viewer->requests.last(), "public.png");
         viewer->remaining->remove("PNG");
         viewer->finished();
         QCOMPARE(viewer->formats(), QStringList{"JPEG"});
-        viewer->makeDefault("PNG");
-        viewer->remaining->clear(); // Changed externally while Settings was open.
+        QVERIFY(on());
+        // A second click gives it back.
+        click("choice0");
+        QCOMPARE(viewer->requests.last(), "Preview public.png");
+        viewer->finished();
+        QVERIFY(on());
+        viewer->remaining->clear(); // Changed externally while Preferences was open.
         viewer->makeDefault("JPEG");
-        QVERIFY(!button->isEnabled());
         QVERIFY(viewer->status().contains("all supported"));
-        QCOMPARE(viewer->requests.size(), 2);
+        QCOMPARE(viewer->requests.size(), 3);
         viewer->remaining.reset();
         viewer->refresh();
         QVERIFY(viewer->status().contains("Couldn’t check"));
+        QVERIFY(shown().isEmpty());
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!window->property("modalOpen").toBool());
+    }
+
+    void openingScreen()
+    {
+        auto *viewer = new FakeDefaultViewer(window);
+        viewer->known = {{"JPEG", "public.jpeg"}, {"HEIC", "public.heic"}, {"PNG", "public.png"},
+                         {"TIFF", "public.tiff"}, {"WEBP", "org.webmproject.webp"},
+                         {"DNG", "com.adobe.raw-image"}, {"CR3", "com.canon.cr3-raw-image"}};
+        viewer->remaining = viewer->known;
+        viewer->remaining->remove("HEIC");
+        window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
+        auto *landscape = window->findChild<QQuickItem *>("openPhoto");
+        auto *strip = window->findChild<QQuickItem *>("formatStrip");
+        auto *menu = window->findChild<QObject *>("rawFormats");
+        QVERIFY(landscape && strip && menu);
+        auto *empty = landscape->parentItem();
+        QTRY_VERIFY(strip->isVisible());
+        const auto scene = [&] { return empty->property("scene").toString(); };
+        const auto capture = [&](const QString &name) {
+            if (!qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"))
+                return;
+            QTest::qWait(1100);
+            QVERIFY(window->grabWindow().save("opening-" + name + ".png"));
+        };
+        QTest::mouseMove(window, {5, 5});
+        QTRY_COMPARE(scene(), "OPEN");
+        capture("first");
+        QSignalSpy closed(session.get(), &ViewerSession::closeRequested);
+        // Between two frames there is no backdrop to click.
+        QTest::mouseClick(window, Qt::LeftButton, {},
+                          strip->mapToScene({strip->property("frame").toReal() + 4, 20}).toPoint());
+        QCOMPARE(closed.size(), 0);
+
+        // A format ShotView already opens can go back to Preview.
+        click("formatHEIC");
+        QCOMPARE(scene(), "HEIC");
+        QCOMPARE(viewer->requests, QStringList{"Preview public.heic"});
+        viewer->finished(); // Declined.
+        QCOMPARE(viewer->defaults(), QStringList{"HEIC"});
+        QVERIFY(viewer->status().contains("hasn’t changed"));
+        QTest::qWait(900);
+        capture("heic");
+        click("formatHEIC");
+        viewer->remaining->insert("HEIC", "public.heic");
+        viewer->finished();
+        QVERIFY(viewer->defaults().isEmpty() && viewer->status().contains("Preview now opens"));
+        QCOMPARE(QSettings().value("defaultOffers/HEIC").toString(), "closed"); // Never offered again.
+        viewer->remaining->remove("HEIC");
+        viewer->refresh();
+        viewer->requests.clear();
+
+        for (const auto *name : {"PNG", "TIFF", "WEBP"}) {
+            auto *frame = visualItem(window->contentItem(), QByteArray("format") + name);
+            QVERIFY(frame);
+            QTest::mouseMove(window, frame->mapToScene(frame->boundingRect().center()).toPoint());
+            QTRY_COMPARE(scene(), name); // Pointing only looks.
+            QVERIFY(viewer->requests.isEmpty());
+            capture(name);
+        }
+        click("formatJPEG");
+        QCOMPARE(viewer->requests, QStringList{"public.jpeg"});
+        auto *png = visualItem(window->contentItem(), "formatPNG");
+        QVERIFY(png && !png->isEnabled()); // Quiet while macOS asks.
+        QCOMPARE(scene(), "JPEG");
+        viewer->finished(); // Declined.
+        QVERIFY(png->isEnabled());
+        QCOMPARE(viewer->defaults(), QStringList{"HEIC"});
+        capture("jpeg");
+
+        // RAW is one format per camera, so it asks which.
+        click("formatRAW");
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(viewer->rawFormats(), (QStringList{"CR3", "DNG"}));
+        capture("raw");
+        QVERIFY(!window->grabWindow().isNull());
+        click("rawFormat1");
+        QCOMPARE(viewer->requests.last(), "com.adobe.raw-image");
+        viewer->remaining->remove("DNG");
+        viewer->finished();
+        QCOMPARE(viewer->defaults(), (QStringList{"DNG", "HEIC"}));
+        QCOMPARE(viewer->rawFormats(), (QStringList{"CR3", "DNG"})); // Set ones stay, to give back.
+
+        QTest::mouseMove(window, {5, 5});
+        QTRY_COMPARE_WITH_TIMEOUT(scene(), "OPEN", 4000);
+        viewer->remaining = FakeDefaultViewer::Formats{};
+        viewer->refresh();
+        QCOMPARE(scene(), "NIGHT");
+        capture("all-set");
+
+        // A dragged photo is welcome anywhere, and leaving brings the first words back.
+        QMimeData data;
+        data.setUrls({QUrl::fromLocalFile(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"))});
+        QDragEnterEvent enter(QPoint(300, 300), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &enter);
+        QTRY_VERIFY(empty->property("dropping").toBool());
+        capture("drop");
+        QDragLeaveEvent leave;
+        QCoreApplication::sendEvent(window, &leave);
+        QTRY_VERIFY(!empty->property("dropping").toBool());
+
+        // Preferences opens over the landscape, which drops its words.
+        viewer->remaining = FakeDefaultViewer::Formats{{"PNG", "public.png"}, {"CR3", "com.canon.cr3-raw-image"}};
+        QVERIFY(QMetaObject::invokeMethod(window, "showSettings"));
+        auto *panel = window->findChild<QObject *>("settings");
+        QTRY_VERIFY(panel->property("opened").toBool());
+        QVERIFY(empty->property("wordless").toBool());
+        QTRY_COMPARE(strip->opacity(), 0); // The five frames stand there now.
+        capture("preferences");
+        // Typing finds a format by its ending or its camera. One that is on goes back to Preview.
+        const auto shown = [&] { return panel->property("listing").toString(); };
+        type("can");
+        QCOMPARE(shown(), "CR3");
+        type("d"); // Nothing starts with "cand", so it starts again.
+        QCOMPARE(shown(), "DNG");
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(viewer->requests.last(), "Preview com.adobe.raw-image");
+        capture("asking");
+        viewer->finished();
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!panel->property("visible").toBool());
+
+        open(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"));
+        QVERIFY(!strip->isVisible() && !landscape->isVisible());
     }
 
     void offerDefaultQuietly()
@@ -273,6 +420,26 @@ private slots:
         click("declineDefault");
         QVERIFY(viewer->offer().isEmpty() && viewer->requests.isEmpty() && window->isVisible());
         QCOMPARE(QSettings().value("defaultOffers/JPEG").toString(), "closed");
+
+        // Preferences or Finder can answer the question too, with a yes or a no.
+        for (const bool yes : {true, false}) {
+            QSettings().remove("defaultOffers/JPEG");
+            viewer = attach();
+            viewer->offerFor(photo);
+            QCOMPARE(viewer->offer(), "ask");
+            viewer->makeDefault("JPEG");
+            if (yes)
+                viewer->remaining->remove("JPEG");
+            viewer->finished();
+            QCOMPARE(viewer->offer(), "");
+            QCOMPARE(QSettings().value("defaultOffers/JPEG").toString(), "closed");
+        }
+        QSettings().remove("defaultOffers/JPEG");
+        viewer = attach();
+        viewer->offerFor(photo);
+        viewer->remaining->remove("JPEG");
+        viewer->refresh();
+        QCOMPARE(viewer->offer(), "");
 
         viewer = attach();
         viewer->offerFor("clip.mov");
@@ -383,44 +550,205 @@ private slots:
     void settingsPanel()
     {
         auto *panel = window->findChild<QObject *>("settings");
-        auto *heading = window->findChild<QQuickItem *>("settingsHeading");
-        auto *slider = window->findChild<QQuickItem *>("settingsDim");
-        QVERIFY(panel && heading && slider);
-        if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"))
-            open(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"));
-        QVERIFY(QMetaObject::invokeMethod(window, "showSettings"));
-        QTRY_VERIFY(panel->property("visible").toBool());
+        auto *page = window->findChild<QQuickItem *>("settingsPage");
+        QVERIFY(panel && page);
+#ifdef Q_OS_MACOS
+        auto *viewer = new FakeDefaultViewer(window);
+        viewer->known = {};
+        for (const auto &name : QString("JPEG HEIC PNG TIFF WEBP GIF AVIF HEIF APNG JFIF JXL JP2 PSD BMP EXR PIC CR3 CR2 "
+                                        "CRW NEF NRW ARW SR2 SRF RAF RW2 RAW ORF RWL PEF 3FR FFF IIQ SRW X3F STI GPR DCR "
+                                        "KDC MRW MDC MOS ERF DNG").split(' '))
+            viewer->known.insert(name, name);
+        viewer->remaining = viewer->known;
+        viewer->remaining->remove("CR3");
+        window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
+#endif
+        QTemporaryDir folder;
+        const auto raw = folder.filePath("IMG_1.cr3"); // A JPEG inside is enough for its name.
+        QVERIFY(QFile::copy(SAMPLE_DIR "/IMG_2845.jpg", raw));
+        open(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"));
+        const auto show = [&] {
+            QVERIFY(QMetaObject::invokeMethod(window, "showSettings"));
+            QTRY_VERIFY(panel->property("opened").toBool());
+            QVERIFY(!window->grabWindow().isNull());
+        };
+        const auto go = [&](int setting) {
+            QVERIFY(QMetaObject::invokeMethod(panel, "go", Q_ARG(int, setting)));
+            QCOMPARE(panel->property("at").toInt(), setting);
+            QVERIFY(!window->grabWindow().isNull());
+        };
+        const auto capture = [&](const QString &name) {
+            if (!qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"))
+                return;
+            QTest::qWait(600);
+            QVERIFY(window->grabWindow().save("settings-" + name + ".png"));
+        };
+        // Every word of every setting stands on the page, and the page inside the window.
+        const auto fits = [&] {
+            const QRectF bounds = page->mapRectToScene(page->boundingRect());
+            QVERIFY(QRectF({}, QSizeF(window->size())).contains(bounds));
+            QList<QRectF> words;
+            const std::function<void(QQuickItem *)> check = [&](QQuickItem *parent) {
+                for (auto *child : parent->childItems()) {
+                    const auto name = child->objectName();
+                    if (child->isVisible() && (name.startsWith("choice") || name.startsWith("heading") || name == "settingsDim" || name == "settingsUnit") && child->width() > 0) {
+                        const auto rect = child->mapRectToScene(child->boundingRect());
+                        QVERIFY2(bounds.contains(rect),
+                                 qPrintable(QString("%1 of %2").arg(name).arg(panel->property("at").toInt())));
+                        // Nothing stands on anything else, but for the empty edges of a line.
+                        const auto ink = rect.adjusted(2, rect.height() * .2, -2, -rect.height() * .2);
+                        for (const auto &other : std::as_const(words))
+                            QVERIFY2(!other.intersects(ink), qPrintable(QString("%1 of %2").arg(name).arg(panel->property("at").toInt())));
+                        words.append(ink);
+                    }
+                    check(child);
+                }
+            };
+            check(page);
+            QVERIFY(!words.isEmpty());
+        };
+        show();
+        // The page is the photo.
+        auto *photo = window->findChild<QQuickItem *>("mainPhoto");
+        const auto covered = page->mapRectToScene(page->boundingRect());
+        const auto beneath = photo->mapRectToScene(photo->boundingRect());
+        QVERIFY(qAbs(covered.left() - beneath.left()) < 2 && qAbs(covered.width() - beneath.width()) < 2);
 
-        for (const auto *section : {"General", "Browsing", "Slideshow", "Viewing"}) {
-            click((QByteArray("settings") + section).constData());
-            QCOMPARE(heading->property("text").toString(), QString::fromLatin1(section));
-            if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"))
-                QVERIFY(window->grabWindow().save(QString("settings-%1.png").arg(section)));
-            if (QByteArray(section) == "Browsing") {
-                auto *toggle = window->findChild<QQuickItem *>("settingsLoop");
-                QVERIFY(toggle && toggle->isVisible());
-                QVERIFY(!window->grabWindow().isNull());
-                toggle->forceActiveFocus();
-                QTest::keyClick(window, Qt::Key_Space);
-                QVERIFY(session->loop());
-                QTest::keyClick(window, Qt::Key_Space);
-                QVERIFY(!session->loop());
-                QTest::mouseClick(window, Qt::LeftButton, {},
-                                  toggle->mapToScene({toggle->width() * .75, toggle->height() / 2}).toPoint());
-                QVERIFY(session->loop());
-            }
-        }
+        // A click changes a choice at once, and pointing at a frame opens its last setting.
+        go(4);
+        click("choice1");
+        QVERIFY(session->loop());
+        click("choice0");
+        QVERIFY(!session->loop());
+        click("headingSTACK");
+        click("choice0");
+        QVERIFY(session->groupRaw());
+        session->setGroupRaw(false);
+        const int slides = panel->property("first").toInt() ? 3 : 4;
+        const auto frame = QString("frame%1").arg(slides).toUtf8();
+        click(frame.constData());
+        QCOMPARE(panel->property("at").toInt(), 10);
+        QTest::keyClick(window, Qt::Key_Left);
+        QCOMPARE(panel->property("at").toInt(), 9);
+        go(3);
+        go(11);
+        auto *browsing = visualItem(window->contentItem(), QString("frame%1").arg(slides - 2));
+        const auto middle = browsing->mapToScene(browsing->boundingRect().center()).toPoint();
+        QTest::mouseMove(window, middle - QPoint(9, 0));
+        QTest::mouseMove(window, middle);
+        QTRY_COMPARE(panel->property("at").toInt(), 3);
+        // Words that appear under a pointer at rest stay as they are.
+        QTest::qWait(200);
+        QCOMPARE(panel->property("at").toInt(), 3);
+
+        // The keyboard reaches every choice.
+        go(2);
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(session->sortMode(), 1);
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(session->sortMode(), 2);
+        session->setSortMode(0);
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(panel->property("at").toInt(), 3);
+
+        // Trash stops asking only after a long press.
+        go(6);
+        click("choice1");
+        QTest::qWait(1000);
+        QVERIFY(session->confirmTrash());
+        auto *away = visualItem(window->contentItem(), "choice1");
+        const auto press = away->mapToScene(away->boundingRect().center()).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, press);
+        QTRY_VERIFY_WITH_TIMEOUT(!session->confirmTrash(), 3000);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, press);
+        QVERIFY(!session->confirmTrash());
+        click("choice0");
+        QVERIFY(session->confirmTrash());
+
+        go(8);
+        QCOMPARE(session->hideControlsAfter(), 2);
+        click("choice2");
+        QCOMPARE(session->hideControlsAfter(), 3);
+
+        // The desktop darkens under a drag or the arrow keys.
+        go(7);
         session->setDim(41);
-        slider->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Down);
         QTest::keyClick(window, Qt::Key_Left);
         QCOMPARE(session->dim(), 40);
+        auto *dark = window->findChild<QQuickItem *>("settingsDim");
+        QTest::mouseClick(window, Qt::LeftButton, {}, dark->mapToScene({dark->width() * .7, dark->height() / 2}).toPoint());
+        QVERIFY(qAbs(session->dim() - 70) <= 1);
+
+        // Any time up to an hour, never below a second, by click, typing or scrolling.
+        go(10);
+        click("choice0");
+        QCOMPARE(session->interval(), 2);
+        type("45");
+        QCOMPARE(session->interval(), 45);
+        QTest::wheelEvent(window, page->mapToScene({page->width() / 2, page->height() / 2}), {0, -120});
+        QCOMPARE(session->interval(), 60);
+        QTest::qWait(950);
+        type("9999");
+        QCOMPARE(session->interval(), 3600);
+        session->setInterval(4);
+
+        // Hiding the filmstrip also works on the photo that is open.
+        go(9);
+        click("choice1");
+        QVERIFY(!window->property("strip").toBool());
+        click("choice0");
+        QVERIFY(window->property("strip").toBool());
+
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!panel->property("visible").toBool());
-        QVERIFY(QMetaObject::invokeMethod(window, "showSettings"));
-        QTRY_VERIFY(panel->property("visible").toBool());
-        QCOMPARE(heading->property("text").toString(), QStringLiteral("Viewing"));
+        show();
+        QTest::mouseClick(window, Qt::LeftButton, {}, {4, 4}); // Outside closes Preferences, not the viewer.
+        QTRY_VERIFY(!panel->property("visible").toBool());
+        QVERIFY(window->isVisible());
+        show();
         click("settingsClose");
         QTRY_VERIFY(!panel->property("visible").toBool());
+
+        // Wide, tall and tiny photos hold them all.
+        panel->setProperty("animate", false); // Words on the move are not in place yet.
+        QImage tiny(120, 80, QImage::Format_RGB32);
+        tiny.fill(Qt::white);
+        QVERIFY(tiny.save(folder.filePath("tiny.png")));
+        const auto last = panel->property("all").toList().size() - 1;
+        QCOMPARE(last, 11);
+        for (const auto &path : {raw, QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), QStringLiteral(SAMPLE_DIR "/IMG_2843.jpg"), folder.filePath("tiny.png")}) {
+            session->openUrl(QUrl::fromLocalFile(path));
+            QTRY_VERIFY(!session->busy());
+            QVERIFY(QMetaObject::invokeMethod(panel, "go", Q_ARG(int, panel->property("first").toInt())));
+            show();
+#ifdef Q_OS_MACOS
+            const auto letter = path == raw ? "C" : path.endsWith("png") ? "P" : "J";
+            QCOMPARE(panel->property("find").toString(), letter);
+            for (const auto &open : panel->property("letters").toString().split('|')) {
+                QVERIFY(QMetaObject::invokeMethod(panel, "show", Q_ARG(QString, open)));
+                fits();
+            }
+            QVERIFY(QMetaObject::invokeMethod(panel, "show", Q_ARG(QString, letter)));
+#endif
+            for (int setting = panel->property("first").toInt(); setting <= last; ++setting) {
+                if (setting != panel->property("at").toInt())
+                    go(setting);
+                fits();
+                if (setting == 10) {
+                    session->setInterval(3600); // The widest numbers.
+                    QVERIFY(!window->grabWindow().isNull());
+                    fits();
+                    session->setInterval(4);
+                }
+                capture(QFileInfo(path).baseName() + QString("-%1").arg(setting));
+            }
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!panel->property("visible").toBool());
+        }
     }
 
     void emptyViewer()
@@ -430,10 +758,40 @@ private slots:
         QTRY_VERIFY(button->isVisible());
         QVERIFY(!window->findChild<QQuickItem *>("openPhotos")->isVisible());
         QSignalSpy closed(session.get(), &ViewerSession::closeRequested);
-        // The badge is not backdrop, so clicking it must not close the viewer.
-        QTest::mouseClick(window, Qt::LeftButton, {},
-                          button->mapToScene(QPointF(button->width() / 2, -80)).toPoint());
-        QCOMPARE(closed.count(), 0);
+        QTest::mouseClick(window, Qt::LeftButton, {}, {4, window->height() / 2});
+        QCOMPARE(closed.count(), 1); // Beside the landscape is backdrop.
+        desktop.reset(); // It would resize the window to fill the display again.
+        for (const auto size : {QSize(440, 340), QSize(700, 900), QSize(1024, 640)}) {
+            window->setGeometry({{}, size});
+            QTRY_COMPARE(window->size(), size);
+            QTRY_VERIFY(button->width() > 0 && button->y() >= 0 && button->x() >= 0);
+            QTRY_VERIFY(button->y() + button->height() <= size.height());
+            QTRY_VERIFY(button->x() + button->width() <= size.width());
+            const auto capture = [&](const QString &name) {
+                if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
+                    QTest::qWait(1000);
+                    QVERIFY(window->grabWindow().save(QString("%1-%2.png").arg(name).arg(size.width())));
+                }
+            };
+            capture("empty");
+            // Preferences fits every window too.
+            auto *panel = window->findChild<QObject *>("settings");
+            auto *page = window->findChild<QQuickItem *>("settingsPage");
+            QVERIFY(QMetaObject::invokeMethod(window, "showSettings"));
+            QTRY_VERIFY(panel->property("opened").toBool());
+            const auto bounds = page->mapRectToScene(page->boundingRect());
+            QVERIFY(QRectF({}, QSizeF(size)).contains(bounds));
+            for (int setting = 1; setting < 12; ++setting) {
+                QVERIFY(QMetaObject::invokeMethod(panel, "go", Q_ARG(int, setting)));
+                QVERIFY(!window->grabWindow().isNull());
+                auto *word = visualItem(page, setting == 7 ? "settingsDim" : "choice1");
+                QVERIFY(word && bounds.contains(word->mapRectToScene(word->boundingRect()).center()));
+                if (setting == 2 || setting == 7)
+                    capture(QString("empty-settings-%1").arg(setting));
+            }
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!panel->property("visible").toBool());
+        }
         open(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"));
         QVERIFY(!button->isVisible());
     }

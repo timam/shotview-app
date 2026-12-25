@@ -48,7 +48,7 @@ Run `make install`. It closes ShotView if it is open, and checks the new bundle 
 
 ShotView never asks to become your default viewer on the first visit. Later, once a photo has been open for two seconds, the filmstrip parts around a **SET AS DEFAULT** button for that photo’s format. Click the format’s name to choose another. It asks once per visit. If you accept, macOS 26.4 and newer ask you to confirm. After × (**Not Now**), or 12 seconds without an answer, the filmstrip closes. ShotView may ask about that format once more, on another day.
 
-To change a default later, open **ShotView → Preferences…** (⌘,). In **General**, click **Make Default** and choose a format. macOS may ask you to confirm. ShotView only requests the selected format, and skips formats it already opens by default. For a one-off open, use **Open With → ShotView** in Finder.
+To change a default later, open **ShotView → Preferences…** (⌘,). Point at **DEFAULT FOR** and click a format. Filled formats already open in ShotView, and clicking one gives it back to Preview. macOS may ask you to confirm. macOS often picks ShotView for RAW by itself, because ShotView names each camera’s format. ShotView only requests the selected format, and skips formats it already opens by default. For a one-off open, use **Open With → ShotView** in Finder.
 
 The installer signs the app locally. macOS may ask separately for access to protected folders after a rebuild.
 
@@ -81,7 +81,7 @@ The first run downloads about 380 MB into `build/appstore-sdk`: the official Qt 
 | `TEAM_ID` | Apple Developer team ID |
 | `PROVISIONING_PROFILE` | Path to the Mac App Store provisioning profile |
 
-ShotView always opens as a borderless overlay on the display under the pointer. Opening another photo from outside the app moves it there; browsing inside it never does. Press **F** to switch between fitting the photo between the controls and fitting it to the whole screen. Open the app without a filename for the **Open photo** button.
+ShotView always opens as a borderless overlay on the display under the pointer. Opening another photo from outside the app moves it there; browsing inside it never does. Press **F** to switch between fitting the photo between the controls and fitting it to the whole screen. Open the app without a photo and a landscape says **OPEN A PHOTO**. Click it, or drop a photo. On Mac, the frames below it make ShotView the default for a format: point at one to look, click it to ask macOS. Click a ticked one to give it back to Preview. Every camera has its own RAW format, so **RAW** offers a choice.
 
 Move the pointer to the top edge to reveal ShotView’s native menus. Move it to the Dock’s edge to reveal the Dock. Both stay hidden otherwise while ShotView is active. **File → Recent Folders** keeps the last eight local folders in ShotView’s settings. Choose **Clear Menu** there to erase the list.
 
@@ -149,12 +149,15 @@ Messages appear as one line over the photo. They close after 4 seconds, or 8 if 
 
 ## Preferences
 
-Open **ShotView → Preferences…** on Mac or choose **Preferences…** from the viewer’s **More options** menu on Windows. Changes apply immediately. Press Esc or click outside the panel to close it.
+Open **ShotView → Preferences…** on Mac or choose **Preferences…** from the viewer’s **More options** menu on Windows. Changes apply immediately. The photo dims and becomes the page, and five frames take the filmstrip’s place. Point at a frame or click it to open its settings. A filled word is on and a hollow one is off, so click a hollow word to choose it. Press Esc, or click × or outside the photo to close Preferences.
 
-- **General** controls default photo formats on Mac, reopening the last folder, and Trash confirmation.
-- **Browsing** controls sort order, RAW/JPEG grouping, looping and whether scrolling changes photos at fit. Looping applies to browsing and slideshows.
-- **Viewing** controls desktop dimming, how long controls stay visible and whether the filmstrip appears when you open photos.
-- **Slideshow** controls the time each photo is shown and whether photos are shuffled.
+- **DEFAULT FOR**, on Mac, lists every supported format by letter and starts at the open photo’s. Point at a letter, or type a format or a camera maker, such as CR3 or Nikon.
+- **START WITH** opens the opening screen or the last folder.
+- **BROWSING** controls sort order, stacks, what happens at the last photo, scrolling and Trash. **STACK** shows a RAW and the JPEG or HEIC the camera saved with it as one photo. **AT THE END** applies to browsing and slideshows. Hold **RIGHT AWAY** to move photos to Trash without a question.
+- **VIEWING** controls how dark the desktop is, how long controls stay visible and the filmstrip. Drag through **DARK**.
+- **SLIDESHOW** controls the time each photo is shown, from a second to an hour, and the order. Click a number, scroll or type one.
+
+On the keyboard, ← and → move between letters and settings, ↑ and ↓ between choices, and Return chooses.
 
 ## Development and verification
 

@@ -8,6 +8,13 @@
 #include <QStandardPaths>
 #include <QUuid>
 
+namespace {
+bool isHeic(const QString &extension)
+{
+    return extension == "heic" || extension == "heif" || extension == "hif";
+}
+}
+
 Photo::Photo(const QString &file) : path(file), version(fileVersion(file))
 {
     const QFileInfo info(path);
@@ -21,6 +28,14 @@ QString Photo::key() const
         + '/' + QString::number(bytes) + '/' + path;
 }
 
+QString Photo::pair() const
+{
+    if (alternate.isEmpty())
+        return {};
+    const auto &photo = Imaging::isRaw(path) ? alternate : path;
+    return isHeic(QFileInfo(photo).suffix().toLower()) ? "HEIC" : "JPEG";
+}
+
 bool Photo::unchanged() const
 {
     return !version.isEmpty() && modified.isValid() && Photo(path).key() == key();
@@ -30,32 +45,38 @@ QList<Photo> scanFolder(const QString &folder, int sortMode, bool groupRaw,
                         bool favoritesOnly, const QSet<QString> &favorites)
 {
     const auto formats = Imaging::extensions();
-    QList<Photo> photos;
-    QHash<QString,int> raw, jpeg;
+    QStringList paths;
+    // Cameras save a JPEG or an HEIC beside their RAW. When there are both, the JPEG is the pair.
+    QHash<QString, QString> raws, jpegs, heics;
     for (const auto &info : QDir(folder).entryInfoList(QDir::Files, QDir::NoSort)) {
         const QString ext = info.suffix().toLower();
         const auto path = info.absoluteFilePath();
         if (!formats.contains(ext) || (favoritesOnly && !favorites.contains(path)))
             continue;
-        const bool isJpeg = ext == "jpeg" || ext == "jpg" || ext == "jpe" || ext == "jfif";
-        if (groupRaw && (isJpeg || Imaging::isRaw(path))) {
-            const auto name = info.completeBaseName().toCaseFolded();
-            auto &opposite = isJpeg ? raw : jpeg;
-            if (auto it = opposite.find(name); it != opposite.end()) {
-                auto &entry = photos[*it];
-                if (isJpeg) {
-                    const auto other = entry.path;
-                    entry = Photo(path);
-                    entry.alternate = other;
-                } else {
-                    entry.alternate = path;
-                }
-                opposite.erase(it);
-                continue;
-            }
-            (isJpeg ? jpeg : raw).insert(name, photos.size());
-        }
-        photos.emplaceBack(path);
+        paths.append(path);
+        if (!groupRaw)
+            continue;
+        const auto name = info.completeBaseName().toCaseFolded();
+        if (Imaging::isRaw(path))
+            raws.insert(name, path);
+        else if (ext == "jpeg" || ext == "jpg" || ext == "jpe" || ext == "jfif")
+            jpegs.insert(name, path);
+        else if (isHeic(ext))
+            heics.insert(name, path);
+    }
+    QHash<QString, QString> pairs;
+    QSet<QString> behind;
+    for (const auto &[name, raw] : raws.asKeyValueRange()) {
+        const auto photo = jpegs.value(name, heics.value(name));
+        if (photo.isEmpty())
+            continue;
+        pairs.insert(photo, raw);
+        behind.insert(raw);
+    }
+    QList<Photo> photos;
+    for (const auto &path : std::as_const(paths)) {
+        if (!behind.contains(path))
+            photos.emplaceBack(path).alternate = pairs.value(path);
     }
     // macOS's collation service crashes when two threads use it for the first time at once.
     static const int firstUse = QCollator(QLocale::English).compare(u"a", u"b");
