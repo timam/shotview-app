@@ -11,7 +11,6 @@ class DefaultViewer : public QObject
     Q_OBJECT
     Q_PROPERTY(QStringList formats READ formats NOTIFY changed)
     Q_PROPERTY(QStringList defaults READ defaults NOTIFY changed)
-    Q_PROPERTY(QStringList rawFormats READ rawFormats NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(QString offer READ offer NOTIFY changed)
@@ -26,7 +25,6 @@ public:
     QStringList formats() const { return m_formats.keys(); }
     QStringList defaults() const { return m_defaults.keys(); }
     // The camera formats among both, in order.
-    QStringList rawFormats() const;
     QString status() const { return m_status; }
     bool busy() const { return !m_requested.isEmpty(); }
     // Empty, "ask", "waiting" for macOS, or "done".

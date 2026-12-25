@@ -222,12 +222,9 @@ private slots:
         viewer->remaining->remove("HEIC");
         window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
         auto *landscape = window->findChild<QQuickItem *>("openPhoto");
-        auto *strip = window->findChild<QQuickItem *>("formatStrip");
-        auto *menu = window->findChild<QObject *>("rawFormats");
-        QVERIFY(landscape && strip && menu);
+        QVERIFY(landscape);
         auto *empty = landscape->parentItem();
-        QTRY_VERIFY(strip->isVisible());
-        const auto scene = [&] { return empty->property("scene").toString(); };
+        QTRY_VERIFY(landscape->isVisible());
         const auto capture = [&](const QString &name) {
             if (!qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"))
                 return;
@@ -235,69 +232,7 @@ private slots:
             QVERIFY(window->grabWindow().save("opening-" + name + ".png"));
         };
         QTest::mouseMove(window, {5, 5});
-        QTRY_COMPARE(scene(), "OPEN");
         capture("first");
-        QSignalSpy closed(session.get(), &ViewerSession::closeRequested);
-        // Between two frames there is no backdrop to click.
-        QTest::mouseClick(window, Qt::LeftButton, {},
-                          strip->mapToScene({strip->property("frame").toReal() + 4, 20}).toPoint());
-        QCOMPARE(closed.size(), 0);
-
-        // A format ShotView already opens can go back to Preview.
-        click("formatHEIC");
-        QCOMPARE(scene(), "HEIC");
-        QCOMPARE(viewer->requests, QStringList{"Preview public.heic"});
-        viewer->finished(); // Declined.
-        QCOMPARE(viewer->defaults(), QStringList{"HEIC"});
-        QVERIFY(viewer->status().contains("hasn’t changed"));
-        QTest::qWait(900);
-        capture("heic");
-        click("formatHEIC");
-        viewer->remaining->insert("HEIC", "public.heic");
-        viewer->finished();
-        QVERIFY(viewer->defaults().isEmpty() && viewer->status().contains("Preview now opens"));
-        QCOMPARE(QSettings().value("defaultOffers/HEIC").toString(), "closed"); // Never offered again.
-        viewer->remaining->remove("HEIC");
-        viewer->refresh();
-        viewer->requests.clear();
-
-        for (const auto *name : {"PNG", "TIFF", "WEBP"}) {
-            auto *frame = visualItem(window->contentItem(), QByteArray("format") + name);
-            QVERIFY(frame);
-            QTest::mouseMove(window, frame->mapToScene(frame->boundingRect().center()).toPoint());
-            QTRY_COMPARE(scene(), name); // Pointing only looks.
-            QVERIFY(viewer->requests.isEmpty());
-            capture(name);
-        }
-        click("formatJPEG");
-        QCOMPARE(viewer->requests, QStringList{"public.jpeg"});
-        auto *png = visualItem(window->contentItem(), "formatPNG");
-        QVERIFY(png && !png->isEnabled()); // Quiet while macOS asks.
-        QCOMPARE(scene(), "JPEG");
-        viewer->finished(); // Declined.
-        QVERIFY(png->isEnabled());
-        QCOMPARE(viewer->defaults(), QStringList{"HEIC"});
-        capture("jpeg");
-
-        // RAW is one format per camera, so it asks which.
-        click("formatRAW");
-        QTRY_VERIFY(menu->property("opened").toBool());
-        QCOMPARE(viewer->rawFormats(), (QStringList{"CR3", "DNG"}));
-        capture("raw");
-        QVERIFY(!window->grabWindow().isNull());
-        click("rawFormat1");
-        QCOMPARE(viewer->requests.last(), "com.adobe.raw-image");
-        viewer->remaining->remove("DNG");
-        viewer->finished();
-        QCOMPARE(viewer->defaults(), (QStringList{"DNG", "HEIC"}));
-        QCOMPARE(viewer->rawFormats(), (QStringList{"CR3", "DNG"})); // Set ones stay, to give back.
-
-        QTest::mouseMove(window, {5, 5});
-        QTRY_COMPARE_WITH_TIMEOUT(scene(), "OPEN", 4000);
-        viewer->remaining = FakeDefaultViewer::Formats{};
-        viewer->refresh();
-        QCOMPARE(scene(), "NIGHT");
-        capture("all-set");
 
         // A dragged photo is welcome anywhere, and leaving brings the first words back.
         QMimeData data;
@@ -316,8 +251,26 @@ private slots:
         auto *panel = window->findChild<QObject *>("settings");
         QTRY_VERIFY(panel->property("opened").toBool());
         QVERIFY(empty->property("wordless").toBool());
-        QTRY_COMPARE(strip->opacity(), 0); // The five frames stand there now.
         capture("preferences");
+        // A format ShotView already opens can go back to Preview.
+        viewer->requests.clear();
+        click("formatHEICPane");
+        QCOMPARE(viewer->requests, QStringList{"Preview public.heic"});
+        viewer->finished(); // Declined.
+        QVERIFY(viewer->defaults().contains("HEIC"));
+        QVERIFY(viewer->status().contains("hasn’t changed"));
+        click("formatHEICPane");
+        viewer->remaining->insert("HEIC", "public.heic");
+        viewer->finished();
+        QVERIFY(!viewer->defaults().contains("HEIC") && viewer->status().contains("Preview now opens"));
+        QCOMPARE(QSettings().value("defaultOffers/HEIC").toString(), "closed"); // Never offered again.
+        // Declining a new one changes nothing either.
+        click("formatPNGPane");
+        QCOMPARE(viewer->requests.last(), "public.png");
+        click("formatJPEGPane"); // Quiet while macOS asks.
+        QCOMPARE(viewer->requests.last(), "public.png");
+        viewer->finished();
+        QVERIFY(!viewer->defaults().contains("PNG"));
         // Typing finds a format by its ending or its camera. One that is on goes back to Preview.
         const auto found = [&](const char *name) {
             auto *pane = visualItem(window->contentItem(), name);
@@ -336,8 +289,18 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!panel->property("visible").toBool());
 
-        open(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"));
-        QVERIFY(!strip->isVisible() && !landscape->isVisible());
+        // A photo of the same shape takes the landscape's place, and Preferences keeps its row.
+        const auto place = landscape->mapRectToScene(landscape->boundingRect());
+        const auto row = panel->property("row").toReal();
+        open(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"));
+        QVERIFY(!landscape->isVisible());
+        const auto *photo = window->findChild<QQuickItem *>("mainPhoto");
+        const auto taken = photo->mapRectToScene(photo->boundingRect());
+        QVERIFY(qAbs(place.x() - taken.x()) < 2 && qAbs(place.y() - taken.y()) < 2);
+        QVERIFY(qAbs(place.width() - taken.width()) < 3 && qAbs(place.height() - taken.height()) < 2);
+        const auto *film = window->findChild<QQuickItem *>("filmstrip");
+        QCOMPARE(panel->property("row").toReal(), row);
+        QVERIFY(qAbs(film->mapRectToScene(film->boundingRect()).center().y() - row) < 1);
     }
 
     void offerDefaultQuietly()

@@ -447,7 +447,8 @@ Popup {
             // The height of a capital, in ems, in both typefaces.
             readonly property real capitals: .708
 
-            x: Math.round(Math.max(20, Math.min(parent.width - width - 20, settings.area.x + (settings.area.width - width) / 2)))
+            readonly property real side: Math.max(0, Math.min(20, (parent.width - width) / 2))
+            x: Math.round(Math.max(side, Math.min(parent.width - width - side, settings.area.x + (settings.area.width - width) / 2)))
             y: Math.round(Math.max(settings.top, Math.min(floor - height, (start + end - height) / 2)))
             width: Math.round(Math.max(Math.min(settings.area.width, parent.width), Math.min(440, parent.width - 40)))
             height: Math.round(Math.max(end - start, Math.min(320, floor - settings.top)))

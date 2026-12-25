@@ -183,7 +183,7 @@ ApplicationWindow {
         picture: emptyViewer.visible ? emptyViewer.photo : window.session.imageSource
         turn: emptyViewer.visible ? 0 : view.rotation
         top: window.nativeMenus ? Math.max(view.nativeMenuInset, 28) : 0
-        row: emptyViewer.visible ? emptyViewer.row : dock.y + filmFrame.y + film.height / 2
+        row: dock.y + filmFrame.y + film.height / 2
         photos: emptyViewer.visible ? emptyViewer.photos : [-5, -3, 0, 3, 5].map(away => {
             const count = window.session.count;
             return count ? window.session.thumbnailAt((window.session.index + away + 5 * count) % count) : "";
@@ -524,8 +524,7 @@ ApplicationWindow {
             id: emptyViewer
             visible: !window.session.busy && !window.hasPhoto && !window.session.favoritesOnly
             anchors.fill: parent
-            defaultViewer: window.defaultViewer
-            header: view.headerHeight
+            menuInset: view.nativeMenuInset
             wordless: settings.visible
             dropping: drop.containsDrag
             animate: !window.session.reducedMotion

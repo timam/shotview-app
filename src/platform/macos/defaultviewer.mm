@@ -8,13 +8,6 @@
 #include <QPointer>
 #include <QSettings>
 
-namespace {
-bool isRaw(const QString &identifier)
-{
-    return [[UTType typeWithIdentifier:identifier.toNSString()] conformsToType:UTTypeRAWImage];
-}
-}
-
 std::optional<DefaultViewer::Available> DefaultViewer::availableFormats() const
 {
     NSBundle *bundle = NSBundle.mainBundle;
@@ -46,19 +39,6 @@ std::optional<DefaultViewer::Available> DefaultViewer::availableFormats() const
     if (!recognized)
         return std::nullopt;
     return available;
-}
-
-QStringList DefaultViewer::rawFormats() const
-{
-    QStringList raw;
-    for (const auto *formats : {&m_formats, &m_defaults}) {
-        for (const auto &[label, identifier] : formats->asKeyValueRange()) {
-            if (isRaw(identifier))
-                raw.append(label);
-        }
-    }
-    raw.sort();
-    return raw;
 }
 
 DefaultViewer::DefaultViewer(QObject *parent)

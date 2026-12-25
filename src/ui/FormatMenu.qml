@@ -8,10 +8,9 @@ Menu {
     id: formatMenu
 
     required property var names
-    // Formats that already open in ShotView get a tick, and the chosen one a dot.
-    property var ticked: []
-    property string chosen
-    property string prefix: "format"
+    // Gets a dot.
+    required property string chosen
+    required property string prefix
     readonly property string typeface: Qt.platform.os === "osx" ? "Avenir Next" : "Segoe UI"
 
     signal picked(format: string)
@@ -32,11 +31,9 @@ Menu {
             id: option
             required property int index
             required property string modelData
-            readonly property bool set: formatMenu.ticked.includes(modelData)
             objectName: formatMenu.prefix + index
             implicitHeight: 28
             text: modelData
-            Accessible.name: set ? qsTr("%1, opens in ShotView").arg(modelData) : modelData
             onTriggered: formatMenu.picked(modelData)
             background: Rectangle {
                 color: option.highlighted ? "#24ffffff" : "transparent"
@@ -62,15 +59,6 @@ Menu {
                     height: 5
                     radius: 2.5
                     color: "white"
-                }
-                Text {
-                    visible: option.set
-                    anchors.right: parent.right
-                    anchors.rightMargin: 6
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "✓"
-                    color: "white"
-                    font: parent.font
                 }
             }
         }

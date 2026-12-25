@@ -81,7 +81,7 @@ The first run downloads about 380 MB into `build/appstore-sdk`: the official Qt 
 | `TEAM_ID` | Apple Developer team ID |
 | `PROVISIONING_PROFILE` | Path to the Mac App Store provisioning profile |
 
-ShotView always opens as a borderless overlay on the display under the pointer. Opening another photo from outside the app moves it there; browsing inside it never does. Press **F** to switch between fitting the photo between the controls and fitting it to the whole screen. Open the app without a photo and a landscape says **OPEN A PHOTO**. Click it, or drop a photo. On Mac, the frames below it make ShotView the default for a format: point at one to look, click it to ask macOS. Click a ticked one to give it back to Preview. Every camera has its own RAW format, so **RAW** offers a choice.
+ShotView always opens as a borderless overlay on the display under the pointer. Opening another photo from outside the app moves it there; browsing inside it never does. Press **F** to switch between fitting the photo between the controls and fitting it to the whole screen. Open the app without a photo and a landscape says **OPEN A PHOTO**. Click it, or drop a photo.
 
 Move the pointer to the top edge to reveal ShotView’s native menus. Move it to the Dock’s edge to reveal the Dock. Both stay hidden otherwise while ShotView is active. **File → Recent Folders** keeps the last eight local folders in ShotView’s settings. Choose **Clear Menu** there to erase the list.
 
