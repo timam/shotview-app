@@ -316,7 +316,7 @@ private slots:
         auto *panel = window->findChild<QObject *>("settings");
         QTRY_VERIFY(panel->property("opened").toBool());
         QVERIFY(empty->property("wordless").toBool());
-        QTRY_COMPARE(strip->opacity(), 0); // The five frames stand there now.
+        QTRY_COMPARE(strip->opacity(), 0); // The four frames stand there now.
         capture("preferences");
         // Typing finds a format by its ending or its camera. One that is on goes back to Preview.
         const auto found = [&](const char *name) {
@@ -678,7 +678,7 @@ private slots:
         click("choice0");
         QVERIFY(session->groupRaw());
         session->setGroupRaw(false);
-        const int slides = panel->property("first").toInt() ? 3 : 4;
+        const int slides = panel->property("first").toInt() ? 2 : 3;
         const auto frame = QString("frame%1").arg(slides).toUtf8();
         click(frame.constData());
         QCOMPARE(panel->property("at").toInt(), 10);

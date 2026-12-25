@@ -149,11 +149,10 @@ Messages appear as one line over the photo. They close after 4 seconds, or 8 if 
 
 ## Preferences
 
-Open **ShotView → Preferences…** on Mac or choose **Preferences…** from the viewer’s **More options** menu on Windows. Changes apply immediately. The photo dims and becomes the page, and five frames take the filmstrip’s place. Point at a frame or click it to open its settings. A filled word is on and a hollow one is off, so click a hollow word to choose it. Press Esc, or click × or outside the photo to close Preferences.
+Open **ShotView → Preferences…** on Mac or choose **Preferences…** from the viewer’s **More options** menu on Windows. Changes apply immediately. The photo dims and becomes the page, and four frames take the filmstrip’s place. Point at a frame or click it to open its settings. A filled word is on and a hollow one is off, so click a hollow word to choose it. Press Esc, or click × or outside the photo to close Preferences.
 
 - **DEFAULT FOR**, on Mac, shows every supported format in a pane over the photo. Click a format to open its photos in ShotView by default, and confirm in the window macOS shows. Its pane then lifts, and the photo shines through. Click it again to give the format back to Preview. Type a format or a camera maker, such as CR3 or Nikon, to find it.
-- **START WITH** opens the opening screen or the last folder.
-- **BROWSING** controls sort order, stacks, what happens at the last photo, scrolling and Trash. **STACK** shows a RAW and the JPEG or HEIC the camera saved with it as one photo. **AT THE END** applies to browsing and slideshows. **RIGHT AWAY** moves photos to Trash without a question.
+- **BROWSING** controls what ShotView starts with, sort order, stacks, what happens at the last photo, scrolling and Trash. **STACK** shows a RAW and the JPEG or HEIC the camera saved with it as one photo. **AT THE END** applies to browsing and slideshows. **RIGHT AWAY** moves photos to Trash without a question.
 - **VIEWING** controls how dark the desktop is, how long controls stay visible and the filmstrip. Drag through **DARK**.
 - **SLIDESHOW** controls the time each photo is shown, from a second to an hour, and the order. Click a number, scroll or type one.
 

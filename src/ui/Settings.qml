@@ -5,7 +5,7 @@ import QtQuick.Controls.Basic
 import "formats.js" as Formats
 
 // Preferences: the open photo dims and becomes the page. Every choice is a giant word on it, hollow
-// until it is on. Five frames take the filmstrip's place, and open the groups of settings.
+// until it is on. Four frames take the filmstrip's place, and open the groups of settings.
 Popup {
     id: settings
 
@@ -100,13 +100,8 @@ Popup {
             to: 0
         },
         {
-            name: qsTr("START WITH"),
-            from: 1,
-            to: 1
-        },
-        {
             name: qsTr("BROWSING"),
-            from: 2,
+            from: 1,
             to: 6
         },
         {

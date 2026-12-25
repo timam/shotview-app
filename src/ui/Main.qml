@@ -180,7 +180,7 @@ ApplicationWindow {
         turn: emptyViewer.visible ? 0 : view.rotation
         top: window.nativeMenus ? Math.max(view.nativeMenuInset, 28) : 0
         row: emptyViewer.visible ? emptyViewer.row : dock.y + filmFrame.y + film.height / 2
-        photos: emptyViewer.visible ? emptyViewer.photos : [-5, -3, 0, 3, 5].map(away => {
+        photos: emptyViewer.visible ? emptyViewer.photos : [-5, -3, 0, 3].map(away => {
             const count = window.session.count;
             return count ? window.session.thumbnailAt((window.session.index + away + 5 * count) % count) : "";
         })
