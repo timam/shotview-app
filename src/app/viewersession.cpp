@@ -79,7 +79,6 @@ DecodedPhoto decode(const Photo &photo, QSize bounds, const QColorSpace &target)
     DecodedPhoto result;
     result.image = Imaging::load(photo.path, bounds, nullptr, &result.original);
     if (!result.image.isNull()) {
-        result.details = Imaging::details(photo.path);
         result.digest = fileDigest(photo.path);
     }
     if (!photo.version.isEmpty() && !photo.unchanged()) {
@@ -96,6 +95,7 @@ ViewerSession::ViewerSession()
 {
     m_pool.setMaxThreadCount(2);
     m_previewPool.setMaxThreadCount(1);
+    m_detailsPool.setMaxThreadCount(1);
     m_cache.setMaxCost(cacheBudgetKiB());
     m_settleTimer.setSingleShot(true);
     m_settleTimer.setInterval(140);
@@ -429,6 +429,7 @@ void ViewerSession::load(bool full)
     m_preloadRows.clear();
     m_pool.clear();
     m_previewPool.clear();
+    m_detailsPool.clear();
     m_animation.stop();
     m_error.clear();
     m_errorAction.clear();
@@ -436,7 +437,6 @@ void ViewerSession::load(bool full)
     m_busy = m_index >= 0;
     if (!full) {
         m_size = {};
-        m_details.clear();
         m_digest.clear();
         m_full = false;
         m_zoomed = false;
@@ -447,6 +447,14 @@ void ViewerSession::load(bool full)
     if (!m_busy)
         return;
     const auto photo = m_photos.at(m_index);
+    // The details are ready long before the photo. Until then the last ones stand, so the text never goes blank.
+    (void)QtConcurrent::run(&m_detailsPool, Imaging::details, photo.path)
+        .then(this, [this, revision](const QString &details) {
+            if (revision != m_revision || details == m_details)
+                return;
+            m_details = details;
+            emit detailsChanged();
+        });
     const auto key = photo.key();
     m_cache.setMaxCost(cacheBudgetKiB());
     preload();
@@ -516,7 +524,6 @@ void ViewerSession::display(const DecodedPhoto &result, bool full)
     if (!result.image.isNull()) {
         m_size = result.original;
         m_full = full || m_size == result.image.size();
-        m_details = result.details;
         m_digest = result.digest;
         showFrame(result.image);
         m_animation.start(path());

@@ -30,6 +30,19 @@ ApplicationWindow {
     property bool info: false
     readonly property bool infoShown: info && hasPhoto && !grid
     readonly property bool infoBelow: width < 900 && height >= 620
+    readonly property bool infoBeside: infoShown && !infoBelow
+    readonly property int infoGap: narrow ? 24 : 56
+    // The filmstrip goes left with the first photo that has to, and stays there until the details close.
+    property bool stripLeft: false
+    readonly property bool photoLeft: infoBeside && view.center.x < stage.width / 2 - 1
+    onPhotoLeftChanged: {
+        if (photoLeft)
+            stripLeft = true;
+    }
+    onInfoBesideChanged: {
+        if (!infoBeside)
+            stripLeft = false;
+    }
     // The photo that waits for a yes before it goes to the Trash.
     property string trashTarget
     readonly property bool asking: trashTarget !== ""
@@ -186,7 +199,7 @@ ApplicationWindow {
         filmstrip: window.strip
         idleDelay: window.session.hideControlsAfter * 1000
         nativeMenuInset: window.nativeMenus ? Math.max(12, stage.SafeArea.margins.top) : -1
-        aside: !window.infoShown ? Qt.size(0, 0) : window.infoBelow ? Qt.size(0, details.height + 20) : Qt.size(details.width + view.sideMargin + (window.narrow ? 24 : 56), 0)
+        aside: !window.infoShown ? Qt.size(0, 0) : window.infoBelow ? Qt.size(0, details.height + 20) : Qt.size(details.width + view.sideMargin + window.infoGap, 0)
         pinned: window.modalOpen || window.grid || !window.hasPhoto || topBar.held || playBar.held || closeBar.held || dock.held
     }
 
@@ -808,6 +821,12 @@ ApplicationWindow {
             readonly property bool stacked: film.visible && window.narrow
             readonly property real rowCenter: stacked ? height - 30 : height / 2
 
+            // The filmstrip and its buttons share the space beside the photo's details.
+            readonly property real room: width - (window.stripLeft ? details.width + window.infoGap : 0)
+            property real shift: (width - room) / 2
+            readonly property real center: width / 2 - shift
+            ZoomMotion on shift {}
+
             width: parent.width
             height: view.dockHeight
             anchors.bottom: parent.bottom
@@ -864,7 +883,7 @@ ApplicationWindow {
                 function edge(side: int, photos: int): real {
                     const empty = film.scrolls ? Math.max(0, film.neighbors - photos) * film.stride : 0;
                     const button = 1.5 * film.stride - 4;
-                    return dock.width / 2 + side * (button + (film.width / 2 - 4 - empty - button) * spread);
+                    return dock.center + side * (button + (film.width / 2 - 4 - empty - button) * spread);
                 }
                 function part(from: real, duration: real): real {
                     return Math.max(0, Math.min(1, (time - from) / duration));
@@ -910,7 +929,7 @@ ApplicationWindow {
                 // The open photo is wider than its place, so the edge moves past it as the frame fades.
                 width: opening ? rightEdge - leftEdge + 12 * part(400, 160) : film.width
                 height: film.height
-                x: opening ? leftEdge - 6 * part(400, 160) : Math.round((dock.width - width) / 2)
+                x: opening ? leftEdge - 6 * part(400, 160) : Math.round(dock.center - width / 2)
                 y: (dock.stacked ? 40 : dock.rowCenter) - height / 2
 
                 ListView {
@@ -920,12 +939,12 @@ ApplicationWindow {
                     // Room for previous or next beside the strip.
                     readonly property int sideSpace: dock.stacked ? 0 : 52
                     // The strip grows with the window: up to two-thirds of it beside the arrows, or the full width above them.
-                    readonly property real availableWidth: (dock.stacked ? dock.width - 2 * window.edge : dock.width * 2 / 3) - 2 * sideSpace
+                    readonly property real availableWidth: Math.min(dock.room - 2 * window.edge, dock.stacked ? dock.width : dock.width * 2 / 3) - 2 * sideSpace
                     readonly property int neighbors: Math.max(0, Math.floor((availableWidth / stride - 1) / 2))
                     // A folder that fits shows every photo in a strip just its size; a longer one scrolls.
                     readonly property bool scrolls: count > 2 * neighbors + 1
                     // A strip that fits the folder grows as it parts. A longer one loses its outer photos instead.
-                    readonly property real growth: scrolls ? 0 : Math.min(dock.parted, Math.max(0, Math.floor((dock.width - 2 * window.edge - 2 * sideSpace - width) / 2 / stride)))
+                    readonly property real growth: scrolls ? 0 : Math.min(dock.parted, Math.max(0, Math.floor((dock.room - 2 * window.edge - 2 * sideSpace - width) / 2 / stride)))
                     // The photo that lights the places still loading. It holds during a swipe, so the light doesn't flicker.
                     property string glow: window.session.thumbnail
                     readonly property string latest: window.session.thumbnail
@@ -938,7 +957,7 @@ ApplicationWindow {
                     // The open photo grows out of the button to its own size.
                     readonly property real grown: filmFrame.opening ? 1 - Math.pow(1 - filmFrame.part(60, 200), 3) : 1
                     visible: window.strip && !window.shortWindow && !window.session.folderPending && !window.session.folderDenied && window.offerStep !== "waiting"
-                    x: Math.round((dock.width - width) / 2) - filmFrame.x
+                    x: Math.round(dock.center - width / 2) - filmFrame.x
                     width: stride * Math.max(1, Math.min(count, 2 * neighbors + 1))
                     height: 42
                     // Keep the selection centered across grid and filmstrip visibility changes.
@@ -1047,7 +1066,7 @@ ApplicationWindow {
                 objectName: "seeTheRest"
                 visible: !window.asking && (filmFrame.opening || (window.session.folderDenied && !window.session.folderPending))
                 enabled: !filmFrame.opening
-                x: filmFrame.opening ? filmFrame.leftEdge : (dock.width - width) / 2
+                x: filmFrame.opening ? filmFrame.leftEdge : dock.center - width / 2
                 width: filmFrame.opening ? filmFrame.rightEdge - filmFrame.leftEdge : implicitWidth
                 y: (window.narrow && window.strip && !window.shortWindow ? 40 : dock.height / 2) - height / 2
                 photo: visible ? window.session.thumbnail : ""
@@ -1067,7 +1086,7 @@ ApplicationWindow {
             DefaultOffer {
                 id: defaultOffer
                 objectName: "defaultOffer"
-                x: Math.max(window.edge, Math.min(dock.width - window.edge - width, (dock.width - width) / 2 - (film.visible ? film.width / 2 - film.preferredHighlightBegin - film.stride / 2 : 0)))
+                x: Math.max(window.edge, Math.min(dock.room - window.edge - width, dock.center - width / 2 - (film.visible ? film.width / 2 - film.preferredHighlightBegin - film.stride / 2 : 0)))
                 y: (film.visible ? filmFrame.y + film.height / 2 : dock.rowCenter) - height / 2
                 thumbnail: window.session.thumbnail
                 format: window.defaultViewer?.offerFormat ?? ""
@@ -1088,7 +1107,7 @@ ApplicationWindow {
             TrashOffer {
                 id: trashOffer
                 objectName: "trashOffer"
-                x: Math.max(window.edge, Math.min(dock.width - window.edge - width, defaultOffer.x + (defaultOffer.width - width) / 2))
+                x: Math.max(window.edge, Math.min(dock.room - window.edge - width, defaultOffer.x + (defaultOffer.width - width) / 2))
                 y: defaultOffer.y
                 thumbnail: window.session.thumbnail
                 target: window.trashTarget
@@ -1103,7 +1122,7 @@ ApplicationWindow {
                 visible: !window.session.folderPending && !window.session.folderDenied && window.offerStep !== "waiting"
                 opacity: filmFrame.part(0, filmFrame.opening ? 100 : 160)
                 // Previous and next sit at the filmstrip's ends, or side by side when it is hidden or above.
-                x: (dock.width - width) / 2
+                x: dock.center - width / 2
                 y: dock.rowCenter - height / 2
                 spacing: film.visible && !dock.stacked ? 3 * film.stride + (film.width - 3 * film.stride) * filmFrame.spread + 2 * film.growth * film.stride + 16 : (defaultOffer.visible || trashOffer.visible) && !dock.stacked ? (trashOffer.visible ? trashOffer : defaultOffer).width + 16 : 4
                 StepButton {
@@ -1119,8 +1138,6 @@ ApplicationWindow {
             objectName: "photoInfo"
             shown: window.infoShown
             details: window.session.details
-            fileName: window.session.fileName
-            loading: window.session.busy
             animate: !window.session.reducedMotion
             compact: window.infoBelow || window.height < 620
             maxHeight: window.infoBelow ? stage.height * .45 : stage.height - 2 * (view.dockHeight + 10)

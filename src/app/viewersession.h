@@ -19,7 +19,6 @@
 struct DecodedPhoto {
     QImage image;
     QSize original;
-    QString details;
     QByteArray digest;
     bool preview = false;
     bool changed = false;
@@ -38,7 +37,7 @@ class ViewerSession : public QAbstractListModel
     Q_PROPERTY(QString fileName READ fileName NOTIFY pathChanged)
     Q_PROPERTY(QString thumbnail READ thumbnail NOTIFY pathChanged)
     Q_PROPERTY(QString imageSource READ imageSource NOTIFY frameChanged)
-    Q_PROPERTY(QString details READ details NOTIFY stateChanged)
+    Q_PROPERTY(QString details READ details NOTIFY detailsChanged)
     Q_PROPERTY(QString error READ error NOTIFY stateChanged)
     Q_PROPERTY(QString errorAction READ errorAction NOTIFY stateChanged)
     Q_PROPERTY(QSize imageSize READ imageSize NOTIFY stateChanged)
@@ -164,6 +163,7 @@ signals:
     void recentFoldersChanged();
     void pathChanged();
     void stateChanged();
+    void detailsChanged();
     void failed();
     void frameChanged();
     void preferencesChanged();
@@ -224,4 +224,5 @@ private:
     QSet<QString> m_preloading;
     QThreadPool m_pool;
     QThreadPool m_previewPool;
+    QThreadPool m_detailsPool;
 };

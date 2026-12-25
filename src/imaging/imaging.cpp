@@ -415,7 +415,8 @@ QString details(const QString &path)
         add("Taken", info.taken);
     if (!size.isEmpty())
         add("Pixels", QString("%1 × %2").arg(size.width()).arg(size.height()));
-    add("Size", QLocale().formattedDataSize(file.size(), 1, QLocale::DataSizeSIFormat));
+    if (file.exists())
+        add("Size", QLocale().formattedDataSize(file.size(), 1, QLocale::DataSizeSIFormat));
     add("Camera", info.camera);
     add("Lens", info.lens);
     add("Shutter", info.shutter);

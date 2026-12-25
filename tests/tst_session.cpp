@@ -454,7 +454,7 @@ private slots:
         session.zoomed(true);
         QTRY_VERIFY(!session.busy());
         QCOMPARE(frames, QList<QSize>({{48, 32}, {64, 64}}));
-        QVERIFY(session.details().contains("second.dng"));
+        QTRY_VERIFY(session.details().contains("second.dng"));
         QVERIFY(file.open(QFile::ReadOnly));
         QCOMPARE(file.readAll(), bytes);
     }

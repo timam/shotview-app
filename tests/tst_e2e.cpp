@@ -950,7 +950,7 @@ private slots:
         QCOMPARE(session->fileName(), "2.jpg");
         QTest::keyClick(window, Qt::Key_I);
         QVERIFY(window->property("infoShown").toBool());
-        QVERIFY(session->details().contains("2.jpg"));
+        QTRY_VERIFY(session->details().contains("2.jpg"));
         QTest::keyClick(window, Qt::Key_Escape);
         QVERIFY(!window->property("infoShown").toBool());
         session->setInterval(1);
@@ -1013,15 +1013,20 @@ private slots:
         QVERIFY(folder.isValid());
         for (const auto name : {"1.jpg", "2.jpg"})
             QVERIFY(replaceFile(folder.filePath(name), first));
+        QImage wide(3000, 2000, QImage::Format_RGB32);
+        wide.fill(Qt::darkCyan);
+        QVERIFY(wide.save(folder.filePath("3.jpg")));
         open(folder.filePath("1.jpg"));
-        QTRY_COMPARE(session->count(), 2);
+        QTRY_COMPARE(session->count(), 3);
         // The opening screen has a viewport of its own.
         const auto views = window->findChildren<Viewport *>();
         const auto found = std::ranges::find(views, session->imageSize(), &Viewport::source);
         auto *view = found == views.end() ? nullptr : *found;
         auto *info = window->findChild<QQuickItem *>("photoInfo");
         const auto *name = window->findChild<QQuickItem *>("infoName");
-        QVERIFY(view && info && name);
+        const auto *film = window->findChild<QQuickItem *>("filmstrip");
+        QVERIFY(view && info && name && film);
+        const auto strip = [film] { return qRound(film->mapToScene({film->width() / 2, 0}).x()); };
         desktop.reset(); // Lets the window take a size of its own.
         window->setGeometry({{}, QSize(1200, 800)});
         QTRY_COMPARE(view->surface(), QSize(1200, 800));
@@ -1037,6 +1042,19 @@ private slots:
         QTest::keyClick(window, Qt::Key_Right);
         QTRY_COMPARE(name->property("text").toString(), "2.jpg");
         QVERIFY(window->property("infoShown").toBool());
+        // The filmstrip stays with the photo, and goes left with the first one that has to.
+        QCOMPARE(strip(), 600);
+        QTest::keyClick(window, Qt::Key_Right);
+        QTRY_COMPARE(view->source(), QSize(3000, 2000));
+        const int left = qRound(view->center().x());
+        QVERIFY(left < 500);
+        QTRY_VERIFY(qAbs(strip() - left) <= 1);
+        // It stays there until the details close, also when a photo returns to the middle.
+        QTest::keyClick(window, Qt::Key_Left);
+        QTRY_COMPARE(view->center(), place);
+        QTest::qWait(100);
+        QVERIFY(qAbs(strip() - left) <= 1);
+        QTRY_COMPARE(name->property("text").toString(), "2.jpg");
         // A click on them doesn't close the viewer, as one on the backdrop does.
         QSignalSpy close(session.get(), &ViewerSession::closeRequested);
         QTest::mouseClick(window, Qt::LeftButton, {}, info->mapToScene({40, info->height() - 4}).toPoint());
@@ -1046,6 +1064,7 @@ private slots:
         QVERIFY(!window->property("infoShown").toBool());
         QCOMPARE(view->center(), place);
         QTRY_VERIFY(!info->isVisible());
+        QTRY_COMPARE(strip(), 600);
         QTest::keyClick(window, Qt::Key_I);
         QTest::keyClick(window, Qt::Key_I);
         QVERIFY(!window->property("infoShown").toBool());
@@ -1054,6 +1073,47 @@ private slots:
         window->resize(600, 800);
         QTRY_VERIFY(window->property("infoBelow").toBool());
         QTRY_VERIFY(view->center().y() + view->source().height() * view->scale() / 2 < info->y());
+    }
+
+    void photoInfoKeepsItsPlaces()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        QVERIFY(replaceFile(folder.filePath("1.jpg"), first));
+        open(folder.filePath("1.jpg"));
+        QTest::keyClick(window, Qt::Key_I);
+        auto *info = window->findChild<QQuickItem *>("photoInfo");
+        const auto *name = window->findChild<QQuickItem *>("infoName");
+        QVERIFY(info && name);
+        QTRY_COMPARE(name->property("text").toString(), "1.jpg");
+        QTest::qWait(250); // Calm browsing, not a rush.
+        info->setProperty("details", "IMG_2845.jpg\nTaken  Today\nCamera  R5\nISO  100");
+        QCOMPARE(name->property("text").toString(), "IMG_2845.jpg");
+        QTRY_VERIFY(visualItem(info, "infoISO"));
+        const auto *camera = visualItem(info, "infoCAMERA"), *iso = visualItem(info, "infoISO");
+        QVERIFY(camera && iso);
+        QTRY_COMPARE(iso->opacity(), 1.);
+        window->grabWindow();
+        const auto height = info->height();
+        const auto place = iso->mapToScene({});
+        QTest::qWait(250);
+        info->setProperty("details", "IMG_2846.jpg\nModified  Today\nISO  200");
+        // Only the last digit of the name brightens.
+        const auto *fresh = name->findChild<QQuickItem *>("fresh");
+        QVERIFY(fresh && fresh->width() > 0 && fresh->width() < 20 && fresh->x() > 60);
+        QTRY_VERIFY(!camera->isVisible());
+        QVERIFY(visualItem(info, "infoTAKEN"));
+        window->grabWindow();
+        QCOMPARE(info->height(), height);
+        QCOMPARE(iso->mapToScene({}), place);
+        // Photos that rush past change the text less often and without movement. The last one stays.
+        QTest::qWait(250);
+        for (const auto next : {"a.jpg", "b.jpg", "c.jpg"})
+            info->setProperty("details", next);
+        QCOMPARE(name->property("text").toString(), "a.jpg");
+        QTRY_COMPARE(name->property("text").toString(), "c.jpg");
+        QCOMPARE(fresh->opacity(), 0.);
+        QTRY_VERIFY(!iso->isVisible());
     }
 
     void confirmAndCancelTrash()

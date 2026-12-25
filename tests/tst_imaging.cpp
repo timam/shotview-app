@@ -407,6 +407,7 @@ private slots:
         QCOMPARE(file.write("invalid"), 7);
         file.close();
         QVERIFY(Imaging::details(path).contains("invalid.jpg"));
+        QCOMPARE(Imaging::details(dir.filePath("gone.jpg")), "gone.jpg");
         QString error;
         QVERIFY(Imaging::load(path, {}, &error).isNull());
         QVERIFY(!error.isEmpty());

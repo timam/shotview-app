@@ -125,7 +125,7 @@ To add a development build to the current user's Open With menu, run `.\src\plat
 
 The bottom row shows the thumbnails in the center, with previous and next at their ends. The slideshow and share buttons sit in the top-left corner, and the favorite star and × in the top-right. Share opens the macOS share menu; nothing is sent until you pick a destination. All of them fade with the controls. The selected photo has a thin outline in one of its own colors, chosen to stand out from it. Hover over a thumbnail to enlarge it or click to open it. On narrow screens the thumbnails move above the row.
 
-Press **+** or **−** to zoom in steps. Press **I** for photo information. The photo makes room, if it needs to, for its date, size and camera settings, which follow it as you browse; a small window shows them below it. Press **I** or Esc to close them.
+Press **+** or **−** to zoom in steps. Press **I** for photo information. The photo makes room, if it needs to, for its date, size and camera settings, which follow it as you browse; a small window shows them below it. If the photo moves to the left, the filmstrip goes with it and stays there until you close the details. Press **I** or Esc to close them.
 
 Find rotation and photo information in the **Photo** menu on macOS or **More options** on Windows.
 
