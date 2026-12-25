@@ -2,7 +2,7 @@
 
 // Photo formats in the order Preferences lists them: the most common, the everyday, and the cameras'.
 const common = ["JPEG", "HEIC", "PNG", "TIFF"];
-const everyday = ["WEBP", "GIF", "AVIF", "HEIF", "APNG", "JFIF", "JXL", "JP2", "PSD", "BMP", "EXR", "PIC"];
+const everyday = ["WEBP", "GIF", "AVIF", "HEIF", "APNG", "JFIF", "JXL", "JP2", "BMP", "EXR", "PIC"];
 const cameras = [
     ["CANON", "CR3 CR2 CRW"], ["NIKON", "NEF NRW"], ["SONY", "ARW SR2 SRF"], ["ADOBE", "DNG"], ["FUJIFILM", "RAF"],
     ["PANASONIC", "RW2 RAW"], ["OLYMPUS", "ORF"], ["LEICA", "RWL"], ["PENTAX", "PEF"], ["HASSELBLAD", "3FR FFF"],
@@ -10,7 +10,7 @@ const cameras = [
     ["KODAK", "DCR KDC"], ["MINOLTA", "MRW MDC"], ["LEAF", "MOS"], ["EPSON", "ERF"]
 ];
 // The camera maker, or the full name of a short one.
-const makers = new Map([["JXL", "JPEG XL"], ["JP2", "JPEG 2000"], ["PSD", "PHOTOSHOP"], ["PIC", "RADIANCE"]]);
+const makers = new Map([["JXL", "JPEG XL"], ["JP2", "JPEG 2000"], ["PIC", "RADIANCE"]]);
 for (const [maker, names] of cameras)
     names.split(" ").forEach(name => makers.set(name, maker));
 
@@ -54,7 +54,7 @@ function arrange(available, width, height, ems) {
     // How tall a row is for its words, and how much smaller those are than the ones above.
     const sets = [
         { units: known(common), most: 2, tall: 1.62, step: 1 },
-        { units: [...known(everyday), ...others.map(name => [name])], most: 6, tall: 1.62, step: .74 },
+        { units: [...known(everyday), ...others.map(name => [name])], most: 6, tall: 1.62, step: .66 },
         { units: raw, most: 9, tall: 1.82, step: .8 }
     ].filter(set => set.units.length);
     for (const set of sets) {

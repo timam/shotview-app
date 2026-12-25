@@ -139,7 +139,7 @@ For GoPro GPR stills, ShotView generates a preview at one quarter of the sensor 
 
 Camera support depends on LibRaw and the camera's compression mode. The viewer recognizes 3FR, ARW, CR2, CR3, CRW, DCR, DNG, ERF, FFF, GPR, IIQ, KDC, MDC, MOS, MRW, NEF, NRW, ORF, ORI, PEF, RAF, RAW, RW2, RWL, SR2, SRF, SRW, STI and X3F. ARRI ARI is unsupported.
 
-The viewer also accepts HIF alongside HEIC and HEIF. On macOS, Image I/O adds JPEG 2000 (JP2), JPEG XL, Photoshop composites (PSD), OpenEXR and Radiance HDR. These are single-image previews rendered for SDR displays. ShotView does not expose individual layers or HDR display controls.
+The viewer also accepts HIF alongside HEIC and HEIF. On macOS, Image I/O adds JPEG 2000 (JP2), JPEG XL, OpenEXR and Radiance HDR. These are single-image previews rendered for SDR displays. ShotView does not expose individual layers or HDR display controls.
 
 Viewing leaves files unchanged. Rotation stays in memory until you explicitly save. ShotView updates JPEG orientation without recompressing the photo. It declines unsupported metadata layouts, symlinks, files over 256 MiB and non-JPEG saves. Check the exact target before confirming deletion, especially for grouped photos. Favorites are stored by absolute path in a local SQLite database. Thumbnails persist separately in the application cache.
 

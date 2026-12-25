@@ -34,7 +34,7 @@ const QStringList rawTypes{"arw", "cr2", "cr3", "dng", "nef", "nrw", "orf", "pef
                            "crw", "dcr", "fff", "mdc", "ori", "rwl", "srf", "sti", "gpr"};
 const QStringList heifTypes{"avif", "heic", "heif", "hif"};
 #ifdef Q_OS_MACOS
-const QStringList imageIOTypes{"psd", "jxl", "exr", "hdr", "jp2"};
+const QStringList imageIOTypes{"jxl", "exr", "hdr", "jp2"};
 #endif
 
 void fail(QString *error, const QString &message)

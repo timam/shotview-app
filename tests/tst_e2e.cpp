@@ -611,7 +611,7 @@ private slots:
 #ifdef Q_OS_MACOS
         auto *viewer = new FakeDefaultViewer(window);
         viewer->known = {};
-        for (const auto &name : QString("JPEG HEIC PNG TIFF WEBP GIF AVIF HEIF APNG JFIF JXL JP2 PSD BMP EXR PIC CR3 CR2 "
+        for (const auto &name : QString("JPEG HEIC PNG TIFF WEBP GIF AVIF HEIF APNG JFIF JXL JP2 BMP EXR PIC CR3 CR2 "
                                         "CRW NEF NRW ARW SR2 SRF RAF RW2 RAW ORF RWL PEF 3FR FFF IIQ SRW X3F STI GPR DCR "
                                         "KDC MRW MDC MOS ERF DNG").split(' '))
             viewer->known.insert(name, name);
