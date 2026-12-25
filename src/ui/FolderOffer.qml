@@ -13,8 +13,22 @@ AbstractButton {
     required property bool animate
     // From 0 to 1 while the button turns into the open photo's thumbnail.
     property real closing: 0
+    // Grows a little under the pointer, into the gaps beside it. The pointer target stays fixed.
+    property real lift: closing === 0 && (hovered || visualFocus) ? 4 : 0
+    Behavior on lift {
+        enabled: offer.animate
+        NumberAnimation {
+            duration: 300
+            easing.type: Easing.OutQuint
+        }
+    }
+    topInset: -lift
+    bottomInset: -lift
+    leftInset: -lift
+    rightInset: -lift
 
-    implicitWidth: 2 * stride + 8
+    // Fills the filmstrip's three middle slots, so each print lies exactly where a thumbnail will.
+    implicitWidth: 3 * stride - 8
     implicitHeight: 32
     width: implicitWidth + (stride - implicitWidth) * closing
     opacity: 1 - closing
@@ -69,19 +83,16 @@ AbstractButton {
             required property int index
             readonly property bool after: index % 2 === 1
 
-            distance: Math.floor(index / 2)
+            readonly property int distance: Math.floor(index / 2)
+
+            photo: offer.photo
+            stride: offer.stride
+            slot: after ? distance + 2 : -distance - 2
+            slots: 2 * offer.sides + 3
             visible: offer.closing === 0
             x: after ? offer.width + 8 + distance * offer.stride : -(distance + 1) * offer.stride
-            y: offer.hovered || offer.visualFocus ? -4 : 0
             width: offer.stride - 8
             height: offer.height
-            Behavior on y {
-                enabled: offer.animate
-                NumberAnimation {
-                    duration: 300
-                    easing.type: Easing.OutQuint
-                }
-            }
         }
     }
 }

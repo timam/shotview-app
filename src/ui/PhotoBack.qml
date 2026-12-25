@@ -1,22 +1,31 @@
 import QtQuick
 
-// The back of a print, for a photo ShotView cannot see yet. Prints further from the middle are darker.
-Rectangle {
+// The back of a print, for a photo ShotView cannot see yet. The open photo glows through the row,
+// out of focus, and each print shows its own part.
+Item {
     id: back
 
-    required property int distance
-    readonly property color paper: ["#a39d92", "#88837a", "#6d6962", "#56534e"][Math.max(0, Math.min(3, distance))]
+    required property string photo
+    required property int stride
+    // Places from the middle of the row, and how many the row has.
+    required property int slot
+    required property int slots
 
-    radius: 2
-    border.color: "#24ffffff"
-    gradient: Gradient {
-        GradientStop {
-            position: 0
-            color: Qt.lighter(back.paper, 1.2)
-        }
-        GradientStop {
-            position: 1
-            color: Qt.darker(back.paper, 1.4)
-        }
+    clip: true
+
+    Image {
+        x: -(back.slot + (back.slots - 1) / 2) * back.stride
+        width: back.slots * back.stride
+        // Only the photo's middle shows, as on the button. All of it in so low a row would make stripes.
+        height: 3.5 * back.height
+        y: (back.height - height) / 2
+        source: back.photo
+        sourceSize: Qt.size(10, 7)
+        asynchronous: true
+    }
+    Rectangle {
+        anchors.fill: parent
+        color: "#73090a0d"
+        border.color: "#26ffffff"
     }
 }

@@ -813,12 +813,15 @@ ApplicationWindow {
                             angle: tile.turn
                         },
                         Translate {
-                            x: tile.selected ? 0 : (1 - film.slid) * (Math.sign(tile.away) * (film.stride / 2 + 8) + folderOffer.travel)
+                            x: tile.selected ? 0 : (1 - film.slid) * (Math.sign(tile.away) * film.stride + folderOffer.travel)
                         }
                     ]
                     PhotoBack {
                         visible: tile.turn > 90
-                        distance: tile.prints
+                        photo: visible ? window.session.thumbnail : ""
+                        stride: film.stride
+                        slot: tile.away
+                        slots: 2 * film.neighbors + 1
                         x: 4
                         y: 5
                         z: 1
@@ -897,7 +900,7 @@ ApplicationWindow {
                 y: (window.narrow && window.strip && !window.shortWindow ? 40 : dock.height / 2) - height / 2
                 photo: visible ? window.session.thumbnail : ""
                 stride: film.stride
-                sides: Math.max(0, Math.min(4, Math.floor((dock.width - 2 * window.edge - implicitWidth) / 2 / stride)))
+                sides: Math.max(0, film.neighbors - 1)
                 animate: !window.session.reducedMotion
                 closing: reveal.running ? film.slid : 0
                 onClicked: {
