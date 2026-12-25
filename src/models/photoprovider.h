@@ -1,11 +1,15 @@
 #pragma once
 
+#include <QColor>
 #include <QQuickImageProvider>
 #include <QMutex>
 #include <QColorSpace>
 #include <QSurfaceFormat>
 
 QImage displayImage(QImage image, const QColorSpace &target);
+
+// The photo's main color, light or deep enough to stand out from its edges and the dark backdrop.
+QColor frameColor(const QImage &photo);
 
 struct DisplayFrame {
     QMutex mutex;

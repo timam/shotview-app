@@ -1,3 +1,4 @@
+#include "models/photoprovider.h"
 #include "imaging/imaging.h"
 #include "models/album.h"
 
@@ -19,6 +20,23 @@ class ImagingTest : public QObject
     Q_OBJECT
 
 private slots:
+    void frameStandsOut()
+    {
+        const auto frame = [](QColor photo) {
+            QImage image(320, 213, QImage::Format_RGB32);
+            image.fill(photo);
+            return frameColor(image);
+        };
+        const auto gap = [](QColor a, QColor b) { return std::abs(qGray(a.rgb()) - qGray(b.rgb())); };
+        for (const QColor photo : {QColor("#f4f4f2"), QColor("#101113"), QColor("#808080"), QColor("#2aa79b"), QColor("#ffd9a0")}) {
+            QVERIFY2(gap(frame(photo), photo) >= 60, qPrintable(photo.name() + ' ' + frame(photo).name()));
+            QVERIFY(gap(frame(photo), Qt::black) >= 127); // The backdrop is nearly black.
+        }
+        // A gray photo gets a gray frame, and a colorful one keeps its hue.
+        QCOMPARE(frame(QColor("#808080")).hslSaturation(), 0);
+        QVERIFY(std::abs(frame(QColor("#2aa79b")).hslHue() - QColor("#2aa79b").hslHue()) < 10);
+    }
+
     void samplePhotos()
     {
         const QDir dir(SAMPLE_DIR);

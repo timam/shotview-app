@@ -7,12 +7,68 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QtConcurrentRun>
+#include <algorithm>
+#include <array>
+#include <vector>
 
 QImage displayImage(QImage image, const QColorSpace &target)
 {
     if (target.isValid() && !image.isNull() && image.colorSpace() != target)
         image.convertToColorSpace(target);
     return image;
+}
+
+QColor frameColor(const QImage &photo)
+{
+    // A filmstrip thumbnail shows only the photo's middle, so judge the edges there.
+    const QSize area(24, 17);
+    auto small = photo.scaled(area, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+    small = small.copy(QRect(QPoint((small.width() - area.width()) / 2, (small.height() - area.height()) / 2), area));
+    small = displayImage(small.convertToFormat(QImage::Format_RGB32), QColorSpace::SRgb);
+
+    struct Hue {
+        float weight = 0, red = 0, green = 0, blue = 0;
+    };
+    std::array<Hue, 12> hues;
+    std::vector<float> edges;
+    float colorfulness = 0;
+    for (int y = 0; y < area.height(); ++y) {
+        for (int x = 0; x < area.width(); ++x) {
+            const auto pixel = small.pixelColor(x, y);
+            if (x == 0 || y == 0 || x == area.width() - 1 || y == area.height() - 1)
+                edges.push_back(qGray(pixel.rgb()) / 255.f);
+            const float chroma = pixel.hsvSaturationF() * pixel.valueF();
+            colorfulness += chroma / (area.width() * area.height());
+            if (chroma <= 0)
+                continue;
+            auto &hue = hues[int(pixel.hueF() * hues.size()) % hues.size()];
+            hue.weight += chroma * chroma;
+            hue.red += chroma * pixel.redF();
+            hue.green += chroma * pixel.greenF();
+            hue.blue += chroma * pixel.blueF();
+        }
+    }
+    const auto &main = *std::ranges::max_element(hues, {}, &Hue::weight);
+    const float peak = std::max({main.red, main.green, main.blue, 1e-6f});
+    const auto hue = std::max(0.f, QColor::fromRgbF(main.red / peak, main.green / peak, main.blue / peak).hueF());
+    // Hold the strength of the color steady, and stop before a light frame washes out to white.
+    const float strength = std::min(.32f, 1.2f * colorfulness);
+
+    QColor best;
+    float distance = -1;
+    for (float lightness = .55f; lightness <= std::min(.95f, 1 - strength / 2); lightness += .02f) {
+        const auto color = QColor::fromHslF(hue, std::min(1.f, strength / (2 - 2 * lightness)), lightness);
+        const float gray = qGray(color.rgb()) / 255.f;
+        // Three quarters of the edge must differ at least this much. Below .5, the backdrop is too close.
+        auto gaps = edges;
+        std::ranges::transform(gaps, gaps.begin(), [gray](float edge) { return std::abs(gray - edge); });
+        std::ranges::nth_element(gaps, gaps.begin() + gaps.size() / 4);
+        if (gray >= .5f && gaps[gaps.size() / 4] > distance) {
+            distance = gaps[gaps.size() / 4];
+            best = color;
+        }
+    }
+    return best;
 }
 
 PhotoProvider::PhotoProvider(std::shared_ptr<DisplayFrame> frame)
@@ -68,6 +124,16 @@ QImage PhotoProvider::requestImage(const QString &id, QSize *size, const QSize &
     }
     if (size)
         *size = image.size();
+    if (id.startsWith("frame-")) {
+        // One pixel of color around a clear middle, for a BorderImage.
+        QImage frame(3, 3, QImage::Format_ARGB32);
+        frame.fill(frameColor(image));
+        frame.setPixelColor(1, 1, Qt::transparent);
+        frame.setColorSpace(QColorSpace::SRgb);
+        if (size)
+            *size = frame.size();
+        return displayImage(std::move(frame), target);
+    }
     // A few pixels stretched over a control make a soft glow in the photo's own colours.
     if (wanted.width() > 0 && wanted.width() < image.width())
         image = image.scaled(wanted, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
