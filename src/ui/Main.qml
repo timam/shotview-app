@@ -720,7 +720,6 @@ ApplicationWindow {
 
         Bar {
             id: dock
-            readonly property color accent: "#ffb65c"
             readonly property bool tight: width < 560
             readonly property bool stacked: film.visible && window.narrow
             readonly property real rowCenter: stacked ? height - 30 : height / 2
@@ -847,7 +846,6 @@ ApplicationWindow {
                     topInset: (selected ? 0 : 5) - 18 * lift
                     bottomInset: (selected ? 0 : 5) + 6 * lift
                     small: true
-                    accent: dock.accent
                     hoverEnabled: true
                     opacity: selected ? film.slid : turn > 90 ? 1 : .76 + .24 * lift
                     selected: index === window.session.index

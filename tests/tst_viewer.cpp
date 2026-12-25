@@ -7,6 +7,7 @@
 #include "core/viewport.h"
 #include "platform/desktop.h"
 #include <QQmlComponent>
+#include <QQmlProperty>
 #include <QQuickItem>
 #include <QNativeGestureEvent>
 #include <QSignalSpy>
@@ -319,7 +320,7 @@ private slots:
             QVERIFY(selected);
             const qreal stride = tile->width();
             QVERIFY(selected->width() > stride);
-            QCOMPARE(tile->property("accent").value<QColor>(), QColor("#ffb65c"));
+            QCOMPARE(QQmlProperty::read(tile, "background.border.width").toInt(), 1);
             const int neighbors = film->property("neighbors").toInt();
             for (const int direction : {-1, 1}) {
                 for (int i = 1; i <= neighbors; ++i) {

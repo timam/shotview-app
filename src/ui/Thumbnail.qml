@@ -12,8 +12,8 @@ AbstractButton {
     required property bool selected
     property bool small: false
 
-    property color accent: "white"
-    readonly property int frame: selected ? 2 : hovered ? 1 : 0
+    // In the filmstrip, a thumbnail already grows under the pointer, so only the open photo has a frame.
+    readonly property int frame: small ? (selected ? 1 : 0) : selected ? 2 : hovered ? 1 : 0
     horizontalPadding: small ? leftInset + frame : 9
     topPadding: small ? topInset + frame : 9
     bottomPadding: small ? bottomInset + frame : 9
@@ -67,7 +67,7 @@ AbstractButton {
         color: tile.small ? "transparent" : "#0affffff"
         radius: 2
         border.width: tile.frame
-        border.color: tile.selected || tile.small ? tile.accent : "#99ffffff"
+        border.color: tile.selected && !tile.small ? "white" : "#99ffffff"
     }
     HoverHandler {
         cursorShape: Qt.PointingHandCursor
