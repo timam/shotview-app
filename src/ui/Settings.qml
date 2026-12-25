@@ -13,10 +13,11 @@ Popup {
     // Only macOS lets ShotView ask to become the default.
     required property var defaultViewer
     required property bool animate
-    // The open photo, how far it is turned, and where it is.
+    // The open photo, how far it is turned, where it is, and where all of it is when zoomed in.
     required property string picture
     required property int turn
     required property rect area
+    required property rect whole
     // Where the page may start, and the middle of the row of frames.
     required property real top
     required property real row
@@ -130,18 +131,15 @@ Popup {
     readonly property bool formats: at === 0
     readonly property bool numbers: current.key === "interval" || current.key === "hideControlsAfter"
 
-    // The letter whose formats show, or what was typed.
+    // The start of a format or a camera maker, as typed.
     property string find
-    // As text, because a list counts as changed even when it holds the same formats.
-    readonly property string available: [...(defaultViewer?.formats ?? []), ...(defaultViewer?.defaults ?? [])].sort().join("|")
-    readonly property string letters: Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZ").filter(letter => Formats.find(letter, available.split("|")).length).join("|")
     // The format macOS is asking about. Nothing else can change until it answers.
     property string asked
     readonly property bool asking: !!defaultViewer?.busy
 
     readonly property string listing: {
         if (!current.key)
-            return Formats.find(find, available.split("|")).join("|");
+            return "";
         if (current.key === "dim")
             return qsTr("DARK");
         if (current.key === "interval")
@@ -151,7 +149,7 @@ Popup {
         return current.words?.map(word => tall ? word.replace(" ", "\n") : word).join("|") ?? current.values.join("|");
     }
     readonly property var choices: listing ? listing.split("|") : []
-    readonly property string unit: current.key === "dim" ? session.dim + "%" : numbers ? qsTr("SECONDS") : current.key === "confirmTrash" && session.confirmTrash ? qsTr("HOLD") : ""
+    readonly property string unit: current.key === "dim" ? session.dim + "%" : numbers ? qsTr("SECONDS") : ""
 
     readonly property var steps: [1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 30, 45, 60, 90, 120, 300, 600, 1200, 1800, 3600]
 
@@ -167,45 +165,35 @@ Popup {
             return;
         at = to;
         visited[groups[group].name] = to;
+        find = "";
         page.recover();
+        if (formats)
+            panes.close();
     }
 
     function openGroup(index: int) {
         go(visited[groups[index].name] ?? groups[index].from);
     }
 
-    function show(text: string) {
-        if (asking || !text)
-            return;
-        find = text;
-        page.recover();
-    }
-
-    // Opens on the format of the open photo.
-    function showOpenPhoto() {
-        const format = session.fileName.split(".").pop().toUpperCase().replace(/^HDR$/, "PIC");
-        const known = letters.split("|");
-        find = [format.charAt(0), "J"].find(letter => letter && known.includes(letter)) ?? known[0];
-    }
-
     function isOn(index: int): bool {
-        if (formats)
-            return (defaultViewer?.defaults ?? []).includes(choices[index]);
         return session[current.key] === (current.values?.[index] ?? Number(choices[index]));
     }
 
     function choose(index: int) {
-        if (asking || index >= choices.length)
-            return;
-        if (!formats) {
+        if (index < choices.length)
             session[current.key] = current.values?.[index] ?? Number(choices[index]);
+    }
+
+    // Makes ShotView the default for a format, or gives it back to Preview.
+    function toggle(format: string) {
+        if (asking)
             return;
-        }
-        asked = choices[index];
-        if (isOn(index))
-            defaultViewer.giveBack(asked);
+        find = "";
+        asked = format;
+        if ((defaultViewer?.defaults ?? []).includes(format))
+            defaultViewer.giveBack(format);
         else
-            defaultViewer.makeDefault(asked);
+            defaultViewer.makeDefault(format);
     }
 
     function nudge(by: int) {
@@ -224,8 +212,10 @@ Popup {
     Overlay.modal: Item {}
     onAboutToShow: {
         defaultViewer?.refresh();
-        showOpenPhoto();
+        find = "";
         page.last = null;
+        if (formats)
+            panes.close();
         if (animate)
             gather.restart();
     }
@@ -315,8 +305,14 @@ Popup {
             // Dark enough for white words over any photo.
             Rectangle {
                 anchors.fill: parent
-                color: "#a3090a0d"
+                color: settings.formats ? "#db090a0d" : "#a3090a0d"
                 border.color: "#4dffffff"
+                Behavior on color {
+                    enabled: settings.animate
+                    ColorAnimation {
+                        duration: 200
+                    }
+                }
             }
             MouseArea {
                 anchors.fill: parent
@@ -336,16 +332,12 @@ Popup {
             readonly property bool high: height > 500
             readonly property int margin: Math.round(Math.max(26, Math.min(64, width * .06)))
             readonly property int foot: high ? margin : 14
-            // Letters or names stand on one line, or two, above the choices.
+            // Names stand on one line, or two, above the choices.
             readonly property int lineHeight: large ? 52 : high ? 42 : 30
-            readonly property int count: settings.letters.split("|").length
-            readonly property int lines: settings.formats && (width - 2 * margin) / count < 24 ? 2 : 1
-            readonly property int perLine: Math.ceil(count / lines)
-            readonly property real cell: (width - 2 * margin) / Math.max(perLine, 12)
             readonly property int choicesTop: height - foot - Math.round(height * .41)
-            readonly property real headingsTop: choicesTop - (high ? 18 : 10) - (width - 2 * margin < 24 * count ? 2 : 1) * lineHeight
-            readonly property real headingSize: settings.formats ? Math.min(cell * .72, lineHeight * .74) : large ? 21 : high ? 15 : 13
-            readonly property var headings: settings.formats ? placeLetters() : settings.named ? placeNames() : []
+            readonly property real headingsTop: choicesTop - (high ? 18 : 10) - lineHeight
+            readonly property real headingSize: large ? 21 : high ? 15 : 13
+            readonly property var headings: settings.named ? placeNames() : []
             readonly property var layout: arrange()
 
             property var last: null
@@ -361,23 +353,13 @@ Popup {
 
             // Keeps the keyboard here when the choice that had it goes away.
             function recover() {
-                if (answers.activeFocus)
+                if (answers.activeFocus || panes.activeFocus)
                     forceActiveFocus();
             }
 
             // In ems.
             function wide(text: string): real {
                 return Math.max(...text.split("\n").map(line => ruler.advanceWidth(line))) / ruler.font.pixelSize;
-            }
-
-            function placeLetters(): var {
-                const first = margin - (cell - wide("A") * headingSize) / 2;
-                return settings.letters.split("|").map((letter, i) => ({
-                            x: first + i % perLine * cell,
-                            y: headingsTop + Math.floor(i / perLine) * lineHeight,
-                            width: cell,
-                            ink: wide(letter) * headingSize
-                        }));
             }
 
             function placeNames(): var {
@@ -414,7 +396,6 @@ Popup {
                         end: margin
                     };
                 const {
-                    formats,
                     named,
                     numbers
                 } = settings;
@@ -422,48 +403,29 @@ Popup {
                 const unitWidth = !settings.unit || under ? 0 : 12 * Math.max(4, settings.unit.length) + 18;
                 const top = named && headings.length ? headings[headings.length - 1].y + lineHeight + (large ? 24 : 15) : choicesTop;
                 const bottom = height - foot - (under ? 26 : 0);
-                const room = named || formats ? bottom - top : bottom - (height > 400 ? 110 : 84);
-                const tag = formats ? (large ? 30 : 20) : 0;
-                const lead = formats ? 1 : .9;
+                const room = named ? bottom - top : bottom - (height > 400 ? 110 : 84);
+                const lead = .9;
                 const gap = numbers ? .38 : .42;
                 const deep = words.map(word => word.split("\n").length);
                 const tall = Math.max(...deep) > 1;
 
-                const fit = columns => {
-                    const rows = tall ? deep.reduce((a, b) => a + b, 0) + .22 * (deep.length - 1) : Math.ceil(words.length / columns);
-                    const widths = Array.from({
-                        length: columns
-                    }, (_, column) => Math.max(...words.filter((_, i) => i % columns === column).map(word => Math.max(wide(word), Formats.maker(word) ? 1.6 : 0))));
-                    const ems = widths.reduce((a, b) => a + b, 0) + gap * (columns - 1);
-                    const most = !large ? 150 : rows === 1 ? 250 : 158;
-                    return {
-                        rows,
-                        widths,
-                        size: Math.max(12, Math.floor(Math.min(most, (width - 2 * margin - unitWidth) / ems, (room - rows * tag) / (rows * lead))))
-                    };
-                };
-                // Formats take as few rows as keep them nearly as big as they can be.
-                const tries = (formats ? [4, 3, 2, 1].filter(columns => columns <= words.length) : [numbers ? words.length : 1]).map(fit);
-                const best = Math.max(...tries.map(attempt => attempt.size));
-                const {
-                    rows,
-                    widths,
-                    size
-                } = tries.filter(attempt => attempt.size >= best * .8).pop();
-                const columns = widths.length;
+                const columns = numbers ? words.length : 1;
+                const rows = tall ? deep.reduce((a, b) => a + b, 0) + .22 * (deep.length - 1) : Math.ceil(words.length / columns);
+                const widths = numbers ? words.map(wide) : [Math.max(...words.map(wide))];
+                const ems = widths.reduce((a, b) => a + b, 0) + gap * (columns - 1);
+                const most = !large ? 150 : rows === 1 ? 250 : 158;
+                const size = Math.max(12, Math.floor(Math.min(most, (width - 2 * margin - unitWidth) / ems, room / (rows * lead))));
 
                 const line = Math.round(size * lead);
-                const step = line + tag;
                 // From the top of a line to the top of its capitals.
                 const rise = line / 2 - size * capitals / 2;
-                const firstY = named ? top - rise : formats ? top + tag - size * .1 : bottom - rows * step + size * .09;
+                const firstY = named ? top - rise : bottom - rows * line + size * .09;
                 const columnX = widths.map((_, i) => margin - size * .07 + size * (widths.slice(0, i).reduce((a, b) => a + b, 0) + gap * i));
                 const places = words.map((word, i) => ({
                             x: columnX[i % columns],
-                            y: Math.round(firstY + (tall ? line * deep.slice(0, i).reduce((a, b) => a + b + .22, 0) : step * Math.floor(i / columns))),
+                            y: Math.round(firstY + (tall ? line * deep.slice(0, i).reduce((a, b) => a + b + .22, 0) : line * Math.floor(i / columns))),
                             width: wide(word) * size,
-                            height: line * deep[i],
-                            maker: i % columns === 0 || Formats.maker(words[i - 1]) !== Formats.maker(word) ? Formats.maker(word) : ""
+                            height: line * deep[i]
                         }));
                 const ending = places[places.length - 1];
                 return {
@@ -471,7 +433,6 @@ Popup {
                     places,
                     line,
                     rise,
-                    tag,
                     under,
                     top: places[0].y + rise,
                     foot: ending.y + ending.height - rise,
@@ -496,20 +457,14 @@ Popup {
                 }
                 const focused = answers.focusedIndex();
                 if (key === Qt.Key_Left || key === Qt.Key_Right) {
-                    const by = key === Qt.Key_Right ? 1 : -1;
-                    const all = settings.letters.split("|");
-                    const next = all.indexOf(settings.find.charAt(0)) + by;
-                    if (!settings.formats || next >= all.length)
-                        settings.go(settings.at + by);
-                    else if (next >= 0)
-                        settings.show(all[next]);
+                    settings.go(settings.at + (key === Qt.Key_Right ? 1 : -1));
                     forceActiveFocus();
+                } else if (settings.formats && (key === Qt.Key_Up || key === Qt.Key_Down)) {
+                    panes.focusOn(0);
                 } else if (key === Qt.Key_Up || key === Qt.Key_Down) {
                     answers.focusOn(focused + (key === Qt.Key_Down ? 1 : -1));
-                } else if ((key === Qt.Key_Return || key === Qt.Key_Enter) && focused < 0 && settings.formats && settings.choices.length === 1) {
-                    settings.choose(0);
                 } else if (key === Qt.Key_Backspace && settings.formats) {
-                    settings.show(settings.find.slice(0, -1));
+                    settings.find = settings.find.slice(0, -1);
                 } else if (!type(event.text.toUpperCase())) {
                     return;
                 }
@@ -522,12 +477,12 @@ Popup {
                 if (settings.current.key === "interval" && /^\d$/.test(text)) {
                     typed = ((pause < 900 ? typed : "") + text).slice(-4);
                     settings.session.interval = Math.max(1, Math.min(3600, Number(typed)));
-                } else if (settings.formats && /^[A-Z0-9 ]$/.test(text)) {
-                    const known = settings.available.split("|");
-                    const found = [pause < 2000 ? settings.find + text : text, text].find(text => text.trim() && Formats.find(text, known).length);
+                } else if (settings.formats && !settings.asking && /^[A-Z0-9]$/.test(text)) {
+                    const known = panes.available.split("|");
+                    const found = [pause < 2000 ? settings.find + text : text, text].find(text => known.some(name => Formats.matches(name, text)));
                     if (!found)
                         return false;
-                    settings.show(found);
+                    settings.find = found;
                 } else {
                     return false;
                 }
@@ -558,7 +513,7 @@ Popup {
 
             Repeater {
                 // As text for the same reason as the formats.
-                readonly property string names: settings.formats ? settings.letters : settings.named ? settings.all.slice(settings.groups[settings.group].from, settings.groups[settings.group].to + 1).map(setting => setting.name).join("|") : ""
+                readonly property string names: settings.named ? settings.all.slice(settings.groups[settings.group].from, settings.groups[settings.group].to + 1).map(setting => setting.name).join("|") : ""
                 model: names ? names.split("|") : []
                 delegate: AbstractButton {
                     id: heading
@@ -566,13 +521,7 @@ Popup {
                     required property string modelData
                     readonly property var place: page.headings[index] ?? ({})
                     readonly property int setting: settings.groups[settings.group].from + index
-                    readonly property bool open: settings.formats ? settings.find.startsWith(modelData) : settings.at === setting
-                    function visit() {
-                        if (settings.formats)
-                            settings.show(modelData);
-                        else
-                            settings.go(setting);
-                    }
+                    readonly property bool open: settings.at === setting
                     objectName: "heading" + modelData
                     x: place.x ?? 0
                     y: place.y ?? 0
@@ -582,7 +531,7 @@ Popup {
                     text: modelData
                     Accessible.role: Accessible.PageTab
                     Accessible.selected: open
-                    onClicked: visit()
+                    onClicked: settings.go(setting)
                     contentItem: Item {
                         Text {
                             id: title
@@ -592,7 +541,7 @@ Popup {
                             font.family: settings.typeface
                             font.pixelSize: page.headingSize
                             font.weight: Font.Bold
-                            font.letterSpacing: settings.formats ? 0 : .6
+                            font.letterSpacing: .6
                         }
                         Rectangle {
                             x: title.x
@@ -612,37 +561,92 @@ Popup {
                         id: over
                         onRested: {
                             if (!heading.open)
-                                heading.visit();
+                                settings.go(heading.setting);
                         }
                     }
                 }
             }
 
             Label {
-                objectName: "settingsLabel"
-                visible: !settings.named
+                visible: !settings.named && !settings.formats
                 x: page.margin
-                y: (settings.formats ? page.headingsTop + (page.large ? 16 : 10) : page.layout.top) - (page.large ? 50 : 38)
+                y: page.layout.top - (page.large ? 50 : 38)
                 height: 20
                 verticalAlignment: Text.AlignVCenter
-                text: settings.current.name + (settings.formats && settings.find.length > 1 ? "  " + settings.find : "")
+                text: settings.current.name
                 Accessible.role: Accessible.Heading
             }
-            Label {
-                visible: settings.formats && !settings.choices.length
-                x: page.margin
-                y: page.choicesTop
-                width: page.width - 2 * page.margin
-                wrapMode: Text.WordWrap
-                font.letterSpacing: .3
-                text: settings.defaultViewer?.status ?? ""
+
+            // The formats take the whole page.
+            FocusScope {
+                id: grid
+                readonly property int edge: page.large ? 26 : page.high ? 18 : 12
+                readonly property int head: page.high ? 64 : 46
+                readonly property rect whole: veil.outgrown ? Qt.rect(veil.x, veil.y, veil.width, veil.height) : settings.whole
+                visible: settings.formats
+                width: parent.width
+                height: parent.height
+
+                Label {
+                    id: question
+                    x: grid.edge
+                    height: grid.head
+                    verticalAlignment: Text.AlignVCenter
+                    text: qsTr("MAKE SHOTVIEW THE DEFAULT FOR")
+                    font.pixelSize: page.large ? 18 : 12
+                    font.weight: Font.Bold
+                    font.letterSpacing: page.large ? 1.6 : 1
+                    Accessible.role: Accessible.Heading
+                }
+                // What was typed, or the maker of the format under the pointer.
+                Label {
+                    objectName: "formatCaption"
+                    x: closer.x - width - 6
+                    height: grid.head
+                    verticalAlignment: Text.AlignVCenter
+                    text: panes.caption
+                    font.pixelSize: question.font.pixelSize
+                    font.weight: Font.Bold
+                    font.letterSpacing: 1
+                }
+                Label {
+                    visible: !panes.available
+                    x: grid.edge
+                    y: grid.head
+                    width: parent.width - 2 * grid.edge
+                    wrapMode: Text.WordWrap
+                    font.letterSpacing: .3
+                    text: settings.defaultViewer?.status ?? ""
+                }
+                FormatPanes {
+                    id: panes
+                    x: grid.edge
+                    y: grid.head
+                    width: parent.width - 2 * grid.edge
+                    height: parent.height - grid.head - grid.edge
+                    visible: settings.formats && settings.visible
+                    defaultViewer: settings.defaultViewer
+                    animate: settings.animate
+                    typeface: settings.typeface
+                    picture: settings.picture
+                    turn: settings.turn
+                    whole: Qt.rect(grid.whole.x - page.x - x, grid.whole.y - page.y - y, grid.whole.width, grid.whole.height)
+                    asked: settings.asking ? settings.asked : ""
+                    find: settings.find
+                    onChosen: format => settings.toggle(format)
+                    onExited: {
+                        grid.focus = false;
+                        page.forceActiveFocus();
+                    }
+                    onSearched: settings.find = ""
+                }
             }
 
             FocusScope {
                 id: answers
 
                 // The words rise into place whenever others take over.
-                readonly property string screen: settings.at + settings.find
+                readonly property string screen: settings.at
                 property real sunk: 0
 
                 function focusedIndex(): int {
@@ -692,10 +696,6 @@ Popup {
                         required property string modelData
                         readonly property var place: page.layout.places[index] ?? ({})
                         readonly property bool on: settings.isOn(index)
-                        readonly property bool waiting: settings.asking && settings.formats && settings.asked === modelData
-                        // Trash without a question takes a longer press.
-                        readonly property bool guarded: settings.current.key === "confirmTrash" && index === 1 && !on
-                        readonly property bool holding: guarded && down
 
                         objectName: "choice" + index
                         x: place.x ?? 0
@@ -704,26 +704,16 @@ Popup {
                         height: place.height ?? 0
                         focusPolicy: Qt.TabFocus
                         text: modelData.replace("\n", " ")
-                        Accessible.role: settings.formats ? Accessible.CheckBox : Accessible.RadioButton
+                        Accessible.role: Accessible.RadioButton
                         Accessible.checkable: true
                         Accessible.checked: on
-                        Accessible.name: (Formats.maker(modelData) + " " + text + (guarded ? qsTr(", hold to choose") : "")).trim()
-                        Accessible.description: settings.formats ? settings.defaultViewer?.status ?? "" : ""
                         Accessible.onPressAction: settings.choose(index)
-                        onClicked: {
-                            if (!guarded)
-                                settings.choose(index);
-                        }
+                        onClicked: settings.choose(index)
                         Keys.onReturnPressed: event => {
                             if (!event.isAutoRepeat)
                                 click();
                         }
                         Keys.onEnterPressed: click()
-                        Timer {
-                            running: choice.holding
-                            interval: 900
-                            onTriggered: settings.choose(choice.index)
-                        }
                         background: Rectangle {
                             visible: choice.visualFocus
                             anchors.fill: parent
@@ -739,37 +729,15 @@ Popup {
                                 face: ruler.font
                                 size: page.layout.size
                                 lineHeight: page.layout.line ?? 0
-                                lit: hover.hovered && !settings.asking
-                                fill: choice.waiting ? .5 : choice.on || choice.holding ? 1 : 0
+                                lit: hover.hovered
+                                fill: choice.on ? 1 : 0
                                 Behavior on fill {
                                     enabled: settings.animate
                                     NumberAnimation {
-                                        duration: choice.holding ? 900 : 280
-                                        easing.type: choice.holding ? Easing.Linear : Easing.OutCubic
+                                        duration: 280
+                                        easing.type: Easing.OutCubic
                                     }
                                 }
-                                SequentialAnimation on opacity {
-                                    running: choice.waiting && settings.animate
-                                    loops: Animation.Infinite
-                                    alwaysRunToEnd: true
-                                    NumberAnimation {
-                                        to: .55
-                                        duration: 800
-                                        easing.type: Easing.InOutSine
-                                    }
-                                    NumberAnimation {
-                                        to: 1
-                                        duration: 800
-                                        easing.type: Easing.InOutSine
-                                    }
-                                }
-                            }
-                            Label {
-                                x: page.layout.size * .07
-                                y: (page.layout.rise ?? 0) - (page.large ? 29 : 23)
-                                text: choice.place.maker ?? ""
-                                font.pixelSize: 11
-                                font.letterSpacing: 1.5
                             }
                             // Digits can be typed here.
                             Rectangle {
@@ -867,7 +835,7 @@ Popup {
                 objectName: "settingsClose"
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 10
+                anchors.margins: settings.formats ? (grid.head - height) / 2 : 10
                 width: 44
                 height: 44
                 focusPolicy: Qt.TabFocus

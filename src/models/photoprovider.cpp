@@ -6,11 +6,14 @@
 #include <QDir>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QPainter>
 #include <QThread>
+#include <QUrl>
 #include <QtConcurrentRun>
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <functional>
 #include <vector>
 
@@ -74,7 +77,76 @@ QColor frameColor(const QImage &photo)
     return best;
 }
 
+QImage calmPhoto(QImage photo)
+{
+    photo.convertTo(QImage::Format_RGB32);
+    static const auto linear = [] {
+        std::array<float, 256> values;
+        for (int i = 0; i < 256; ++i)
+            values[i] = i <= 10 ? i / 255.f / 12.92f : std::pow((i / 255.f + .055f) / 1.055f, 2.4f);
+        return values;
+    }();
+    static const auto encoded = [] {
+        std::array<uchar, 4097> values;
+        for (int i = 0; i <= 4096; ++i) {
+            const float value = i / 4096.f;
+            values[i] = uchar(255 * (value <= .0031308f ? 12.92f * value : 1.055f * std::pow(value, 1 / 2.4f) - .055f));
+        }
+        return values;
+    }();
+    // Shadows keep their light. Above them it flattens toward the brightest that white still stands out on.
+    static const auto eased = [] {
+        constexpr float shadow = .05f;
+        constexpr float brightest = .172f;
+        std::array<float, 1025> values;
+        for (int i = 0; i <= 1024; ++i) {
+            const float light = i / 1024.f;
+            values[i] = light < shadow ? light
+                                       : shadow + (brightest - shadow) * (1 - std::exp((shadow - light) / .55f))
+                    / (1 - std::exp((shadow - 1) / .55f));
+        }
+        return values;
+    }();
+    for (int y = 0; y < photo.height(); ++y) {
+        auto *line = reinterpret_cast<QRgb *>(photo.scanLine(y));
+        for (int x = 0; x < photo.width(); ++x) {
+            const float red = linear[qRed(line[x])];
+            const float green = linear[qGreen(line[x])];
+            const float blue = linear[qBlue(line[x])];
+            const float light = .2126f * red + .7152f * green + .0722f * blue;
+            if (light < .05f)
+                continue;
+            const float target = eased[int(std::min(1.f, light) * 1024)];
+            // A little more color makes up for the lost light.
+            const auto ease = [&](float value) {
+                const float result = (value * target / light - target) * 1.18f + target;
+                return encoded[int(std::clamp(result, 0.f, 1.f) * 4096)];
+            };
+            line[x] = qRgb(ease(red), ease(green), ease(blue));
+        }
+    }
+    return photo;
+}
+
 namespace {
+QImage calmCopy(QImage photo, const QUrl &shipped, const QSize &wanted, const QColorSpace &target)
+{
+    if (shipped.isLocalFile() || shipped.scheme() == "qrc")
+        photo.load(shipped.isLocalFile() ? shipped.toLocalFile() : ':' + shipped.path());
+    if (photo.isNull())
+        return photo;
+    if (!wanted.isEmpty() && (wanted.width() < photo.width() || wanted.height() < photo.height()))
+        photo = photo.scaled(wanted, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+    if (photo.hasAlphaChannel()) {
+        QImage page(photo.size(), QImage::Format_RGB32);
+        page.setColorSpace(photo.colorSpace());
+        page.fill(QColor("#0d0e13"));
+        QPainter(&page).drawImage(0, 0, photo);
+        photo = page;
+    }
+    return calmPhoto(displayImage(std::move(photo), target));
+}
+
 QImage thumbnail(const QString &id, const QSize &wanted, const QString &cachePath, const QColorSpace &target)
 {
     const auto key = QByteArray::fromBase64(id.section('/', 1).toLatin1(), QByteArray::Base64UrlEncoding);
@@ -184,6 +256,14 @@ ThumbnailProvider::ThumbnailProvider(std::shared_ptr<DisplayFrame> frame) : curr
 QQuickImageResponse *ThumbnailProvider::requestImageResponse(const QString &id, const QSize &wanted)
 {
     QMutexLocker lock(&current->mutex);
+    if (id.startsWith("calm/")) {
+        const QUrl url(QUrl::fromPercentEncoding(id.sliced(5).toUtf8()));
+        auto *response = new ThumbnailResponse([photo = current->image, url, wanted, target = current->target] {
+            return calmCopy(photo, url, wanted, target);
+        });
+        pool.start(response, 1);
+        return response;
+    }
     auto *response = new ThumbnailResponse([id, wanted, path = cachePath, target = current->target] {
         return thumbnail(id, wanted, path, target);
     });

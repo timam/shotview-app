@@ -166,43 +166,40 @@ private slots:
         auto *viewer = new FakeDefaultViewer(window);
         window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
         auto *panel = window->findChild<QObject *>("settings");
-        const auto shown = [&] { return panel->property("listing").toString(); };
-        const auto on = [&] {
-            auto *choice = visualItem(window->contentItem(), "choice0");
-            return choice && choice->property("on").toBool();
+        const auto light = [&](const char *name) {
+            auto *pane = visualItem(window->contentItem(), name);
+            return pane ? pane->property("light").toReal() : -1;
         };
         QVERIFY(QMetaObject::invokeMethod(window, "showSettings"));
         QTRY_VERIFY(panel->property("opened").toBool());
         QCOMPARE(viewer->formats().size(), 2);
         QVERIFY(viewer->requests.isEmpty());
-        // Without a photo, it opens on JPEG.
-        QCOMPARE(shown(), "JPEG");
-        click("choice0");
+        QCOMPARE(light("formatJPEGPane"), 0);
+        click("formatJPEGPane");
         QCOMPARE(viewer->requests, QStringList{"public.jpeg"});
         // Nothing else changes while macOS asks.
-        click("headingP");
+        QTRY_COMPARE(light("formatJPEGPane"), .5);
         click("frame1");
-        click("choice0");
-        QCOMPARE(shown(), "JPEG");
+        click("formatPNGPane");
+        QCOMPARE(panel->property("at").toInt(), 0);
         viewer->makeDefault("PNG");
         viewer->finished(); // Declined.
         QCOMPARE(viewer->requests.size(), 1);
         QCOMPARE(viewer->formats().size(), 2);
-        QVERIFY(viewer->status().contains("JPEG") && !on());
+        QVERIFY(viewer->status().contains("JPEG") );
+        QTRY_COMPARE(light("formatJPEGPane"), 0);
 
-        click("headingP");
-        QCOMPARE(shown(), "PNG");
-        click("choice0");
+        click("formatPNGPane");
         QCOMPARE(viewer->requests.last(), "public.png");
         viewer->remaining->remove("PNG");
         viewer->finished();
         QCOMPARE(viewer->formats(), QStringList{"JPEG"});
-        QVERIFY(on());
+        QTRY_COMPARE(light("formatPNGPane"), 1);
         // A second click gives it back.
-        click("choice0");
+        click("formatPNGPane");
         QCOMPARE(viewer->requests.last(), "Preview public.png");
         viewer->finished();
-        QVERIFY(on());
+        QTRY_COMPARE(light("formatPNGPane"), 1);
         viewer->remaining->clear(); // Changed externally while Preferences was open.
         viewer->makeDefault("JPEG");
         QVERIFY(viewer->status().contains("all supported"));
@@ -210,7 +207,7 @@ private slots:
         viewer->remaining.reset();
         viewer->refresh();
         QVERIFY(viewer->status().contains("Couldn’t check"));
-        QVERIFY(shown().isEmpty());
+        QVERIFY(!visualItem(window->contentItem(), "formatJPEGPane"));
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!window->property("modalOpen").toBool());
     }
@@ -322,11 +319,16 @@ private slots:
         QTRY_COMPARE(strip->opacity(), 0); // The five frames stand there now.
         capture("preferences");
         // Typing finds a format by its ending or its camera. One that is on goes back to Preview.
-        const auto shown = [&] { return panel->property("listing").toString(); };
+        const auto found = [&](const char *name) {
+            auto *pane = visualItem(window->contentItem(), name);
+            return pane && pane->hasActiveFocus();
+        };
         type("can");
-        QCOMPARE(shown(), "CR3");
+        QVERIFY(found("formatCR3Pane"));
         type("d"); // Nothing starts with "cand", so it starts again.
-        QCOMPARE(shown(), "DNG");
+        QVERIFY(found("formatDNGPane"));
+        QTest::keyClick(window, Qt::Key_Space); // Part of a name, not a choice.
+        QVERIFY(!viewer->busy());
         QTest::keyClick(window, Qt::Key_Return);
         QCOMPARE(viewer->requests.last(), "Preview com.adobe.raw-image");
         capture("asking");
@@ -618,8 +620,6 @@ private slots:
         window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
 #endif
         QTemporaryDir folder;
-        const auto raw = folder.filePath("IMG_1.cr3"); // A JPEG inside is enough for its name.
-        QVERIFY(QFile::copy(SAMPLE_DIR "/IMG_2845.jpg", raw));
         open(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"));
         const auto show = [&] {
             QVERIFY(QMetaObject::invokeMethod(window, "showSettings"));
@@ -645,7 +645,7 @@ private slots:
             const std::function<void(QQuickItem *)> check = [&](QQuickItem *parent) {
                 for (auto *child : parent->childItems()) {
                     const auto name = child->objectName();
-                    if (child->isVisible() && (name.startsWith("choice") || name.startsWith("heading") || name == "settingsDim" || name == "settingsUnit") && child->width() > 0) {
+                    if (child->isVisible() && (name.startsWith("choice") || name.startsWith("heading") || name.endsWith("Pane") || name == "settingsDim" || name == "settingsUnit") && child->width() > 0) {
                         const auto rect = child->mapRectToScene(child->boundingRect());
                         QVERIFY2(bounds.contains(rect),
                                  qPrintable(QString("%1 of %2").arg(name).arg(panel->property("at").toInt())));
@@ -695,6 +695,25 @@ private slots:
         QTest::qWait(200);
         QCOMPARE(panel->property("at").toInt(), 3);
 
+#ifdef Q_OS_MACOS
+        // The arrow keys walk the formats, and leave them from the first row.
+        const auto focused = [&] { return window->activeFocusItem()->objectName(); };
+        go(0);
+        QTest::keyClick(window, Qt::Key_Down);
+        QCOMPARE(focused(), "formatJPEGPane");
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(focused(), "formatHEICPane");
+        QTest::keyClick(window, Qt::Key_Down);
+        QVERIFY(focused() != "formatHEICPane" && focused().endsWith("Pane"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(viewer->requests.size(), 1);
+        viewer->finished();
+        QTest::keyClick(window, Qt::Key_Up);
+        QTest::keyClick(window, Qt::Key_Up);
+        QCOMPARE(focused(), "settingsPage");
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(panel->property("at").toInt(), 1);
+#endif
         // The keyboard reaches every choice.
         go(2);
         QTest::keyClick(window, Qt::Key_Down);
@@ -708,16 +727,8 @@ private slots:
         QTest::keyClick(window, Qt::Key_Right);
         QCOMPARE(panel->property("at").toInt(), 3);
 
-        // Trash stops asking only after a long press.
         go(6);
         click("choice1");
-        QTest::qWait(1000);
-        QVERIFY(session->confirmTrash());
-        auto *away = visualItem(window->contentItem(), "choice1");
-        const auto press = away->mapToScene(away->boundingRect().center()).toPoint();
-        QTest::mousePress(window, Qt::LeftButton, {}, press);
-        QTRY_VERIFY_WITH_TIMEOUT(!session->confirmTrash(), 3000);
-        QTest::mouseRelease(window, Qt::LeftButton, {}, press);
         QVERIFY(!session->confirmTrash());
         click("choice0");
         QVERIFY(session->confirmTrash());
@@ -774,19 +785,23 @@ private slots:
         QVERIFY(tiny.save(folder.filePath("tiny.png")));
         const auto last = panel->property("all").toList().size() - 1;
         QCOMPARE(last, 11);
-        for (const auto &path : {raw, QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), QStringLiteral(SAMPLE_DIR "/IMG_2843.jpg"), folder.filePath("tiny.png")}) {
+        for (const auto &path : {QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), QStringLiteral(SAMPLE_DIR "/IMG_2843.jpg"), folder.filePath("tiny.png")}) {
             session->openUrl(QUrl::fromLocalFile(path));
             QTRY_VERIFY(!session->busy());
             QVERIFY(QMetaObject::invokeMethod(panel, "go", Q_ARG(int, panel->property("first").toInt())));
             show();
 #ifdef Q_OS_MACOS
-            const auto letter = path == raw ? "C" : path.endsWith("png") ? "P" : "J";
-            QCOMPARE(panel->property("find").toString(), letter);
-            for (const auto &open : panel->property("letters").toString().split('|')) {
-                QVERIFY(QMetaObject::invokeMethod(panel, "show", Q_ARG(QString, open)));
-                fits();
+            // A pane for each format, with no gap in any row.
+            qreal area = 0;
+            QQuickItem *grid = nullptr;
+            for (const auto &name : viewer->known.keys()) {
+                auto *pane = visualItem(page, "format" + name + "Pane");
+                QVERIFY2(pane, qPrintable(name));
+                area += pane->width() * pane->height();
+                grid = pane->parentItem();
             }
-            QVERIFY(QMetaObject::invokeMethod(panel, "show", Q_ARG(QString, letter)));
+            QVERIFY(qAbs(area - grid->width() * grid->height()) < 2);
+            QTRY_COMPARE(grid->findChild<QQuickItem *>("calmPhoto")->property("status").toInt(), 1);
 #endif
             for (int setting = panel->property("first").toInt(); setting <= last; ++setting) {
                 if (setting != panel->property("at").toInt())

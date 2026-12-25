@@ -184,6 +184,14 @@ ApplicationWindow {
             const count = window.session.count;
             return count ? window.session.thumbnailAt((window.session.index + away + 5 * count) % count) : "";
         })
+        whole: {
+            if (emptyViewer.visible)
+                return emptyViewer.area;
+            const turned = view.rotation % 180 !== 0;
+            const width = turned ? photo.height : photo.width;
+            const height = turned ? photo.width : photo.height;
+            return Qt.rect(photo.centerX - width / 2, photo.centerY - height / 2, width, height);
+        }
         area: {
             if (emptyViewer.visible)
                 return emptyViewer.area;

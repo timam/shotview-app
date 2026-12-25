@@ -39,6 +39,28 @@ private slots:
         QVERIFY(std::abs(frame(QColor("#2aa79b")).hslHue() - QColor("#2aa79b").hslHue()) < 10);
     }
 
+    void whiteStandsOutOnCalmPhoto()
+    {
+        const auto light = [](QColor color) {
+            const auto linear = [](float value) {
+                return value <= .04045f ? value / 12.92f : std::pow((value + .055f) / 1.055f, 2.4f);
+            };
+            return .2126f * linear(color.redF()) + .7152f * linear(color.greenF()) + .0722f * linear(color.blueF());
+        };
+        QImage photo(512, 512, QImage::Format_RGB32);
+        for (int i = 0; i < 512 * 512; ++i) // Every color, in steps of four.
+            photo.setPixel(i % 512, i / 512, qRgb((i & 63) * 255 / 63, (i >> 6 & 63) * 255 / 63, (i >> 12) * 255 / 63));
+        const auto calm = calmPhoto(photo);
+        float brightest = 0;
+        for (int y = 0; y < 512; ++y) {
+            for (int x = 0; x < 512; ++x)
+                brightest = std::max(brightest, light(calm.pixelColor(x, y)));
+        }
+        QVERIFY2(1.05f / (brightest + .05f) >= 4.5f, qPrintable(QString::number(1.05f / (brightest + .05f))));
+        QVERIFY(light(calm.pixelColor(511, 511)) > .15f); // White stays much lighter than black.
+        QCOMPARE(calm.pixelColor(0, 0), QColor(Qt::black));
+    }
+
     void storedThumbnail()
     {
 #ifdef Q_OS_MACOS
