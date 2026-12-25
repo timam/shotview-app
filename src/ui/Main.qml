@@ -865,18 +865,23 @@ ApplicationWindow {
                         onTriggered: parent.travel = 0
                     }
                     onWheel: event => {
-                        if (event.phase === Qt.ScrollMomentum || cooldown.running || panGesture.active || pinch.active)
-                            return;
                         const pixels = event.pixelDelta;
-                        const delta = pixels.x || pixels.y ? pixels : event.angleDelta;
+                        const trackpad = pixels.x || pixels.y;
+                        // A swipe glides on only if it began here, not over the photo.
+                        if ((event.phase === Qt.ScrollMomentum && !reset.running) || panGesture.active || pinch.active)
+                            return;
+                        if (!trackpad && cooldown.running)
+                            return;
+                        const delta = trackpad ? pixels : event.angleDelta;
                         const amount = Math.abs(delta.x) > Math.abs(delta.y) ? delta.x : delta.y;
                         travel = travel * amount < 0 ? amount : travel + amount;
                         reset.restart();
-                        if (Math.abs(travel) >= 32) {
-                            window.session.step(-Math.sign(travel));
-                            cooldown.start();
-                            travel = 0;
-                        }
+                        const photos = Math.trunc(travel / 32);
+                        if (!photos)
+                            return;
+                        window.session.step(trackpad ? -photos : -Math.sign(photos));
+                        travel = trackpad ? travel - 32 * photos : 0;
+                        cooldown.start();
                     }
                 }
             }

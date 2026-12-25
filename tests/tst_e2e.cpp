@@ -313,6 +313,42 @@ private slots:
     }
 #endif
 
+    void swipeFilmstrip()
+    {
+        QTemporaryDir folder;
+        for (int i = 10; i < 50; ++i)
+            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), folder.filePath(QString("%1.jpg").arg(i))));
+        open(folder.filePath("10.jpg"));
+        auto *film = window->findChild<QQuickItem *>("filmstrip");
+        QVERIFY(film);
+        QTRY_COMPARE(session->count(), 40);
+        QTRY_VERIFY(film->isVisible());
+        const auto middle = film->mapToScene(film->boundingRect().center()).toPoint();
+        const auto swipe = [&](int pixels, Qt::ScrollPhase phase) {
+            QTest::wheelEvent(window, middle, {pixels * 2, 0}, {pixels, 0}, Qt::NoModifier, phase);
+        };
+
+        // Momentum left over from another gesture does nothing.
+        swipe(-320, Qt::ScrollMomentum);
+        QCOMPARE(session->index(), 0);
+
+        // Every bit of a fast swipe counts, and it glides on after the fingers lift.
+        swipe(0, Qt::ScrollBegin);
+        for (int i = 0; i < 10; ++i)
+            swipe(-32, Qt::ScrollUpdate);
+        QCOMPARE(session->index(), 10);
+        swipe(-160, Qt::ScrollMomentum);
+        QCOMPARE(session->index(), 15);
+        // Stops at the last photo, even when the swipe goes further.
+        swipe(-3200, Qt::ScrollMomentum);
+        QCOMPARE(session->index(), 39);
+
+        // One click of a mouse wheel is still one photo.
+        QTest::qWait(250);
+        QTest::wheelEvent(window, middle, {0, 120});
+        QCOMPARE(session->index(), 38);
+    }
+
     void settingsPanel()
     {
         auto *panel = window->findChild<QObject *>("settings");

@@ -378,8 +378,7 @@ void ViewerSession::step(int delta)
     qint64 row = qint64(m_index) + delta;
     if (m_loop && count() > 0)
         row = (row % count() + count()) % count();
-    if (row >= 0 && row < count())
-        select(int(row));
+    select(int(std::clamp<qint64>(row, 0, std::max(0, count() - 1))));
 }
 
 void ViewerSession::sendRowChanged()
