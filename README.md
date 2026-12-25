@@ -54,7 +54,7 @@ The installer signs the app locally. macOS may ask separately for access to prot
 
 #### macOS disk image
 
-Run `make dmg` to create a local test disk image at `build/ShotView.dmg`. Double-click it, then drag ShotView onto Applications. Quit ShotView before replacing an existing copy. The first run downloads [dmgbuild](https://github.com/dmgbuild/dmgbuild) into `build/dmg-tools`, which lays out the window without controlling Finder. After editing `src/platform/macos/installer/dmg-background.svg`, export it again as `dmg-background.png` (720 × 310) and `dmg-background@2x.png` (1440 × 620). For public distribution, sign the app with Developer ID Application, then notarize and staple the disk image.
+Run `make dmg` to create a local test disk image at `build/ShotView.dmg`. Double-click it, then drag ShotView onto Applications. Quit ShotView before replacing an existing copy. The first run downloads [dmgbuild](https://github.com/dmgbuild/dmgbuild) into `build/dmg-tools`, which lays out the window without controlling Finder. After editing `scripts/macos/installer/dmg-background.svg`, export it again as `dmg-background.png` (720 × 310) and `dmg-background@2x.png` (1440 × 620). For public distribution, sign the app with Developer ID Application, then notarize and staple the disk image.
 
 #### Native macOS Installer package
 

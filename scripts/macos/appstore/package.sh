@@ -43,7 +43,7 @@ while IFS= read -r file; do
     fi
 done < "$work/files"
 
-# install.sh already signed the bundle locally. Replace each signature from the inside out.
+# bundle.sh already signed the bundle locally. Replace each signature from the inside out.
 find "$app/Contents/Frameworks" "$app/Contents/PlugIns" "$app/Contents/Resources" \
     -type f -name '*.dylib' -exec codesign --force --sign "$identity" {} +
 find "$app/Contents/Frameworks" -maxdepth 1 -name '*.framework' \

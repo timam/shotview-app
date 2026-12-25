@@ -1,4 +1,5 @@
 #!/bin/sh
+# Put together a signed ShotView.app in APPLICATIONS_DIR. Every Mac package starts here.
 # Register supported formats through Info.plist. Leave defaults to the user.
 # With SANDBOX=1, the app runs under the same limits as the App Store version.
 set -eu

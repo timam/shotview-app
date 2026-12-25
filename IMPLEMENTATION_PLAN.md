@@ -43,6 +43,7 @@ Create directories as their first files land. Keep shared behavior in C++ and ex
 | `src/models/` | Album, selection and favorites exposed to views |
 | `src/ui/` | Qt Quick views and reusable QML controls |
 | `src/platform/macos/`, `src/platform/windows/` | Objective-C++ and Win32 integration where Qt needs platform support |
+| `scripts/macos/` | Scripts that package, sign and reset the Mac app |
 | `resources/`, `tests/`, `packaging/` | Application assets, unit and integration tests, distribution files |
 
 **Pass when** a clean checkout builds a launchable window on each OS and both jobs run a core test. Record the exact Qt, compiler and OS versions.
