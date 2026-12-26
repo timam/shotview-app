@@ -308,3 +308,187 @@ Outcome: EOS Rebel T4i and T3i each scored 80.61% foreground IoU; PowerShot SX15
 ## 2026-12-26 — PowerShot SX130 IS
 
 Outcome: PowerShot SX130 IS scored 82.61% foreground IoU against its verified labeled camera field at threshold 200; it is not pixel-identical and rights remain unverified. Its checked crop matched SX150's generic illustration; the saved asset was independently scored. Chrome focus subsequently changed to another window, so browser work was paused to preserve the user's other activity.
+
+## 2026-12-26 — G10 and Rebel T3
+
+Outcome: PowerShot G10 scored 82.61% foreground IoU and EOS Rebel T3 scored 80.61%, threshold 200 against individually verified camera fields. Neither is pixel-identical; distribution rights remain unverified. Rebel T3 is a catalog alias of EOS 1100D. The G10 field was revealed by scrolling the right panel; its generic illustration differs from the photographed grip and controls.
+
+## 2026-12-26 — SX120 IS and Rebel T2i
+
+Outcome: PowerShot SX120 IS scored 82.61% foreground IoU and EOS Rebel T2i scored 80.61%, threshold 200 against separately verified Flickr fields. Neither is pixel-identical; rights remain unverified. Rebel T2i is the EOS 550D alias. The initial T2i field clipped the icon inside the metadata area even after scrolling; another exact-field photo supplied an intact reference.
+
+## 2026-12-26 — PowerShot SX110 IS
+
+Outcome: PowerShot SX110 IS scored 82.61% foreground IoU against its separately verified camera field at threshold 200; it is not pixel-identical, and distribution rights remain unverified. Its checked generic illustration matched the SX120 crop, and the saved asset was independently scored.
+
+## 2026-12-26 — Original G9 and SX100 IS
+
+Outcome: PowerShot G9 scored 82.81% foreground IoU and SX100 IS scored 82.61%, threshold 200 against separate verified fields. Neither is pixel-identical; rights remain unverified. Original G9 has a distinct reference from the G9 X: fitting its shoulder and lens ellipses improved overlap from 68.80% to 82.81%. SX100 used a checked generic compact illustration.
+
+## 2026-12-26 — ELPH 360 HS and SX40 HS
+
+Outcome: PowerShot ELPH 360 HS and SX40 HS each scored 82.61% foreground IoU against separately verified fields at threshold 200. Neither is pixel-identical; rights remain unverified. The SX40 bridge-camera photo differs from its generic flat Flickr icon. The ELPH 360 HS record is distinct from the 360 HS A record.
+
+## 2026-12-26 — Original G7, G6 and ELPH 190 IS
+
+Outcome: PowerShot G7, G6 and ELPH 190 IS each scored 82.61% foreground IoU, threshold 200 against independently verified fields. None is pixel-identical; rights remain unverified. The original G7 shows a generic compact Flickr icon, unlike the distinct original G9 reference, despite the cameras' related form factors.
+
+## 2026-12-26 — SX30 IS and original G5
+
+Outcome: PowerShot SX30 IS and original G5 each scored 82.61% foreground IoU against their independently verified camera fields at threshold 200. Neither is pixel-identical; rights remain unverified. The physical SX30 bridge silhouette and G5 controls differ from their generic Flickr compact references.
+
+## 2026-12-26 — SX20 IS, ELPH 180 and original G3
+
+Outcome: PowerShot SX20 IS, ELPH 180 and original G3 each scored 82.61% foreground IoU against their separately verified camera fields at threshold 200. None is pixel-identical; rights remain unverified. The first ELPH 180 page clipped the model illustration, while a second exact-field page showed it intact. The SX20 physical bridge shape and G3 controls differ from Flickr's generic icon.
+
+## 2026-12-26 — SX10 IS, ELPH 350 HS and original G2
+
+Outcome: PowerShot SX10 IS and original G2 each scored 82.61% foreground IoU, and ELPH 350 HS scored 84.07%, threshold 200 against separately verified camera fields. None is pixel-identical; rights remain unverified. The ELPH 350 database photo is oblique, limiting front-profile measurements, and its verified Flickr icon differs from the photographed flat compact body.
+
+## 2026-12-26 — SX1 IS
+
+Outcome: PowerShot SX1 IS scored 82.61% foreground IoU against its separately verified field at threshold 200. It is not pixel-identical; rights remain unverified. Its screenshot shows the same generic icon as SX20 even though both database photos depict bridge cameras.
+
+## 2026-12-26 — Original G1, S120 and S200
+
+Outcome: PowerShot G1, S120 and S200 each scored 82.61% foreground IoU against their separately verified fields at threshold 200. None is pixel-identical; rights remain unverified. PowerShot S200 names two generations: the verified 2014 photograph's displayed 5.2–26 mm lens matches Canon's newer S200 specifications, while Canon lists 5.4–10.8 mm for the earlier Digital ELPH. Check lens ranges and generations when names collide.
+
+## 2026-12-26 — S110, S95, S100 and ELPH 160
+
+Outcome: PowerShot S110, S95 and S100 each scored 82.61% foreground IoU; ELPH 160 scored 84.07%, threshold 200 against separately verified Flickr fields. None is pixel-identical; rights remain unverified. The S100 reference shows a 5.2–26 mm lens and is from 2013, consistent with the 2011 catalog model rather than the older Digital ELPH. ELPH 160's database photograph is oblique, limiting front-view measurements. The ELPH 170 IS study remains pending: its checked fields were absent or clipped.
+
+## 2026-12-26 — S90, S80 and ELPH 150 IS
+
+Outcome: PowerShot S90 and S80 each scored 82.61% foreground IoU; ELPH 150 IS scored 84.07%, threshold 200 against separately verified fields. None is pixel-identical; rights remain unverified. The S80 physical sliding lens cover is not shown in Flickr's generic icon, and ELPH 150's flat compact photograph differs from its generic reference.
+
+## 2026-12-26 — ELPH 340 HS, S5 IS, S70 and S3 IS
+
+Outcome: ELPH 340 HS scored 84.07% foreground IoU; PowerShot S5 IS, S70 and S3 IS each scored 82.61%, threshold 200 against separately verified camera fields. None is pixel-identical; rights remain unverified. A short-description S3 IS photo supplied an intact reference when the first page hid it; S3 and S5 are bridge cameras while their Flickr reference is a generic compact.
+
+## 2026-12-26 — ELPH 140 IS, S60 and S2 IS
+
+Outcome: PowerShot ELPH 140 IS scored 84.07% foreground IoU; S60 and S2 IS scored 82.61%, threshold 200 against separately verified Flickr fields. None is pixel-identical; rights remain unverified. S60's physical sliding cover and S2's bridge body differ from the generic reference. Two S60 photo URLs were unavailable, but a direct indexed camera-field result supplied a visible reference.
+
+## 2026-12-26 — S50 and ELPH 135
+
+Outcome: PowerShot S50 scored 82.61% foreground IoU and ELPH 135 scored 84.07%, threshold 200 against individually verified fields. Neither is pixel-identical; rights remain unverified. S50's physical sliding cover is absent from Flickr's generic illustration; ELPH 135's physical flat compact body differs from its generic reference.
+
+## 2026-12-26 — ELPH 130 IS, S45, S1 IS and S40
+
+Outcome: ELPH 130 IS scored 84.07% foreground IoU; PowerShot S45, S1 IS and S40 each scored 82.61%, threshold 200 against independently verified camera fields. None is pixel-identical; rights remain unverified. The physical S1 IS bridge body and S45 sliding cover differ from generic Flickr illustrations. Similar generic screenshots can differ in antialiasing, so score every saved asset against its own crop.
+
+## 2026-12-26 — S30, S20 and Pro1
+
+Outcome: PowerShot S30, S20 and Pro1 each scored 82.61% foreground IoU against independently verified Flickr fields at threshold 200. None is pixel-identical; rights remain unverified. The S20's first EXIF-backed photo lacked a displayed camera field, but an alternate supplied one. The Pro1 physical bridge body differs from Flickr's flat generic icon.
+
+## 2026-12-26 — S10 and ELPH 100 HS
+
+Outcome: PowerShot S10 and ELPH 100 HS each scored 82.61% foreground IoU against separately verified camera fields at threshold 200. Neither is pixel-identical; rights remain unverified. ELPH 100 required multiple candidates: one page was unavailable, one lacked a field, and one clipped its illustration before an intact alternate was found.
+
+## 2026-12-26 — S10 and ELPH 115 IS
+
+Outcome: PowerShot S10 scored 82.61% foreground IoU and ELPH 115 IS scored 84.07%, threshold 200 against independently verified Flickr fields. Neither is pixel-identical; rights remain unverified. ELPH 115's physical flat compact differs from the raised generic reference. Pro90 IS remains pending: two candidate pages were unavailable or lacked a field, and a third hid its icon behind long metadata.
+
+## 2026-12-26 — N2 and A1000 IS
+
+Outcome: PowerShot N2 scored 82.37% foreground IoU and A1000 IS scored 82.61% against separately verified fields at threshold 200. Neither is pixel-identical; rights remain unverified. N2's distinct illustration required fitted ellipses, stroke tuning and a half-pixel center correction; these raised overlap from 63.85% to 82.37%. The A1000's physical grip and controls differ from its generic reference.
+
+## 2026-12-26 — N100 and ELPH 330 HS
+
+Outcome: PowerShot N100 scored 82.37% foreground IoU and ELPH 330 HS scored 82.61%, threshold 200 against independently verified camera fields. Neither is pixel-identical; rights remain unverified. The N100 reference was byte-identical to the separately verified N2 illustration, while ELPH 330 used a different generic compact reference.
+
+## 2026-12-26 — A2000 IS and ELPH 300 HS
+
+Outcome: PowerShot A2000 IS and ELPH 300 HS each scored 82.61% foreground IoU against independently verified camera fields at threshold 200. Neither is pixel-identical; rights remain unverified. Each physical camera has controls differing from the generic compact Flickr reference.
+
+- PowerShot A1100 IS: independently verify each model's Flickr camera field even when an existing generic shape is reusable. The saved SVG reached 82.61% foreground IoU; the physical camera's grip and viewfinder differ from Flickr's generic illustration.
+- PowerShot ELPH 310 HS: the database lists this regional name as an alias of IXUS 230 HS; analyze the canonical database entry when exact-name lookup fails, then verify the Flickr label for the requested name. Its saved SVG reached 84.07% foreground IoU; the real flat compact differs from Flickr's generic raised-viewfinder icon.
+
+- PowerShot A1200 scored 82.61% foreground IoU; A1300 scored 80.47%. Despite similar names their independently verified Flickr icons differ, so do not assume a series shares an illustration.
+- PowerShot D30 scored 84.07% against its independently verified generic Flickr illustration; the database photo shows a waterproof camera with an upper-corner lens, a substantial physical difference.
+- ELPH 320 HS scored 84.07%. A photograph can have corroborated camera EXIF yet no visible Flickr camera field; locate another page before comparison rather than treating EXIF alone as the visual reference.
+- PowerShot N scored 82.37% against its own verified field; its screenshot matched the previously verified N2 reference. Preserve its distinct compact geometry and report residual differences.
+
+- PowerShot A1400 scored 80.47% against its independently verified Flickr crop; the physical compact lacks the generic icon's raised top.
+- PowerShot D20 scored 84.07% against its independently verified Flickr crop; the generic icon does not depict the waterproof body's physical design.
+- ELPH 500 HS scored 84.07%; an alternate photo was needed because the initial photo did not display a camera field despite corroborating EXIF.
+
+- PowerShot A2500 scored 82.61%, while A2600 scored 80.47% against different independently verified Flickr icons; nearby model names are not evidence of shared geometry.
+- PowerShot D10 scored 82.61% against a generic compact icon; its waterproof database photo has a substantially different silhouette.
+- ELPH 510 HS scored 84.07%; database record IXUS 1100 HS explicitly identifies the ELPH 510 HS regional alias, so use the canonical photo and confirm the requested visible label separately.
+
+- PowerShot A2400 IS scored 80.47% against its own verified reference; the real flat camera differs from the generic raised-top icon.
+- PowerShot TX1 scored 81.96% after fitting elliptical rings and adjusting the shoulder, base, and top controls, improving on a 79.16% draft. Its horizontal Flickr illustration differs markedly from the upright database photo; inspect each model's reference before choosing geometry.
+- ELPH 520 HS reference acquisition: the camera field can be cut off by a fixed metadata boundary even when detection reports padding; inspect the bottom lens arc and use another photo if scrolling does not expose it.
+
+- PowerShot E1 scored 82.61% against its verified generic illustration; the physical controls differ from the reference.
+- PowerShot A2300 scored 82.61%; a CameraLabs sample exposed an intact, labeled field when other candidates did not. Verify the visible field even when the page title identifies a camera.
+- ELPH 520 HS scored 84.07% using an intact short-caption photo; reject earlier reference crops where the lower lens arc is clipped by the page.
+- PowerShot A3500 IS scored 84.07% against its own verified generic reference; the actual compact body differs from the icon.
+
+- PowerShot A3400 IS scored 80.47% against its independently verified generic reference; the database camera is physically flat.
+- ELPH 530 HS scored 84.07% against its own intact labeled reference; database capitalization differs, so model lookup should tolerate case while keeping the exact model identity.
+- PowerShot A810 scored 84.07% against its independently verified generic reference, whose raised top differs from the real compact camera.
+
+- PowerShot A4000 IS and A3300 IS each scored 82.61% against separate verified fields. Their flat physical faces differ from the generic icon.
+- PowerShot A3200 IS scored 84.07% against its independently verified generic reference.
+- ELPH 170 IS scored 84.07% after rejecting earlier clipped references and locating a complete labeled field on another photo.
+- PowerShot A2200 scored 82.61% against its own verified field; its physical controls differ from the generic reference.
+
+- PowerShot A800 scored 84.07% against its own verified generic field. A3000 IS and A3100 IS each scored 82.61% against separate verified flat-compact fields; physical controls differ from those illustrations.
+
+- PowerShot A490, A495, A480, A2100 IS and A590 IS each scored 82.61% against independently verified labeled references. Use an alternative short-caption photo when a long description hides the field or the original photo is unavailable. The physical models' controls and grips differ from the generic icons.
+
+- PowerShot A470, A650 IS, A580, A570 IS, A460 and A550 each scored 82.61% against separate verified generic references. Their real bodies and controls vary; matching the displayed icon does not establish physical-camera fidelity.
+
+- PowerShot A640, A720 IS, A450, A630 and A560 each scored 82.61% against independently verified fields. The A640 required an alternative photo to obtain a visible reference; physical bodies differ from the generic illustrations.
+
+- PowerShot A620, A420, A700 and A540 each scored 82.61% against independently verified fields. The A540 needed an alternate short-caption photo because the first page hid its icon; physical controls differ from the generic drawings.
+
+- PowerShot A610, A530 and A710 IS each scored 82.61% against separately verified generic illustrations; the physical cameras have different grips and controls.
+
+- PowerShot A430 and A410 scored 82.61% against separate verified generic references. A410 required an alternative photo after the initial candidate was unavailable.
+
+- PowerShot A510 uses a distinct illustration. Fit ellipses and account for a half-pixel shift between image coordinates and SVG pixel centers, then refine the shoulder, curved base and controls; these changes improved foreground IoU from 65.5% to 80.88%. Inspect the final native and 4x renders; the result is not pixel-identical.
+
+- PowerShot A520, A95 and A85 each scored 82.61% against separate verified generic references; their physical controls and grips differ from the generic image.
+
+- PowerShot A310, A400, A75, A70 and A300 each scored 82.61% against independently verified generic fields; the A80 scored 80.47% against a different generic icon and Flickr repeated the manufacturer name in its visible label. Physical cameras differ from these illustrations.
+
+- PowerShot A60, A40, A200, A30 and A20 each scored 82.61% against independently verified generic references. Their physical bodies differ from these illustrations.
+
+- PowerShot A100 and A10 each scored 82.61% against separately verified generic fields; the physical cameras differ from those drawings.
+
+- PowerShot A50 scored 82.61% against its own verified generic field; its database image is angled, so it is not direct evidence of a matching front view. A5 Zoom remains pending: the available candidate lacked a visible camera field, and no verified replacement was found.
+
+- IXUS 105 and 130 scored 82.61%, IXUS 1100 HS scored 80.47%, and IXUS 230 HS scored 84.07%, each against its own labeled reference. Regional aliases need independent reference checks: IXUS 1100 HS and ELPH 510 HS used different measured fitting results despite a shared database model. IXUS 165 and PowerShot Pro70 remain pending verified fields.
+
+- IXUS 210 scored 84.07%; Digital IXUS 100 IS and Digital IXUS 95 IS each scored 82.61%, against separate verified fields. Their generic reference drawings differ from the compact database photos.
+
+- PowerShot SD4000 IS and Digital IXUS 200 IS and 110 IS each scored 82.61%; Digital IXUS 990 IS scored 80.47%, against individually verified fields. An alternate photographer supplied the IXUS 990 reference after earlier pages were unavailable or lacked a field. The generic drawings differ from the real camera bodies.
+
+- SD4500 IS scored 84.07% after finding a visible field on an alternative photo. SD940 IS, Digital IXUS 970 IS, 870 IS and 80 IS each scored 82.61% against separate verified fields. Their physical compact bodies differ from generic drawings.
+
+- Digital IXUS 85 IS, 90 IS and 980 IS each scored 82.61% against independently verified generic fields. Reference icons differ from the physical compact cameras.
+
+- Digital IXUS 960 IS, IXUS 860 IS and 950 IS each scored 82.61% against their own verified generic reference. IXUS 860 required an alternate photo because the first had no camera field, and its angled database image limits front-profile measurement.
+
+- PowerShot SD1000 and Digital IXUS 850 IS each scored 82.61% against their separately verified fields. The SD750 reference has distinct geometry, so its candidate needs individual fitting rather than assuming the generic compact shape.
+
+- Digital IXUS i7 scored 82.61% against the labeled i7 zoom field, which names the same database model. Use the explicit alias, and do not assume the reference reflects the physical body.
+
+- PowerShot SD750 has distinctive geometry: fitting ellipses, systematically testing centers and strokes, refining curved body edges, and stopping the lens arc at the flash improved foreground IoU from 66.56% to 89.25%. The angled database photo limits front-profile measurement. Digital IXUS 800 IS and 60 separately scored 82.61% against generic references; physical cameras differ.
+
+- Digital IXUS 900 Ti, 65, i Zoom, 50, 430 and PowerShot SD450 each scored 82.61% against separate verified references. The IXUS 50 database photo is oblique, limiting front-profile analysis; i Zoom’s generic reference differs in PNG encoding despite similar appearance, so independently score each capture.
+
+- Digital IXUS 65 and IIs, PowerShot SD550 and SD500 each scored 82.61% against separately verified fields. For SD550 the successful reference came from an alternate photo after the first was unavailable; SD500 also needed an alternate, and its database photo is oblique.
+
+- PowerShot SD430 Wireless, SD20, SD200 and Digital IXUS 500 and 40 each scored 82.61% against their own verified fields. SD20 and IXUS 40 database photos are oblique; use caution interpreting their front geometry. SD500 and IXUS 500 needed alternate reference photos after initial pages were unavailable.
+
+- Digital IXUS II, i, v2, v3 and 330 each scored 82.61% against independently verified fields. IXUS 330's database photo is oblique and limits front-profile measurement; these generic illustrations do not convey all physical controls.
+
+- Digital IXUS v and 300 scored 82.61% against separate verified generic fields; the IXUS 300 required an alternative photo. PowerShot 350, ELPH 120 IS and original Digital IXUS are pending usable, complete model-labeled references; do not substitute a similarly named camera or a photo title alone.
+
+- PowerShot Pro90 IS scored 82.61% against its complete, labeled reference from https://www.flickr.com/photos/63457916@N00/3248775481/ after prior candidates were unavailable or clipped. Its generic drawing differs from the physical body. EOS 60Da and 20Da remain pending exact model references; do not infer them from 60D or 20D labels. Canon documents that 60Da may appear as 60D in Canon software, but that alone does not establish Flickr identification.
+
+- The original Digital IXUS (without a model suffix) scored 82.61% against its own verified field at https://www.flickr.com/photos/jul/104834466/. Earlier references were clipped, unavailable or lacked a field; verify the full icon and exact model before delivery. The generic illustration omits physical body details.
