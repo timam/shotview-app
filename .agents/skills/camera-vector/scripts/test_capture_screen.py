@@ -15,10 +15,11 @@ class CaptureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'screen.png'
             def run(args, **kwargs):
+                self.assertEqual(args[3], '2')
                 Path(args[-1]).write_bytes(b'\x89PNG\r\n\x1a\ncontent')
                 return subprocess.CompletedProcess(args, 0, '', '')
             with patch.object(module.sys, 'platform', 'darwin'), patch.object(module.subprocess, 'run', side_effect=run):
-                module.capture(path)
+                module.capture(path, display=2)
                 self.assertTrue(path.read_bytes().startswith(b'\x89PNG'))
                 with self.assertRaisesRegex(ValueError, 'already exists'):
                     module.capture(path)

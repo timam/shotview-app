@@ -5,6 +5,7 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -83,27 +84,34 @@ def accept(args):
         raise ValueError('confirm model identity and visual comparison using --reviewed')
     best = report['ranking'][0]
     reference = Path(report['reference'])
-    asset_dir = Path(report['assets'])
+    asset_dir = Path(report['assets']).resolve(strict=True)
+    model_dir = (args.model_assets or asset_dir).resolve(strict=True)
+    if not asset_dir.is_dir() or not model_dir.is_dir() or asset_dir.parent != model_dir.parent:
+        raise ValueError('source and model directories must be sibling manufacturer folders')
     asset = asset_dir / best['file']
-    if Path(best['file']).name != best['file'] or not asset.is_file():
+    if (Path(best['file']).name != best['file'] or asset.suffix.lower() != '.svg'
+            or not asset.is_file() or asset.resolve().parent != asset_dir):
         raise ValueError('invalid candidate path')
     if digest(reference) != report['reference_sha256'] or digest(asset) != best['sha256']:
         raise ValueError('reference or candidate changed; run a new scan')
     if best['iou_percent'] < 80:
         raise ValueError('best candidate is below the 80% acceptance threshold')
     with args.catalog.open(newline='') as source:
-        valid = any(row['id'] == args.model for row in csv.DictReader(source))
-    if not valid or args.model.split('/')[0] != asset_dir.name:
+        ids = {row['id'] for row in csv.DictReader(source)}
+    if args.model not in ids or args.model.split('/')[0] != model_dir.name:
         raise ValueError('model is not in the catalog for this manufacturer folder')
-    manifest = asset_dir / 'model-illustrations.json'
+    if not any(identifier.split('/')[0] == asset_dir.name for identifier in ids):
+        raise ValueError('source folder is not a catalog manufacturer')
+    relative_asset = Path(os.path.relpath(asset, model_dir)).as_posix()
+    manifest = model_dir / 'model-illustrations.json'
     mappings = json.loads(manifest.read_text()) if manifest.exists() else {}
     if not isinstance(mappings, dict) or any(not isinstance(k, str) or not isinstance(v, str)
                                              for k, v in mappings.items()):
         raise ValueError('invalid mapping manifest')
-    if args.model in mappings and mappings[args.model] != best['file']:
+    if args.model in mappings and mappings[args.model] != relative_asset:
         raise ValueError('model already maps to a different illustration')
-    mappings[args.model] = best['file']
-    with tempfile.NamedTemporaryFile(mode='w', dir=asset_dir, delete=False) as output:
+    mappings[args.model] = relative_asset
+    with tempfile.NamedTemporaryFile(mode='w', dir=model_dir, delete=False) as output:
         temp = Path(output.name)
         try:
             json.dump(mappings, output, indent=2)
@@ -115,7 +123,7 @@ def accept(args):
         temp.replace(manifest)
     finally:
         temp.unlink(missing_ok=True)
-    print(f"Recorded {args.model} -> {best['file']} ({best['iou_percent']:.2f}%).")
+    print(f"Recorded {args.model} -> {relative_asset} ({best['iou_percent']:.2f}%).")
 
 
 def main():
@@ -130,6 +138,8 @@ def main():
     record.add_argument('study', type=Path)
     record.add_argument('--model', required=True, help='exact database catalog ID')
     record.add_argument('--catalog', type=Path, required=True)
+    record.add_argument('--model-assets', type=Path,
+                        help='model manufacturer folder when reusing another manufacturer SVG')
     record.add_argument('--reviewed', action='store_true',
                         help='confirm model label and visual comparison were reviewed')
     args = parser.parse_args()

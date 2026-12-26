@@ -560,3 +560,225 @@ Outcome: PowerShot A2000 IS and ELPH 300 HS each scored 82.61% foreground IoU ag
 
 - The visible Sony DSC-RX100M7 field at https://www.flickr.com/photos/stonebits/54832080124/ shows a specific compact-camera illustration with a serrated outer lens ring, unlike the generic mirrorless icon. Capture was 5120 × 2880; detector candidate 03 yielded a 200 × 121 crop, with browser zoom and device scale unverified.
 - The independent database-photo draft scored 21.34% foreground IoU. Adjusting the housing, individually refining lens radii, and adding a smooth dashed overlay for the serrations improved the saved vector to 81.01% at threshold 200. Exact RGBA comparison still differs in 4,727 / 24,200 pixels; enlarged inspection shows the stylized teeth and shutter/button joins remain approximate. Redistribution rights remain unverified.
+
+### 2026-12-26 — Sony a6700 reuse and display capture
+
+- The Sony ILCE-6700 camera card at https://www.flickr.com/photos/201268745@N06/53931754336/ was independently checked against `sony/a6700` in the catalog. Its 199 × 124 native icon crop matched `a6600.svg` at 83.52% foreground IoU with 5,740 RGBA-different pixels; the match is approximate. The model label, icon and overlay were inspected; zoom, device scale and redistribution rights remain unverified.
+- The database image `data/images/sony_a6700.jpg` was analyzed from clone revision `374a630bac7847f851b3746e82aa528262ef0b5c`. Candidate circles include other body edges and require review.
+- The dedicated Chrome window was on display 2 while display 1 showed unrelated content. Select the display explicitly and inspect the capture before choosing a candidate; the detector also proposed unrelated images. Record a reuse mapping only after checking the labeled card and comparison.
+
+### 2026-12-26 — Sony a6100 reuse
+
+- The independently checked Sony ILCE-6100 camera field at https://www.flickr.com/photos/203982573@N03/55218019211/ produced a 199 × 124 icon crop pixel-identical to the separately captured a6700 crop. The existing `a6600.svg` scored 83.52% foreground IoU with 5,740 RGBA-different pixels, so `sony/a6100` was mapped to it; this is not an exact SVG match.
+- The database image `data/images/sony_a6100.jpg` was analyzed from clone revision `374a630bac7847f851b3746e82aa528262ef0b5c`; its 149 × 78 image and automatic circle candidates are guides. Capture zoom, device scale and redistribution rights remain unverified.
+
+### 2026-12-27 — Sony catalog audit and a7R V
+
+- An audit of all 342 Sony database IDs found 11 earlier models with both recorded comparison evidence and labeled references; 331 had no established comparison at the start of the audit. Existing filenames, mappings and Flickr catalog status alone do not prove that every model was compared.
+- A previously recorded `sony/a1` card and saved asset were checked again: the 202 × 153 crop scored 81.38% against `a1.svg`; six existing Sony SVGs tied under those rendering conditions. This is not proof of a match for other models without their own reference.
+- The independently visible Sony ILCE-7RM5 camera card at https://www.flickr.com/photos/145167389@N06/52578526895/ was compared against existing assets; `a1.svg` scored 81.38% IoU with 5,676 different pixels. The label and overlay were inspected and `sony/a7r-v` was mapped to it. The 155 × 106 database photo is `data/images/sony_a7r-v.jpg`, from clone revision `374a630bac7847f851b3746e82aa528262ef0b5c`. The result is approximate; browser zoom, device scale and redistribution rights remain unverified.
+
+### 2026-12-27 — Sony Alpha a7R III
+
+- The Sony ILCE-7RM3 camera card at https://www.flickr.com/photos/29949005@N02/54326805473/ showed the model and illustration together. Its 202 × 153 crop scored 81.38% foreground IoU against `a1.svg`, with 5,676 different RGBA pixels; the inspected overlay is approximate, not exact. The earlier photo https://www.flickr.com/photos/foxmg/49409337058/ mentioned the model only in its description and had no camera field.
+- The database photo `data/images/sony_alpha-a7r-iii.png` is 145 × 102 and the circle detector proposes multiple non-mount candidates; the clone revision is `374a630bac7847f851b3746e82aa528262ef0b5c`. Browser zoom, device scale and redistribution rights remain unverified.
+
+### 2026-12-27 — Sony a7S III
+
+- The Sony ILCE-7SM3 camera card at https://www.flickr.com/photos/199007189@N05/55128801183/ was independently captured and compared. Its 202 × 153 crop scored 81.38% foreground IoU with `a1.svg`, with 5,676 RGBA-different pixels. The label and overlay were inspected; this is an approximate match. A photo that mentioned the model in its description did not expose a usable camera card, while a photo selected through Camera Finder did.
+- The 150 × 105 database image `data/images/sony_a7s-iii.jpg` was analyzed from clone revision `374a630bac7847f851b3746e82aa528262ef0b5c`; circle suggestions include non-mount edges. Browser zoom, device scale and redistribution rights remain unverified.
+
+### 2026-12-27 — Sony a7C II
+
+- The Sony ILCE-7CM2 camera card at https://www.flickr.com/photos/196973187@N02/55101905332/ was independently captured and compared. Its 202 × 153 crop scored 81.38% foreground IoU with `a1.svg`, with 5,676 RGBA-different pixels; the label and overlay were inspected. This is an approximate generic illustration and does not depict every physical-body feature.
+- The 160 × 88 database image `data/images/sony_a7c-ii.jpg` was analyzed from clone revision `374a630bac7847f851b3746e82aa528262ef0b5c`. Browser zoom, device scale and redistribution rights remain unverified.
+
+### 2026-12-27 — Sony a7CR
+
+- The Sony ILCE-7CR camera card at https://www.flickr.com/photos/192962292@N05/55706897540/ was independently captured and compared. Its 202 × 153 crop scored 81.38% foreground IoU with `a1.svg`, with 5,676 RGBA-different pixels; the label and overlay were inspected. Two other candidate pages initially appeared without a camera field, but one later populated it after loading, so allow the page to finish before rejecting a candidate.
+- The 160 × 88 database image `data/images/sony_a7cr.jpg` was analyzed from clone revision `374a630bac7847f851b3746e82aa528262ef0b5c`. Browser zoom, device scale and redistribution rights remain unverified.
+
+### 2026-12-27 — Sony Alpha a6500
+
+- Flickr labels the Alpha a6500 as Sony ILCE-6500. The card at https://www.flickr.com/photos/77363333@N08/44157812962/ showed both icon and label. The 199 × 124 crop scored 83.52% foreground IoU against `a6600.svg`, with 5,740 RGBA-different pixels; the label and overlay were inspected. This is an approximate match, not pixel-identical.
+- The database photograph `data/images/sony_alpha-a6500.jpg` is 144 × 77; circle candidates need visual review. Preserve the model label in the screenshot and check the alias before accepting reuse.
+
+### 2026-12-27 — Sony Alpha a6300
+
+- Flickr's Sony ILCE-6300 card at https://www.flickr.com/photos/195880761@N02/54584885756/ showed the icon and model together. Its 199 × 124 crop scored 83.52% foreground IoU against `a6600.svg`, with 5,740 RGBA-different pixels; the label and overlay were reviewed. The match is approximate.
+- The icon detector also selected the photographer's avatar, so verify the numbered candidate visually rather than assuming the first candidate is the camera. The camera field appeared only after the page finished loading; the database photo was analyzed separately.
+
+### 2026-12-27 — Sony Cyber-shot DSC-H10 and DSC-H50
+
+- Independently captured Flickr cards https://www.flickr.com/photos/tautaudu02/5574605974/ and https://www.flickr.com/photos/188186071@N04/50359508203/ show the respective exact model labels. Their 200 × 129 icon crops are byte-identical. The H10 crop scored 82.61% foreground IoU against Canon `digital-ixus-100-is.svg` (5,844 differing RGBA pixels); the overlay was inspected. This is approximate, not exact.
+- Scan existing illustrations across manufacturers: scanning only Sony assets returned at most 14.07% and would have missed this reuse. Cross-brand acceptance now uses --model-assets to record the source path in the Sony manifest; serialize writes and do not record a Sony mapping through the Canon manifest. The H10 database photo `data/images/sony_cybershot-dsc-h10.png` is 146 × 96; Flickr's generic reference omits physical Sony controls. Preserve exact model suffixes in all references.
+
+### 2026-12-27 — Sony Alpha A99 II
+
+- Flickr identifies this model as Sony ILCA-99M2 on https://www.flickr.com/photos/11621953@N04/55322997871/. The independently captured 202 × 163 icon crop scored 80.61% foreground IoU against Canon `eos-1000d.svg`, with 5,801 RGBA-different pixels; the labeled card and overlay were reviewed. This approximate cross-brand match was found only after a Sony-only scan topped out at 16.83%.
+
+### 2026-12-27 — Sony Cyber-shot DSC-RX100 VI
+
+- The labeled Sony DSC-RX100M6 card at https://www.flickr.com/photos/jp1958/44609300901/ was captured independently. Its 200 × 121 crop scored 81.01% foreground IoU against `cyber-shot-dsc-rx100-vii.svg`, with 4,727 RGBA-different pixels. The inspected match is approximate, not exact; the best Canon candidate scored 14.25%.
+- The 135 × 78 database image yields overlapping circle candidates; visual verification remains necessary. Independent browser hosts were unavailable for parallel agents, so one agent captured the card and another processed the saved evidence.
+
+### 2026-12-27 — Sony Alpha 7R II
+
+- The Flickr card at https://www.flickr.com/photos/dalbera/52614727443/ labels this camera Sony ILCE-7RM2. Its 202 × 153 reference scored 81.38% foreground IoU against `a1.svg`, with 5,702 RGBA-different pixels; the inspected match is approximate. The best Canon candidate scored 16.93%.
+- A long description can place the card below the initial viewport; scroll the information panel and verify the name and icon before capture. Database image analysis was saved separately.
+
+### 2026-12-27 — Sony manufacturer correction
+
+- The user explicitly rejected mapping Sony models to Canon illustrations even when Flickr image overlap passes. Use Sony illustrations only for Sony models; create them from the corresponding Sony database images when needed. Removed the cross-brand DSC-H10, DSC-H50 and Alpha A99 II mappings; earlier cross-brand scores remain historical comparison evidence, not acceptance.
+
+### 2026-12-27 — Sony Alpha a9
+
+- The Sony ILCE-9 card at https://www.flickr.com/photos/andreaguagni72/52568896005/ yielded a 202 × 153 crop. The reviewed overlay scored 81.38% foreground IoU against Sony `a1.svg`, with 5,676 differing RGBA pixels; the match is approximate. Database photo analysis was saved separately.
+
+### 2026-12-27 — Sony-only A99 II and DSC-H reuse
+
+- Replaced the cross-brand A99 II mapping with a new Sony database-photo-derived `alpha-a99-ii.svg`, refined against the ILCA-99M2 card. Its saved render scored 80.87% foreground IoU, with 4,019 of 32,926 RGBA pixels different. It is an approximate match.
+- Created `cyber-shot-dsc-h9.svg` from the Sony DSC-H9 database photo and refined it against https://www.flickr.com/photos/guilhermesecatto/2693473416/. Its saved render scored 83.64% foreground IoU and 4,640 of 25,800 RGBA pixels different. Independently labeled DSC-H10, H50 and H5 cards were verified to show the same reference pixels, and each comparison scored 83.64%; their mappings reuse this Sony SVG. The DSC-H5 card is at https://www.flickr.com/photos/valedaneblina/4192905335/.
+- Flickr's generic illustration differs from physical DSC-H body details; the scores compare the displayed references, not physical-camera fidelity. Avoid assuming that visual reuse proves identical camera bodies.
+
+### 2026-12-27 — Sony Cyber-shot DSC-W830
+
+- The DSC-W830 card at https://www.flickr.com/photos/189539450@N04/50172637456/ was captured with its label. Its 200 × 129 icon scored 83.64% foreground IoU against Sony `cyber-shot-dsc-h9.svg`; 4,640 of 25,800 RGBA pixels differed. The inspected reuse is approximate and Flickr's generic icon does not establish physical similarity.
+- The database photograph is 134 × 78; circle suggestions require review. Indexed photo descriptions and EXIF are candidate leads, not evidence of the visible camera card.
+
+### 2026-12-27 — Sony Alpha a6000
+
+- The Sony ILCE-6000 card at https://www.flickr.com/photos/f7sound/17050989069/ scored 83.52% foreground IoU against Sony `a6600.svg`; 5,740 of 24,676 RGBA pixels differed. The inspected reuse is approximate. The separate database photograph was analyzed.
+
+### 2026-12-27 — Sony Cyber-shot DSC-H2
+
+- The labeled DSC-H2 card at https://www.flickr.com/photos/32322040@N06/52666971156/ scored 83.64% foreground IoU against Sony `cyber-shot-dsc-h9.svg`; 4,640 of 25,800 RGBA pixels differed. The inspected reuse is approximate; Flickr's generic icon is not proof of physical model similarity. The Sony database image was analyzed separately.
+
+### 2026-12-27 — Sony Cyber-shot DSC-H70
+
+- The labeled DSC-H70 card at https://www.flickr.com/photos/travelourplanet/20594270073/ scored 83.64% foreground IoU against Sony `cyber-shot-dsc-h9.svg`, with 4,640 of 25,800 RGBA pixels differing. The reviewed reuse is approximate; the generic Flickr icon does not establish physical similarity. Database-photo analysis was saved separately.
+
+### 2026-12-27 — Sony Cyber-shot DSC-W800
+
+- The DSC-W800 card at https://www.flickr.com/photos/181741665@N08/48227137837/ showed a generic illustration distinct from all earlier Sony assets. A new editable SVG based on the 130 × 77 Sony database photo and refined against the labeled card scored 84.52% foreground IoU; 4,941 of 30,906 RGBA pixels differ. The saved asset, native overlay and enlarged render were reviewed; the result is approximate and the generic icon differs from physical details.
+- A DSC-W810 search candidate mentioned that model in its description but the actual camera field identified an LG device; an alternate lacked a camera field. Do not use either as a W810 reference.
+
+### 2026-12-27 — Sony Alpha NEX-6
+
+- The NEX-6 card at https://www.flickr.com/photos/illandril/23732353515/ showed an illustration distinct from existing Sony assets (best earlier score 15.07%). A new SVG based on the Sony database photo `data/images/sony_alpha-nex6.png` (145 × 82) was refined against the card. The saved render scored 81.34% foreground IoU with 5,812 of 24,200 RGBA pixels different; native and enlarged renders were reviewed. The match is approximate.
+
+### 2026-12-27 — Sony Alpha NEX-7
+
+- The labeled Sony NEX-7 card at https://www.flickr.com/photos/rdbrwanda/19271140085/ scored 83.52% foreground IoU against Sony `a6600.svg`; 5,740 of 24,676 RGBA pixels differ. The reviewed match is approximate. Flickr shows a different generic illustration for the NEX-7 and NEX-6 despite their related names; verify each model independently. Its database photo was analyzed separately.
+
+### 2026-12-27 — Sony Alpha NEX-3N
+
+- The labeled Sony NEX-3N card at https://www.flickr.com/photos/theadventurouseye/9297662437/ scored 83.52% foreground IoU against Sony `a6600.svg`; 5,740 of 24,676 RGBA pixels differ. The reviewed match is approximate. The Sony database photo was analyzed separately.
+
+### 2026-12-27 — Sony Alpha NEX-5R
+
+- The independently labeled Sony NEX-5R card at https://www.flickr.com/photos/26223114@N02/9476136752/ scored 81.34% foreground IoU against Sony `alpha-nex-6.svg`, with 5,812 of 24,200 RGBA pixels different. The inspected match is approximate; this comparison describes the Flickr illustration, not model-specific body fidelity. The Sony database photo was analyzed separately.
+
+- 2026-12-27: Sony NEX-5N: the independently captured Flickr card at https://www.flickr.com/photos/72764087@N00/28130672030/ shows the same icon family as the Sony NEX-6. Sony-only reuse scored 81.34% foreground IoU; retain the labeled card and overlay for review. This is an approximate displayed-icon match, not pixel identity or proof that the physical bodies are identical.
+- 2026-12-27: Sony a5100 / ILCE-5100: Flickr card https://www.flickr.com/photos/24879135@N04/46403797144/ uses an icon that matched the existing Sony NEX-6 asset at 81.34% foreground IoU. Verify the labeled card for each model independently; generic displayed art is not proof of identical physical cameras.
+- 2026-12-27: Sony SLT-A57: the Flickr card at https://www.flickr.com/photos/79026749@N03/52769990365/ passed the Sony A99 II illustration at 80.87% foreground IoU, with visible contour differences. Record this as an approximate match to the displayed graphic, not a physical-camera identity claim.
+- 2026-12-27: Sony DSLR-A700: the labeled Flickr card at https://www.flickr.com/photos/pahudson/3875295395/ passed Sony A99 II reuse at 80.87% foreground IoU. The overlay still has contour differences; document approximate graphic reuse separately from the actual model's appearance.
+- 2026-12-27: Sony DSC-W650: its independently labeled Flickr card https://www.flickr.com/photos/43980908@N03/15087897716/ passed Sony DSC-W800 reuse at 84.52% foreground IoU. The generic displayed icon differs from the database photo and should not be treated as a physical-camera match.
+- 2026-12-27: Sony DSC-WX350: the labeled Flickr card at https://www.flickr.com/photos/81821776@N06/52507363178/ passed reuse of the Sony DSC-H9 SVG at 83.64% foreground IoU. This is an approximate match to generic displayed artwork, not physical model equivalence.
+- 2026-12-27: Sony DSC-WX200: its labeled Flickr card at https://www.flickr.com/photos/39959787@N06/12405398395/ required scrolling the right details panel past a long description; Sony DSC-W800 reuse passed at 84.52% foreground IoU. The generic graphic does not prove physical similarity.
+- 2026-12-27: Sony DSC-WX80: Flickr card https://www.flickr.com/photos/54359823@N03/24999690207/ passed the Sony DSC-W800 asset at 84.52% foreground IoU. The comparison reflects generic Flickr artwork, not the camera's physical body.
+- 2026-12-27: Sony DSC-WX300: its independently labeled Flickr card at https://www.flickr.com/photos/26460198@N02/30091511301/ passed Sony DSC-H9 reuse at 83.64% foreground IoU. Generic Flickr artwork does not establish identical physical bodies.
+- 2026-12-27: Sony RX100 V / DSC-RX100M5: Flickr card https://www.flickr.com/photos/34184684@N08/52124956201/ passed Sony RX100 VII reuse at 81.01% foreground IoU. The saved comparison is approximate, including visible differences around the toothed lens edge.
+- 2026-12-27: Sony RX100 IV / DSC-RX100M4: Flickr card https://www.flickr.com/photos/41671323@N07/22338520248/ passed Sony RX100 VII reuse at 81.01% foreground IoU. Detection also found strong photo edges, so select the camera beside the label rather than relying on candidate order.
+- 2026-12-27: Sony DSC-HX90V: the independently labeled Flickr card https://www.flickr.com/photos/82134796@N03/52170760561/ passed Sony DSC-H9 reuse at 83.64% foreground IoU. Scroll the right metadata panel through long descriptions until the full card appears; do not zoom the photograph.
+- 2026-12-27: Sony DSC-HX99: the independently labeled Flickr card https://www.flickr.com/photos/16498755@N07/51987562782/ passed Sony DSC-W800 reuse at 84.52% foreground IoU. Sony HX90V and HX99 displayed different icon families despite their related names, so do not infer artwork from model naming.
+- 2026-12-27: Sony DSC-HX20V: the labeled Flickr card https://www.flickr.com/photos/abdulhakeem/9016981287/ passed Sony DSC-H9 reuse at 83.64% foreground IoU. Move the pointer off the icon before capture when scrolling leaves it over the artwork.
+- 2026-12-27: Sony SLT-A58: Flickr card https://www.flickr.com/photos/64618316@N07/40666805481/ passed Sony A99 II reuse at 80.87% foreground IoU. Its labeled card must be checked independently even when a related SLT model used the same displayed icon.
+- 2026-12-27: Sony a5000 / ILCE-5000: its labeled Flickr card https://www.flickr.com/photos/73449134@N04/21476980554/ passed Sony NEX-6 reuse at 81.34% foreground IoU; retain its own reference and compare it independently.
+- 2026-12-27: Sony NEX-F3: Flickr card https://www.flickr.com/photos/mliu92/28087921531/ displays a generic compact graphic that passed Sony a6600 reuse at 83.52% foreground IoU. The score describes Flickr's displayed icon, not the NEX-F3's physical shape; the generic appearance alone does not establish fallback provenance.
+
+- 2026-12-27: Sony SLT-A37: the labeled Flickr card at https://www.flickr.com/photos/82245396@N07/8973142412/ matched Sony A99 II reuse at 80.87% foreground IoU, with 4,019 of 32,926 RGBA pixels different. This is an approximate match to the displayed illustration; the model's own database photo was analyzed separately.
+- 2026-12-27: Sony reference discovery: indexed Flickr metadata narrows photo candidates but does not verify the visible illustration; check the displayed model and scroll the right-hand panel when long descriptions hide it.
+- 2026-12-27: Sony NEX-5T: the labeled Flickr card at https://www.flickr.com/photos/130561288@N04/51745295628/ passed Sony NEX-6 reuse at 81.34% foreground IoU (5,812 of 24,200 RGBA pixels differ); it is an approximate displayed-icon match, not evidence of identical physical bodies.
+- 2026-12-27: Sony a6600 provenance audit: the prior Sony a6600 asset was byte-identical to the Canon EOS M200 asset and the earlier notes confirmed that Canon geometry was used. Withdrawn from product assets and its ten Sony manifest entries pending an independently drawn Sony replacement and individual rechecks. Inspect provenance, not just folder names or numeric scores. A database-photo study and generic-reference study remain unapproved; the latter scored 81.97% but its independence from the earlier inspected asset was not established.
+- 2026-12-27: Sony NEX-C3: the labeled Flickr card at https://www.flickr.com/photos/49073670@N04/18115001619/ displays a generic compact icon; the only high-scoring candidate was the withdrawn cross-brand asset, while the best other Sony candidate scored 17.26%. The model remains pending until an eligible Sony drawing passes.
+- 2026-12-27: Sony DSLR-A900: the independently labeled card at https://www.flickr.com/photos/seagr112/4147929013/ passed the Sony A99 II illustration at 80.87% foreground IoU, with 4,019 of 32,926 RGBA pixels different. This is approximate and describes the displayed icon; the Sony database image was analyzed separately.
+- 2026-12-27: Sony a6600: an independent agent drew a fresh Sony study from the 149×82 database photo and the independently labeled card https://www.flickr.com/photos/184517829@N06/54203780108/, without viewing any existing SVG. The saved Sony replacement scored 89.23% foreground IoU (4,462/24,676 RGBA pixels differ). It reflects Flickr's generic icon and differs substantially from the physical a6600, particularly the lensless mount and grip; the remaining affected mappings need individual checks against the replacement.
+- 2026-12-27: Sony DSLR-A580: the labeled Flickr card at https://www.flickr.com/photos/volvob12b/9658329469/ passed Sony A99 II reuse at 80.87% foreground IoU (4,019/32,926 RGBA pixels differ). The model's Sony database photo was analyzed separately; the graphic match is approximate.
+- 2026-12-27: Sony DSLR-A550: the labeled Flickr card at https://www.flickr.com/photos/mahbobyusof/4824190551/ passed Sony A99 II reuse at 80.87% foreground IoU (4,019/32,926 RGBA pixels differ). The Sony database photo was analyzed; the displayed-graphic match is approximate.
+- 2026-12-27: Rechecked the independently drawn Sony a6600 replacement against the individual labeled cards for a6100, a6700, a6000, a6300, a6400, a6500, NEX-3N, NEX-7, NEX-F3 and NEX-C3. Each separate crop yielded 89.23% foreground IoU and 4,462/24,676 RGBA pixel differences; their icon-only crops were identical, but each label was reviewed separately. These are approximate matches to generic displayed icons, not proof of physical-camera equivalence.
+- 2026-12-27: Sony DSLR-A200: the labeled Flickr card at https://www.flickr.com/photos/bpolden/5965938067/ passed Sony A99 II reuse at 80.87% foreground IoU (4,019/32,926 RGBA pixels differ). The database photo was analyzed separately; the graphic match is approximate.
+
+- 2026-12-27: Independently labeled Sony DSLR-A350, DSLR-A330, and DSLR-A850 Flickr cards all passed Sony-only reuse of `alpha-a99-ii.svg` at approximately 80.87% foreground IoU. Each was captured and reviewed separately; the shared generic illustration is not proof that the physical camera bodies are identical. Database photos and per-model overlays are retained in their respective `work/camera-vector-studies/sony/alpha-dslr-*-reuse` studies.
+- 2026-12-27: Sony DSLR-A100 independently showed the same generic DSLR card and scored approximately 80.87% foreground IoU against Sony `alpha-a99-ii.svg`; retain its own labeled screenshot and overlay before mapping.
+- 2026-12-27: Sony Alpha 7S and Alpha 7S II independently labeled Flickr cards at https://www.flickr.com/photos/55426027@N03/15194383706/ and https://www.flickr.com/photos/75182224@N04/50325074011/ each passed reuse of Sony `a1.svg` at 81.38% foreground IoU (5,676 of 30,906 RGBA pixels differ). Both database photos were analyzed and both overlays inspected. This is an approximate match to the displayed graphic, not physical-camera equivalence. A NEX-3 candidate at https://www.flickr.com/photos/11121785@N00/16273135111/ loaded without a visible camera card and is not verified evidence.
+- 2026-12-27: Sony DSC-H1 and DSC-T9 independently labeled Flickr cards https://www.flickr.com/photos/nannanz/4609460140/ and https://www.flickr.com/photos/arctickingdom/3951550031/ each passed Sony DSC-H9 reuse at 83.64% foreground IoU (4,640 of 25,800 RGBA pixels differ). The physical camera database images and the overlays were reviewed separately. Identical generic displayed artwork does not establish physical-camera similarity.
+- 2026-12-27: Sony DSC-HX350 Flickr card https://www.flickr.com/photos/148630969@N03/41600339444/ passed Sony DSC-W800 reuse at 84.52% foreground IoU (4,941 of 30,906 RGBA pixels differ). The separate database image and overlay were reviewed. The card uses generic artwork, so the score is an approximate display match rather than physical-camera accuracy.
+- 2026-12-27: Sony DSC-HX200V labeled card https://www.flickr.com/photos/13973564@N07/50878733117/ passed Sony DSC-H9 reuse at 83.64% foreground IoU (4,640 of 25,800 RGBA pixels differ). Its Sony database photo was analyzed, and the overlay reviewed. This measures the generic displayed illustration, not physical body fidelity.
+- 2026-12-27: Sony DSC-TX20 labeled card https://www.flickr.com/photos/158018473@N06/28870372887/ passed Sony DSC-W800 reuse at 84.52% foreground IoU (4,941 of 30,906 RGBA pixels differ). The database image and overlay were examined separately. The generic displayed illustration does not establish physical-body similarity.
+- 2026-12-27: Sony DSC-TX30 labeled Flickr card https://www.flickr.com/photos/12519225@N03/12256010656/ passed Sony DSC-W800 reuse at 84.52% foreground IoU (4,941 of 30,906 RGBA pixels differ). Its own Sony database photo and overlay were inspected; the generic card is an approximate displayed-icon match.
+- 2026-12-27: Sony Alpha 7 II / ILCE-7M2 labeled card https://www.flickr.com/photos/je2a3/55661106402/ passed Sony a1 reuse at 81.38% foreground IoU (5,676 of 30,906 RGBA pixels differ). The exact model's database image and comparison overlay were inspected; the displayed-illustration match is approximate.
+- 2026-12-27: Sony Alpha 7R / ILCE-7R card https://www.flickr.com/photos/51285784@N03/31718982556/ passed Sony a1 reuse at 81.38% foreground IoU (5,676/30,906 differing RGBA pixels); Sony Alpha SLT-A68 / ILCA-68 card https://www.flickr.com/photos/marcinek55/47598056461/ passed Sony alpha-a99-ii reuse at 80.87% (4,019/32,926 differing pixels). Both exact Sony database images and overlays were reviewed. These results are approximate matches to generic displayed artwork.
+- 2026-12-27: Sony Alpha SLT-A77 II / ILCA-77M2 labeled card https://www.flickr.com/photos/23980543@N04/32367280094/ passed Sony alpha-a99-ii reuse at 80.87% foreground IoU (4,032/32,926 differing RGBA pixels). Scrolling the right panel past a long description revealed the actual card; a camera name in the description alone was insufficient. The exact database image and overlay were inspected.
+- 2026-12-27: Sony ZV-1 Mark II / ZV-1M2 card https://www.flickr.com/photos/g4gti/54550685695/ passed Sony DSC-H9 reuse at 83.64% foreground IoU (4,640/25,800 differing RGBA pixels). The exact database name is ZV-1 Mark II, not ZV-1 II; confirm catalog IDs rather than guessing. Database photo and overlay were inspected. The match describes generic displayed artwork.
+- 2026-12-27: Sony ZV-E10 II / ZV-E10M2 Flickr card https://www.flickr.com/photos/g4gti/55327940956/ passed Sony DSC-W800 reuse at 84.52% foreground IoU (4,941/30,906 differing RGBA pixels). Its exact Sony database photo and overlay were reviewed. The reference is generic displayed artwork and does not establish physical-body similarity.
+- 2026-12-27: Sony ZV-E1 Flickr card https://www.flickr.com/photos/oistedu/54266155947/ passed Sony DSC-H9 reuse at 83.64% foreground IoU (4,640/25,800 differing RGBA pixels). The Sony database photo and overlay were reviewed; the generic displayed image does not establish physical-body similarity. A potential DSC-F717 reference https://www.flickr.com/photos/fhkwas/53652208477/ names F717 only in the caption while the camera card says Sony Cybershot, so it cannot independently verify that exact model.
+- 2026-12-27: Independently labeled Sony DSC-RX100 III (https://www.flickr.com/photos/22539273@N00/30566406545/) passed Sony RX100 VII reuse at 81.01% foreground IoU, with 4,727/24,200 RGBA pixels differing; lens teeth remain visibly different. Sony ZV-E10 (https://www.flickr.com/photos/202222289@N06/55525385217/) passed the independently redrawn Sony a6600 at 89.23%, with 4,462/24,676 differing pixels. Both model photos and overlays were inspected; these scores are approximate displayed-illustration comparisons.
+- 2026-12-27: The DSC-F828 card at https://www.flickr.com/photos/36315375@N00/111357666/ was below a long description; scrolling the right panel revealed an exact model label and a distinctive illustration. Earlier failure to see the card did not establish its absence. No existing Sony illustration passed, so a fresh Sony-based draft is being evaluated.
+- 2026-12-27: Sony DSC-F828 independently drawn from its Sony database photo and the labeled Flickr card https://www.flickr.com/photos/36315375@N00/111357666/ achieved 81.01% foreground IoU on the saved asset (6,225/32,320 RGBA pixels differ). A Sony-only reuse scan had reached 12.91%; ellipse fitting and translation/stroke refinement improved the new draft from 64.58% to 81.01%. Native overlay and enlarged joins were inspected. This is an approximate match, and distribution rights remain unverified.
+- 2026-12-27: Sony RX10 III / DSC-RX10M3 card https://www.flickr.com/photos/55366415@N08/51245212874/ passed Sony A99 II reuse at 80.87% foreground IoU (4,019/32,926 RGBA pixels differ). The Sony database photo and overlay were reviewed; Flickr displays generic artwork, not a physical-body match.
+
+### Sony RX100, RX100 II and FX30
+
+- Independently captured Flickr cards for RX100 and RX100 II both show the toothed compact icon. Their Sony-only scans selected `cyber-shot-dsc-rx100-vii.svg` at 81.01% foreground IoU (4,727 of 24,200 RGBA pixels differ in each); teeth still differ visibly, so this is approximate rather than pixel-exact. References: https://www.flickr.com/photos/104117049@N03/10117897175/ and https://www.flickr.com/photos/197718856@N08/53940125531/; studies are under `work/camera-vector-studies/sony/cyber-shot-dsc-rx100-reuse/` and `.../cyber-shot-dsc-rx100-ii-reuse/`.
+- The FX30 card at https://www.flickr.com/photos/199654393@N06/55678419999/ uses a generic compact illustration unlike the actual body. For a recent model with generic Flickr art, the user authorized a database-based original: `assets/cameras/sony/fx30.svg` follows the 140 × 87 database photograph and its details are approximate. Do not report the generic-card reuse score as the score of this illustration or imply a verified Flickr match. The manifest is not yet integrated into the app.
+- The older Sony DSC-T100 card at https://www.flickr.com/photos/11613208@N04/8370041163/ shows generic compact artwork. Reusing `cyber-shot-dsc-h9.svg` scored 83.64% foreground IoU (4,640/25,800 RGBA pixels differ); this is visual similarity to the displayed graphic, not physical accuracy. Evidence is under `work/camera-vector-studies/sony/cyber-shot-dsc-t100-reuse/`.
+
+### 2026-12-27 — Sony reuse and reference checks
+
+- The independently labeled S950, H300 and RX10 IV cards use a generic compact graphic. Sony `cyber-shot-dsc-h9.svg` scored 83.64% foreground IoU on each (4,640 of 25,800 RGBA pixels differ); this compares the graphic, not the physical body. Sources: https://www.flickr.com/photos/146880973@N05/31548563294/ , https://www.flickr.com/photos/co-operativestores/53055997730/ and https://www.flickr.com/photos/23980543@N04/55683779922/ . RX10 III had a different displayed icon, so do not extrapolate between related models.
+- The H400 card at https://www.flickr.com/photos/161800217@N06/46591127911/ uses a different generic outline. `cyber-shot-dsc-w800.svg` scored 84.52% IoU, with 4,941 of 30,906 RGBA pixels different. All scores are approximate and do not establish exact identity or physical-camera accuracy; retain the labeled cards and scans in their model study directories.
+- Searches found no unused exact-model labeled captures among the earlier pending Sony study directories. Photo captions and similarly named study folders cannot establish camera identity: the F717 and F707 candidate pages named the models in descriptions but their camera fields only said Sony Cybershot. Indexed model-plus-settings snippets are useful leads but still need a loaded, visibly labeled card.
+- WX500, V3 and RX10 II each show the generic compact graphic on their separately verified cards and reuse Sony `cyber-shot-dsc-h9.svg` at 83.64% IoU (4,640/25,800 RGBA pixels differ): https://www.flickr.com/photos/154522583@N02/33614409883/ , https://www.flickr.com/photos/195632161@N05/52190490934/ and https://www.flickr.com/photos/royprasad/20543194232/ . ZV-1F and H200 show the generic raised-top outline and use Sony `cyber-shot-dsc-w800.svg` at 84.52% IoU (4,941/30,906 differences): https://www.flickr.com/photos/redcathedral/52425494203/ and https://www.flickr.com/photos/raver_mikey/12946263623/ . Each score describes the displayed graphic rather than the physical camera.
+- Sony Alpha 7 uses `a1.svg` at 81.38% IoU (5,676/30,906 RGBA pixels differ); https://www.flickr.com/photos/184517829@N06/51789055817/ labels the card ILCE-7. The Alpha SLT-A77 comparison uses the A77V reference https://www.flickr.com/photos/freddan_6/12934052763/ and `alpha-a99-ii.svg` at 80.87% IoU (4,019/32,926 differences). Sony's shared A77/A77V manual https://www.sony.jp/ichigan/manual_english/A77_manual.pdf identifies A77V as the GPS variant. Results are approximate, not pixel identity.
+- W810's separately labeled card https://www.flickr.com/photos/122250135@N06/16018936681/ matches Sony `cyber-shot-dsc-w800.svg` at 84.52% foreground IoU; W190, W210, W270 and P150's separately labeled cards https://www.flickr.com/photos/maryjphotos/4953169410/ , https://www.flickr.com/photos/42833482@N04/4100427829/ , https://www.flickr.com/photos/damongray/5475682093/ and https://www.flickr.com/photos/nepenthes/12875661/ match Sony `cyber-shot-dsc-h9.svg` at 83.64%. These are generic Flickr graphics with nonzero differences, not exact matches or measurements of physical fidelity. H200 detection demonstrates that photo edges can appear before the true icon in proposed crops; visually select the actual card, not the candidate number.
+
+- 2026-12-27: Sony DSC-HX60 and DSC-HX60V have different Flickr camera-card illustrations; verify the exact model instead of assuming GPS variants share artwork. The HX60 card at https://www.flickr.com/photos/ethereal_omega/16397707739/ matched the Sony DSC-W800 vector at 84.52% foreground IoU (4,941 / 30,906 RGBA pixels differ).
+
+- 2026-12-27: The Sony DSC-HX50 card at https://www.flickr.com/photos/jmenj/31663220587/ uses a generic graphic; Sony DSC-H9 vector reuse reached 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). Its actual catalog photo looks different; the percentage measures the displayed graphic, not physical camera fidelity.
+
+- 2026-12-27: The Sony DSC-HX300 Flickr card https://www.flickr.com/photos/112593826@N08/12261447043/ shows a generic compact illustration rather than the physical bridge body; the Sony DSC-H9 vector matches that displayed artwork at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ).
+
+- 2026-12-27: The Sony DSC-P93 card https://www.flickr.com/photos/8494292@N06/512164866/ displays a generic compact graphic; reuse of the Sony DSC-H9 vector yielded 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). The database photo shows a different physical body.
+
+- 2026-12-27: Sony DSC-P73 https://www.flickr.com/photos/green_cat/4291098953/ uses a generic Flickr compact graphic; Sony DSC-H9 reuse scores 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). Its rounded physical camera body differs from that graphic.
+
+- 2026-12-27: Sony DSC-P41 https://www.flickr.com/photos/11708625@N03/53654949250/ shows the generic compact graphic; Sony DSC-H9 reuse measured 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ), with physical body differences from the catalog photo.
+
+- 2026-12-27: Sony DSC-P92 https://www.flickr.com/photos/49368546@N04/4953267673/ shows a generic compact card, matched by Sony DSC-H9 reuse at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ); the physical body differs.
+
+- 2026-12-27: Sony DSC-P43 https://www.flickr.com/photos/carol_vanzella/4155462555/ shows a generic compact card, matched by Sony DSC-H9 reuse at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ); the physical body differs.
+
+- 2026-12-27: Sony DSC-P52 https://www.flickr.com/photos/42505993@N00/402932635/ shows a generic compact card; Sony DSC-H9 reuse measured 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). The actual physical camera differs from that graphic.
+
+- 2026-12-27: Sony DSC-WX7 https://www.flickr.com/photos/91304671@N00/8839210428/ displays the generic raised-viewfinder graphic; Sony DSC-W800 reuse measured 84.52% foreground IoU (4,941 / 30,906 RGBA pixels differ). The database photo shows a different physical body.
+
+- 2026-12-27: Sony DSC-HX30V https://www.flickr.com/photos/82134796@N03/12181349855/ shows the generic compact card; Sony DSC-H9 reuse measured 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). The physical camera differs from that graphic.
+
+- 2026-12-27: Sony DSC-HX9V https://www.flickr.com/photos/33938770@N05/27862100684/ displays the generic compact graphic; Sony DSC-H9 reuse measured 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). This compares displayed artwork, not physical camera fidelity.
+
+- 2026-12-27: Sony DSC-HX7V https://www.flickr.com/photos/jpajares3/5742609267/ displays a generic raised-viewfinder graphic; Sony DSC-W800 reuse measured 84.52% foreground IoU (4,941 / 30,906 RGBA pixels differ). The database photo shows a different physical body.
+
+- 2026-12-27: Sony DSC-W510 https://www.flickr.com/photos/cdeimages/6207579066/ displays the generic compact graphic; Sony DSC-H9 reuse measured 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). The physical camera differs from the graphic.
+
+- 2026-12-27: Sony DSC-W560 https://www.flickr.com/photos/60393599@N03/7433277060/ displays a generic raised-viewfinder graphic; Sony DSC-W800 reuse measured 84.52% foreground IoU (4,941 / 30,906 RGBA pixels differ). The actual camera body differs.
+
+- 2026-12-27: Sony DSC-W520 https://www.flickr.com/photos/35789106@N08/6795012750/ displays a generic raised-viewfinder graphic; Sony DSC-W800 reuse measured 84.52% foreground IoU (4,941 / 30,906 RGBA pixels differ). The actual camera body differs.
+
+- 2026-12-27: sony/cyber-shot-dsc-w530 card https://www.flickr.com/photos/90479905@N06/9095390444/ displays a generic compact graphic; Sony DSC-H9 reuse measured 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). The actual camera body differs.
+
+- 2026-12-27: sony/cyber-shot-dsc-w570 card https://www.flickr.com/photos/71836099@N07/6827918048/ displays a generic compact graphic; Sony DSC-H9 reuse measured 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). The actual camera body differs.
+
+- 2026-12-27: Sony DSC-W620 https://www.flickr.com/photos/dotun55/8020627013/ displays generic raised-viewfinder art; Sony DSC-W800 reuse measured 84.52% foreground IoU (4,941 / 30,906 RGBA pixels differ), with physical differences from the database photo.
+
+- 2026-12-27: Sony DSC-W610 https://www.flickr.com/photos/shankaronline/12255805793/ displays generic compact art; Sony DSC-H9 reuse measured 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ), with physical differences from the database photo.

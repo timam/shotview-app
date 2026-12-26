@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Save a macOS primary-display screenshot for camera-reference analysis."""
+"""Save a macOS display screenshot for camera-reference analysis."""
 
 import argparse
 from pathlib import Path
@@ -7,9 +7,11 @@ import subprocess
 import sys
 
 
-def capture(output):
+def capture(output, display=1):
     if sys.platform != "darwin":
         raise ValueError("primary-display capture requires macOS")
+    if display < 1:
+        raise ValueError("display must be a positive number")
     if output.suffix.lower() != ".png":
         raise ValueError("output must be a PNG file")
     try:
@@ -21,7 +23,7 @@ def capture(output):
         raise ValueError(f"cannot create output: {error}") from error
     try:
         result = subprocess.run(
-            ["/usr/sbin/screencapture", "-x", "-D", "1", str(output)],
+            ["/usr/sbin/screencapture", "-x", "-D", str(display), str(output)],
             capture_output=True, text=True, timeout=30,
         )
         if result.returncode != 0:
@@ -37,12 +39,13 @@ def capture(output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="new PNG path; may contain screen content")
+    parser.add_argument("--display", type=int, default=1, help="macOS display number (default: 1)")
     args = parser.parse_args()
     try:
-        capture(args.output)
+        capture(args.output, args.display)
     except ValueError as error:
         parser.error(str(error))
-    print(f"Saved primary-display screenshot: {args.output}")
+    print(f"Saved display screenshot: {args.output}")
 
 
 if __name__ == "__main__":
