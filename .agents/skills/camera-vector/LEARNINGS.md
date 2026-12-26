@@ -492,3 +492,71 @@ Outcome: PowerShot A2000 IS and ELPH 300 HS each scored 82.61% foreground IoU ag
 - PowerShot Pro90 IS scored 82.61% against its complete, labeled reference from https://www.flickr.com/photos/63457916@N00/3248775481/ after prior candidates were unavailable or clipped. Its generic drawing differs from the physical body. EOS 60Da and 20Da remain pending exact model references; do not infer them from 60D or 20D labels. Canon documents that 60Da may appear as 60D in Canon software, but that alone does not establish Flickr identification.
 
 - The original Digital IXUS (without a model suffix) scored 82.61% against its own verified field at https://www.flickr.com/photos/jul/104834466/. Earlier references were clipped, unavailable or lacked a field; verify the full icon and exact model before delivery. The generic illustration omits physical body details.
+
+- Sony Alpha A7 III: the database snapshot and clone both use revision 374a630bac7847f851b3746e82aa528262ef0b5c; its 150×104 photo shows a bare mount and sensor, not an attached lens. The bundled circle detector returns many false candidates on the small image, so inspect geometry manually. A database-based draft was rendered, but Flickr comparison remains pending because the active Chrome window is not the dedicated browser window; do not promote the draft or invent a score.
+
+### Sony Alpha A7 III — external-display reference
+
+- Flickr identifies the Alpha A7 III as Sony ILCE-7M3; verify the visible camera label before using its icon as a reference. The reference is a generic illustration and differs from the bare-body database photograph.
+- When the user designates an external display, inspect Chrome there and capture that display explicitly. On this Mac, `screencapture -x -D 2` captured it; display numbering is machine-dependent, and the bundled capture script currently defaults to display 1. Locate the camera card in the full screenshot, preserving its original scale, then inspect the crop alongside the model label.
+- For the 202 × 153 reference crop, fitting the lens circles alone was insufficient. Comparing individual scan lines exposed the viewfinder, grip and body-line differences; correcting those raised foreground IoU to 81.38% at threshold 200. This is an accepted approximate match, not a pixel-exact result.
+
+### 2026-12-26 — Sony A7 IV
+
+- The database photo for `sony/a7-iv` is a 150 × 102 bare-body image. Flickr's independently verified Sony ILCE-7M4 field at https://www.flickr.com/photos/zechenturm/54230313224/ displays the same generic illustration as the A7 III; this is a presentation match, not an accurate physical-body portrait.
+- Capture from external display 2 and inspect the labeled field before choosing detector candidate 03. The 202 × 153 native crop matched the existing generic geometry at 81.38% foreground IoU and 5,676 differing pixels (threshold 200); the result is not exact. Inspect the enlarged vector: its vertical grip seam projected slightly beyond the lower edge, so align its endpoint to the body outline and verify the score again. Browser zoom and device scale were not independently established. Rights to redistribute a close reconstruction remain unverified.
+
+### 2026-12-26 — Sony a7C
+
+- The `sony/a7c` database image is a 150 × 81 bare-body view without the pronounced viewfinder hump shown by the generic illustration. The independently captured Flickr field at https://www.flickr.com/photos/87542992%40N02/51326507521/ identifies Sony ILCE-7C and displays the same generic illustration as the previously verified A7 IV. Its reference was candidate 04, demonstrating that candidate numbers can change between captures.
+- After the photo-based draft, separately compare reusable generic geometry to the new 202 × 153 crop. The saved SVG scored 81.38% foreground IoU, with 5,676 differing pixels; this is not pixel exact. Browser zoom and device scale remain unverified, as do redistribution rights.
+
+### 2026-12-26 — Sony a7R IV
+
+- The 149 × 103 `sony/a7r-iv` database photograph shows a bare mount. A Flickr page with a camera name in its description lacked a camera field; the alternate https://www.flickr.com/photos/194823742%40N03/52767195329/ visibly labeled Sony ILCE-7RM4 and supplied an independently verified icon.
+- Its 202 × 153 reference shows the same generic illustration as the A7 IV and a7C. The saved vector scored 81.38% foreground IoU with 5,676 differing pixels; it is not exact and does not reproduce all physical-body features. Zoom, device scale and redistribution rights remain unverified.
+
+### 2026-12-26 — Sony a1 draft
+
+- The `sony/a1` database snapshot and local clone both use revision `374a630bac7847f851b3746e82aa528262ef0b5c`. Its 150 × 105 database image depicts a body with exposed sensor and mount, not an attached lens; the analysis circle near (88.2, 59.4), radius 31.4, is a plausible mount guide while several other candidates are false positives.
+- A photo-based SVG draft has been rendered and inspected, but its independently labeled Flickr reference, comparison and delivery remain pending. Search-result captions alone do not establish the visible camera field; verify the photo page and screenshot before scoring or promotion.
+
+### 2026-12-26 — Sony a6600 database draft
+
+- The `sony/a6600` database photo is a 149 × 82 front view with a bare mount, broad left grip, and flat top; the automated circle candidates include off-camera circles. Inspect the original and edge map before drawing. The snapshot and clone both use revision `374a630bac7847f851b3746e82aa528262ef0b5c`.
+- An editable draft was rendered in study storage. Candidate photo https://www.flickr.com/photos/sebalehm/49682174672/ mentions ILCE-6600 in its description, but the labeled camera field and icon have not yet been verified. Do not publish or assign a match score until the shared Chrome reference is checked.
+
+### 2026-12-26 — Sony Cyber-shot DSC-RX100 VII (draft pending reference)
+
+- The database photo is a 141 × 81 front view with a compact rectangular body and protruding built-in lens; its small size makes automatic circle candidates unreliable. Inspect the original and edge map before using radii.
+- A photo-based editable draft was rendered for review. Candidate Flickr page https://www.flickr.com/photos/stonebits/54832080124/ reports Sony DSC-RX100M7 in search output, but a live labeled icon screenshot and pixel comparison are still needed before acceptance; no match score is established.
+
+### 2026-12-26 — Sony Alpha a9 II
+
+- The database photo shows a bare mount; the separately captured Sony ILCE-9M2 field at https://www.flickr.com/photos/neko_kabachi/54665432325/ shows the same generic Flickr camera as the verified A7 series. The 202 × 153 crop scored 81.38% foreground IoU with 5,676 differing pixels against the saved vector. This is approximate, and the illustration does not reproduce every physical-body detail. Browser zoom, device scale and redistribution rights are unverified.
+
+### 2026-12-26 — Sony a6600 verified reference
+
+- The Sony ILCE-6600 camera field at https://www.flickr.com/photos/184517829%40N06/54203780108/ showed a compact generic drawing rather than the A7-series generic used on other Sony pages. A name in the photo description was insufficient; the independently visible camera field and icon were used.
+- Candidate 03 from the 5120 × 2880 external-display capture was the complete 199 × 124 icon crop at (1913, 1226), with a separate labeled crop retained. The pre-existing Canon EOS M200 generic geometry was independently tested against that new crop and the saved a6600 asset scored 83.52% foreground IoU, with 5,740 RGBA-different pixels. The SVG is an approximate match to Flickr's generic drawing, not a physical-body portrait or a pixel-exact reproduction. Browser zoom and device scale and redistribution rights are unverified.
+
+### 2026-12-26 — Canon reuse audit
+
+- Audited all 323 SVGs in `assets/cameras/canon`. Normalizing XML structure while excluding title, description and metadata yielded 48 distinct structures: 284 model files belong to nine repeated-structure groups, so those groups contain 275 copies beyond one representative per group. Titles can differ even when shapes are identical.
+- Rendering all assets using the skill's Qt renderer at 240 × 180 on `#f5f5f5` produced 30 distinct raster images and 293 repeated renders beyond their representatives. Equal pixels at one size do not prove SVGs are identical at every scale. The model-by-model grouping is in `work/camera-vector-studies/canon/reuse-audit/canon-reuse-groups.csv`.
+- Reuse a verified existing drawing when the new model's own labeled reference has been checked and independently meets the acceptance threshold; the same shape does not establish model identity or permission to redistribute. Preserve model-specific names and accessible titles through an explicit mapping or equivalent mechanism rather than deleting files without checking consumers.
+
+### 2026-12-26 — Sony Alpha a6400 reuse trial
+
+- The independently verified Sony ILCE-6400 camera card at https://www.flickr.com/photos/201150203%40N04/54884238228/ uses the same generic illustration as the existing a6600 asset. The 199 × 124 native screenshot crop and Qt render of `a6600.svg` scored 83.52% foreground IoU at threshold 200, with 5,740 RGBA-different pixels; the result is approximate, not pixel-identical. Browser zoom, device scale and redistribution rights remain unverified.
+- Record `sony/alpha-a6400` as a mapping to `a6600.svg`, instead of drawing or duplicating an SVG. A standalone manifest does not itself make the app resolve that mapping; integration requires separate verification.
+
+### 2026-12-26 — Reuse matching tool
+
+- Batch-rendering the existing Sony assets against the previously verified a6400 crop ranked `a6600.svg` first at 83.52% foreground IoU and 5,740 differing pixels, consistent with the earlier comparison. The score is approximate and depends on alignment and rendering conditions.
+- Rank candidates automatically, but inspect the labeled reference and saved overlay before recording a mapping; a score alone cannot verify camera identity or perceptual fidelity. The mapping manifest is not yet integrated into the app.
+
+### 2026-12-26 — Sony Cyber-shot DSC-RX100 VII (verified)
+
+- The visible Sony DSC-RX100M7 field at https://www.flickr.com/photos/stonebits/54832080124/ shows a specific compact-camera illustration with a serrated outer lens ring, unlike the generic mirrorless icon. Capture was 5120 × 2880; detector candidate 03 yielded a 200 × 121 crop, with browser zoom and device scale unverified.
+- The independent database-photo draft scored 21.34% foreground IoU. Adjusting the housing, individually refining lens radii, and adding a smooth dashed overlay for the serrations improved the saved vector to 81.01% at threshold 200. Exact RGBA comparison still differs in 4,727 / 24,200 pixels; enlarged inspection shows the stylized teeth and shutter/button joins remain approximate. Redistribution rights remain unverified.
