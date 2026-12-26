@@ -12,6 +12,35 @@ SCRIPTS = Path(__file__).resolve().parent
 
 
 class ToolTests(unittest.TestCase):
+    def test_batch_render_matches_single_and_rejects_bad_manifests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            svg = root / "camera.svg"
+            svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"><circle cx="35" cy="25" r="17" stroke="#172235" stroke-width="2" fill="none"/></svg>')
+            single = root / "single.png"
+            command = [sys.executable, str(SCRIPTS / "render_svg.py")]
+            subprocess.run(command + [str(svg), str(single), "100", "100"], check=True, capture_output=True)
+            manifest = root / "batch.json"
+            outputs = [root / "one.png", root / "two.png"]
+            manifest.write_text(json.dumps([{"svg": str(svg), "output": str(path)} for path in outputs]))
+            subprocess.run(command + ["--batch", str(manifest), "--size", "100", "100"], check=True, capture_output=True)
+            for path in outputs:
+                self.assertTrue(np.array_equal(cv2.imread(str(single), cv2.IMREAD_UNCHANGED),
+                                               cv2.imread(str(path), cv2.IMREAD_UNCHANGED)))
+            duplicate = root / "duplicate.png"
+            manifest.write_text(json.dumps([{"svg": str(svg), "output": str(duplicate)}] * 2))
+            self.assertNotEqual(subprocess.run(command + ["--batch", str(manifest), "--size", "100", "100"], capture_output=True).returncode, 0)
+            self.assertFalse(duplicate.exists())
+            manifest.write_text(json.dumps([{"svg": str(svg), "output": str(duplicate)},
+                                            {"svg": str(svg), "output": str(root / "absent" / "out.png")}]))
+            self.assertNotEqual(subprocess.run(command + ["--batch", str(manifest), "--size", "100", "100"], capture_output=True).returncode, 0)
+            self.assertFalse(duplicate.exists())
+            missing = root / "missing.svg"
+            manifest.write_text(json.dumps([{"svg": str(svg), "output": str(duplicate)},
+                                            {"svg": str(missing), "output": str(root / "missing.png")}]))
+            self.assertNotEqual(subprocess.run(command + ["--batch", str(manifest), "--size", "100", "100"], capture_output=True).returncode, 0)
+            self.assertFalse(duplicate.exists())
+
     def test_preparation_rendering_and_fitting(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -58,6 +58,28 @@ class DetectionTests(unittest.TestCase):
             self.assertEqual(len(data["candidates"]), 1)
             self.assertGreater(data["candidates"][0]["ink_box"][0], 250)
 
+    def test_light_antialiased_small_camera(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            large = np.full((220, 320, 3), 245, np.uint8)
+            camera(large, 50, 50)
+            small = cv2.resize(large, (160, 110), interpolation=cv2.INTER_AREA)
+            small[small < 180] = 180
+            data, _, _, _ = self.run_detection(small, root, "small")
+            self.assertTrue(any(c["ink_box"][2] >= 58 and c["ink_box"][3] >= 38
+                                for c in data["candidates"]))
+
+    def test_tall_camera_body(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            image = np.full((240, 300, 3), 245, np.uint8)
+            cv2.rectangle(image, (50, 40), (170, 180), (15, 25, 35), 2)
+            cv2.circle(image, (115, 100), 35, (15, 25, 35), 2)
+            cv2.circle(image, (115, 100), 25, (15, 25, 35), 2)
+            data, _, _, _ = self.run_detection(image, root, "tall")
+            self.assertTrue(any(c["ink_box"][2] >= 120 and c["ink_box"][3] >= 140
+                                for c in data["candidates"]))
+
     def test_region_and_clipped_candidate(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

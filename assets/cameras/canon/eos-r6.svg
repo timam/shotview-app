@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 198 151">
+  <title>Canon EOS R6 camera illustration</title>
+  <desc>Camera body based on the database photograph with a generic lens.</desc>
+  <g transform="translate(0.3 0.3)" fill="none" stroke="#111b2d" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2 38 C2 28 8 22 15 19 L87 19 C89 12 94 4 100 2 L144 2 C150 4 156 12 158 19 L163 19 C178 19 191 29 195 47 L195 123 Q193 131 186 134 L155.1 134 M84 133 L42 133 L39 135 L7 135 Q2 134 2 129 L2 38"/>
+    <path d="M21 19 Q30 10 37 19 M160 19 Q161 13 165 13 L184 18 Q188 19 186 24 L185 29"/>
+    <path d="M2 47.5 L29 47.5 Q31 47.5 31 49.5 Q34 82 31 120 Q31 122 29 122 L2 122"/>
+    <circle cx="29.51" cy="34.67" r="6.37"/>
+    <circle cx="61.73" cy="39.85" r="3.23"/>
+    <path d="M172.9 72 C183 71 190 76 190 83 C190 90 185 96 176 97 M174.4 77 C182 77 185 80 185 83 C185 87 182 90 176.25 91"/>
+    <ellipse cx="120.30" cy="91.13" rx="55.95" ry="54.75"/>
+    <ellipse cx="120.30" cy="91.13" rx="49.07" ry="47.97"/>
+    <ellipse cx="120.30" cy="91.13" rx="40.55" ry="39.65"/>
+    <ellipse cx="120.30" cy="91.13" rx="36.70" ry="35.86"/>
+    <ellipse cx="120.30" cy="91.13" rx="20.79" ry="20.43"/>
+  </g>
+</svg>

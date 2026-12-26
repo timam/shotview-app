@@ -12,11 +12,11 @@ import numpy as np
 def detect(image, region):
     x0, y0, width, height = region
     gray = cv2.cvtColor(image[y0:y0+height, x0:x0+width], cv2.COLOR_BGR2GRAY)
-    mask = cv2.threshold(gray, 145, 255, cv2.THRESH_BINARY_INV)[1]
+    mask = cv2.threshold(gray, 200, 255, cv2.THRESH_BINARY_INV)[1]
     count, _, stats, _ = cv2.connectedComponentsWithStats(mask)
     candidates = []
     for x, y, w, h, area in stats[1:count]:
-        if (w < 36 or h < 26 or not 1.05 <= w / h <= 2.2 or area < (w + h)):
+        if (w < 36 or h < 26 or not 0.8 <= w / h <= 2.2 or area < (w + h)):
             continue
         # shortcut: tight screenshots may be rejected; use manual cropping for them.
         if w >= width * 0.9 and h >= height * 0.9:
@@ -47,7 +47,17 @@ def detect(image, region):
             "touches_region_edge": bool(x == 0 or y == 0 or x+w >= width or y+h >= height),
             "padding_clipped": bool(left == 0 or top == 0 or right == width or bottom == height),
         })
-    return sorted(candidates, key=lambda c: (c["ink_box"][1], c["ink_box"][0]))
+    # Circular lens components can also satisfy the body heuristic. Keep the
+    # enclosing component so reviewers see the full candidate first.
+    outer = []
+    for candidate in candidates:
+        x, y, w, h = candidate["ink_box"]
+        if any(ox <= x and oy <= y and ox + ow >= x + w and oy + oh >= y + h
+               and (ow > w or oh > h)
+               for other in candidates for ox, oy, ow, oh in [other["ink_box"]]):
+            continue
+        outer.append(candidate)
+    return sorted(outer, key=lambda c: (c["ink_box"][1], c["ink_box"][0]))
 
 
 def main():
