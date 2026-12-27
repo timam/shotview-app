@@ -55,10 +55,13 @@ Item {
                 CMD: qsTr("MORE"),
                 SPACE: qsTr("SLIDESHOW"),
                 LEFT: qsTr("PREVIOUS"),
-                RIGHT: qsTr("NEXT")
+                RIGHT: qsTr("NEXT"),
+                // Not on Windows yet.
+                E: mac ? qsTr("OPEN IN") : undefined
             },
             SHIFT: {
-                R: qsTr("ROTATE LEFT")
+                R: qsTr("ROTATE LEFT"),
+                E: mac ? qsTr("OTHER APP") : undefined
             },
             CMD: mac ? {
                 DELETE: qsTr("TRASH"),
@@ -82,7 +85,7 @@ Item {
                 C: qsTr("COPY PATH")
             } : {}
         })
-    readonly property var used: Object.keys(layers).reduce((all, name) => [...all, ...name.split(" "), ...Object.keys(layers[name])], [])
+    readonly property var used: Object.keys(layers).reduce((all, name) => [...all, ...name.split(" "), ...Object.keys(layers[name]).filter(key => layers[name][key])], [])
 
     // Modifiers held on the keyboard, and those left on by a click.
     property var held: []
