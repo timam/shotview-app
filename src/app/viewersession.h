@@ -140,6 +140,8 @@ public:
     Q_INVOKABLE void revealInFileManager();
     // Opens the system share menu for the current photo, anchored to a rect in window coordinates.
     Q_INVOKABLE void share(QWindow *window, const QRectF &anchor);
+    // Tells the user that another app didn't take the photo.
+    Q_INVOKABLE void openInFailed(const QString &app);
     Q_INVOKABLE void select(int row);
     Q_INVOKABLE void step(int delta);
     Q_INVOKABLE void toggleFavorite();

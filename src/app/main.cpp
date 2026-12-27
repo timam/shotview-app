@@ -4,6 +4,7 @@
 #include "platform/singleinstance.h"
 #ifdef Q_OS_MACOS
 #include "platform/macos/defaultviewer.h"
+#include "platform/macos/openin.h"
 #include "platform/macos/preferencesname.h"
 #endif
 
@@ -72,10 +73,15 @@ int main(int argc, char **argv)
 #ifdef Q_OS_MACOS
     DefaultViewer defaultViewer;
     properties.insert("defaultViewer", QVariant::fromValue(&defaultViewer));
+    OpenIn openIn;
+    properties.insert("openIn", QVariant::fromValue(&openIn));
 #endif
     QQmlApplicationEngine engine;
     engine.addImageProvider("photos", session.imageProvider());
     engine.addImageProvider("thumbnails", session.thumbnailProvider());
+#ifdef Q_OS_MACOS
+    engine.addImageProvider("apps", new AppIconProvider);
+#endif
     engine.setInitialProperties(properties);
     engine.loadFromModule("ShotView", "Main");
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));

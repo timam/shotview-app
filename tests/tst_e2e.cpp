@@ -3,6 +3,7 @@
 #include "platform/desktop.h"
 #ifdef Q_OS_MACOS
 #include "platform/macos/defaultviewer.h"
+#include "platform/macos/openin.h"
 #endif
 
 #include <algorithm>
@@ -11,6 +12,7 @@
 #include <QDate>
 #include <QImageReader>
 #include <QMimeData>
+#include <QPainter>
 #include <QQuickItem>
 #include <QSaveFile>
 #include <QScopeGuard>
@@ -46,6 +48,33 @@ public:
     void request(const QString &identifier, bool toPreview) override
     {
         requests.append((toPreview ? "Preview " : "") + identifier);
+    }
+};
+
+class FakeOpenIn final : public OpenIn
+{
+public:
+    using OpenIn::OpenIn;
+    using OpenIn::launched;
+    QList<App> all{{"com.google.chrome", "Google Chrome", false},
+                   {"com.apple.Preview", "Preview", true},
+                   {"test.craft", "PhotoCraft", true}};
+    // Apps that can't open RAW photos.
+    QStringList withoutRaw{"test.craft"};
+    QStringList launches;
+
+    QList<App> installed(const QString &photo, const QStringList &added) const override
+    {
+        auto apps = all;
+        if (photo.endsWith(".CR3"))
+            apps.removeIf([this](const App &app) { return withoutRaw.contains(app.id); });
+        for (const auto &id : added)
+            apps.append({id, "Added", false});
+        return apps;
+    }
+    void launch(const QString &photo, const QString &id) override
+    {
+        launches.append(id + ' ' + QFileInfo(photo).fileName());
     }
 };
 #endif
@@ -212,6 +241,153 @@ private slots:
         QVERIFY(!visualItem(window->contentItem(), "formatJPEGPane"));
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!window->property("modalOpen").toBool());
+    }
+
+    void openInAnotherApp()
+    {
+        const auto path = dir.filePath("open in.jpg");
+        QVERIFY(replaceFile(path, first));
+        auto *openIn = new FakeOpenIn(window);
+        window->setProperty("openIn", QVariant::fromValue<QObject *>(openIn));
+        open(path);
+        auto *list = window->findChild<QObject *>("openInList");
+        const auto opened = [&] { return list->property("opened").toBool(); };
+        QVERIFY(openIn->usual().isEmpty());
+        QVERIFY(!visualItem(window->contentItem(), "openInMore"));
+
+        // The first time, the empty place opens the list, photo apps first.
+        click("openInButton");
+        QTRY_VERIFY(opened());
+        QStringList names;
+        for (const auto &app : openIn->apps())
+            names.append(app.toMap().value("name").toString());
+        QCOMPARE(names, QStringList({"PhotoCraft", "Preview", "Google Chrome"}));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!list->property("visible").toBool());
+        QVERIFY(openIn->launches.isEmpty());
+
+        // The first choice opens the photo and becomes the usual app.
+        QTest::keyClick(window, Qt::Key_E);
+        QTRY_VERIFY(opened());
+        click("openIn0");
+        QTRY_VERIFY(!list->property("visible").toBool());
+        QCOMPARE(openIn->launches, QStringList{"test.craft open in.jpg"});
+        QCOMPARE(openIn->usual().value("name").toString(), "PhotoCraft");
+        QCOMPARE(visualItem(window->contentItem(), "openInIcon")->property("source").toUrl(), QUrl("image://apps/test.craft"));
+        QTest::keyClick(window, Qt::Key_E);
+        click("openInButton");
+        QCOMPARE(openIn->launches.size(), 3);
+        QVERIFY(!list->property("visible").toBool());
+
+        // Another app opens it this time only. Typing finds it.
+        QTest::keyClick(window, Qt::Key_E, Qt::ShiftModifier);
+        QTRY_VERIFY(opened());
+        type("chr");
+        QCOMPARE(list->property("rows").toList().size(), 1);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!list->property("visible").toBool());
+        QCOMPARE(openIn->launches.last(), "com.google.chrome open in.jpg");
+        QCOMPARE(openIn->usual().value("id").toString(), "test.craft");
+        QCOMPARE(contents(path), first);
+
+        // The dot changes the usual app and opens nothing.
+        click("openInMore");
+        QTRY_VERIFY(opened());
+        click("openInDot1");
+        QCOMPARE(openIn->usual().value("id").toString(), "com.apple.Preview");
+        QCOMPARE(openIn->launches.size(), 4);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!list->property("visible").toBool());
+
+        // The choice outlives ShotView, and a deleted app leaves its place empty again.
+        FakeOpenIn next;
+        next.setPhoto(path);
+        QCOMPARE(next.usual().value("id").toString(), "com.apple.Preview");
+        next.all.removeAt(1);
+        next.refresh();
+        QVERIFY(next.usual().isEmpty());
+
+        openIn->launched("com.apple.Preview", false);
+        QVERIFY(session->error().contains("Preview"));
+    }
+
+    void openInSettlesRotationFirst()
+    {
+        const auto path = dir.filePath("turned.jpg");
+        QVERIFY(replaceFile(path, first));
+        auto *openIn = new FakeOpenIn(window);
+        window->setProperty("openIn", QVariant::fromValue<QObject *>(openIn));
+        open(path);
+        openIn->makeUsual("test.craft");
+        QTest::keyClick(window, Qt::Key_R);
+        QTest::keyClick(window, Qt::Key_E);
+        QVERIFY(window->property("asking").toBool());
+        QVERIFY(openIn->launches.isEmpty());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(!window->property("asking").toBool());
+        QVERIFY(openIn->launches.isEmpty());
+
+        // Opening it as it was saved keeps the rotation here.
+        QTest::keyClick(window, Qt::Key_E);
+        click("openUnrotated");
+        QCOMPARE(openIn->launches.size(), 1);
+        QCOMPARE(session->rotation(), 90);
+        QCOMPARE(contents(path), first);
+
+        QTest::keyClick(window, Qt::Key_E);
+        click("saveAndOpen");
+        QCOMPARE(openIn->launches.size(), 2);
+        QCOMPARE(QImageReader(path).transformation(), QImageIOHandler::TransformationRotate90);
+        QVERIFY(!window->property("asking").toBool());
+    }
+
+    void openInRemembersRawSeparately()
+    {
+        FakeOpenIn openIn;
+        openIn.setPhoto("/photos/1.jpg");
+        openIn.makeUsual("test.craft");
+        // PhotoCraft can't open this one, so RAW gets an app of its own.
+        openIn.setPhoto("/photos/1.CR3");
+        QVERIFY(openIn.usual().isEmpty());
+        openIn.makeUsual("com.apple.Preview");
+        QCOMPARE(openIn.usual().value("id").toString(), "com.apple.Preview");
+        openIn.setPhoto("/photos/2.jpg");
+        QCOMPARE(openIn.usual().value("id").toString(), "test.craft");
+        // One app is enough when it opens both.
+        QSettings().clear();
+        openIn.makeUsual("com.apple.Preview");
+        openIn.setPhoto("/photos/3.CR3");
+        QCOMPARE(openIn.usual().value("id").toString(), "com.apple.Preview");
+    }
+
+    void whiteAppIcons()
+    {
+        // A white symbol on color and a dark one on white both become white, without their background.
+        for (const auto &[tile, symbol] : {std::pair{QColor("#22cc55"), QColor(Qt::white)},
+                                           std::pair{QColor(Qt::white), QColor("#2060ff")}}) {
+            QImage icon(128, 128, QImage::Format_ARGB32_Premultiplied);
+            icon.fill(Qt::transparent);
+            QPainter painter(&icon);
+            painter.fillRect(12, 12, 104, 104, tile);
+            painter.fillRect(44, 54, 40, 20, symbol);
+            painter.end();
+            const auto white = whiteIcon(icon, 40);
+            QCOMPARE(white.size(), QSize(40, 40));
+            QCOMPARE(white.pixelColor(20, 20), QColor(Qt::white));
+            // The symbol fills the width and keeps its shape.
+            QVERIFY(white.pixelColor(2, 20).alpha() > 200);
+            QCOMPARE(white.pixelColor(20, 4).alpha(), 0);
+        }
+        // An icon without a background keeps its whole shape, even a black one.
+        QImage round(128, 128, QImage::Format_ARGB32_Premultiplied);
+        round.fill(Qt::transparent);
+        QPainter painter(&round);
+        painter.setBrush(Qt::black);
+        painter.drawEllipse(10, 10, 100, 100);
+        painter.end();
+        QVERIFY(whiteIcon(round, 40).pixelColor(20, 20).alpha() > 60);
+        QCOMPARE(whiteIcon(round, 40).pixelColor(1, 1).alpha(), 0);
+        QCOMPARE(whiteIcon({}, 40).size(), QSize(40, 40));
     }
 
     void openingScreen()
@@ -1381,6 +1557,28 @@ private slots:
         QCOMPARE(session->rotation(), 0);
         QVERIFY(!session->canSave());
         QCOMPARE(contents(path), contents(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg")));
+    }
+
+    void returnToEditedPhoto()
+    {
+        const auto path = dir.filePath("edited elsewhere.jpg");
+        QVERIFY(replaceFile(path, first));
+        open(path);
+        const auto before = session->thumbnail();
+        session->setActive(false);
+        session->setActive(true);
+        QVERIFY(!session->busy());
+        QCOMPARE(session->thumbnail(), before);
+        QVERIFY(replaceFile(path, second));
+        session->setActive(true);
+        QTRY_VERIFY(!session->busy());
+        QVERIFY(session->thumbnail() != before);
+        // A photo that is gone stays on screen.
+        const auto shown = session->imageSource();
+        QVERIFY(QFile::remove(path));
+        session->setActive(true);
+        QCOMPARE(session->imageSource(), shown);
+        QVERIFY(session->error().isEmpty());
     }
 
     void recoverDamagedPhoto()

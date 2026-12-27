@@ -764,6 +764,11 @@ void ViewerSession::share(QWindow *window, const QRectF &anchor)
         shareFile(path(), window, anchor);
 }
 
+void ViewerSession::openInFailed(const QString &app)
+{
+    fail(tr("Couldn’t open this photo in %1").arg(app));
+}
+
 void ViewerSession::trash()
 {
     if (m_index < 0 || m_busy || m_source.isEmpty())
@@ -810,6 +815,9 @@ void ViewerSession::setActive(bool active)
 {
     if (!active && playing())
         togglePlay();
+    // The photo may have been edited in another app meanwhile. One that is gone stays on screen.
+    if (active && m_index >= 0 && !m_busy && QFileInfo::exists(path()) && !verifyCurrent())
+        retry();
 }
 
 void ViewerSession::advance()

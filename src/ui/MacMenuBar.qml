@@ -17,6 +17,8 @@ MenuBar {
     function owns(key: int, modifiers: int): bool {
         if (key === Qt.Key_R && modifiers === Qt.ShiftModifier)
             return rotateLeft.enabled;
+        if (key === Qt.Key_E)
+            return modifiers === Qt.ShiftModifier ? otherApp.enabled : usualApp.enabled;
         // These glyphs can require Shift, depending on the keyboard layout.
         if (modifiers === Qt.ShiftModifier && key !== Qt.Key_Plus && key !== Qt.Key_Question)
             return false;
@@ -62,6 +64,7 @@ MenuBar {
     height: 0
 
     Menu {
+        id: file
         title: qsTr("File")
         Action {
             text: qsTr("Open Photo…")
@@ -97,6 +100,21 @@ MenuBar {
             }
         }
         MenuSeparator {}
+        Action {
+            id: usualApp
+            readonly property string app: bar.viewer.openIn?.usual.name ?? ""
+            text: app ? qsTr("Open in %1").arg(app.replace(/&/g, "&&")) : qsTr("Open In…")
+            shortcut: "E"
+            enabled: bar.viewing && !!bar.viewer.openIn
+            onTriggered: bar.viewer.openInUsual()
+        }
+        Action {
+            id: otherApp
+            text: qsTr("Open in Other App…")
+            shortcut: "Shift+E"
+            enabled: usualApp.enabled && usualApp.app !== ""
+            onTriggered: bar.viewer.showApps()
+        }
         Action {
             text: qsTr("Show in Finder")
             shortcut: "Ctrl+Shift+R"

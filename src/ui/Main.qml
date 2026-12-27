@@ -10,6 +10,7 @@ ApplicationWindow {
 
     required property var session
     property var defaultViewer: null
+    property var openIn: null
     readonly property string offerStep: photo.visible && !session.playing ? defaultViewer?.offer ?? "" : ""
     readonly property bool nativeMenus: Qt.platform.os === "osx"
     // Play, share, star, × and the step arrows are drawn to one 20-unit box, so one size matches all.
@@ -23,7 +24,7 @@ ApplicationWindow {
     readonly property bool narrow: width <= 740
     readonly property bool shortWindow: height <= 530
     readonly property int edge: narrow ? 14 : Math.max(18, Math.min(46, width * .0235))
-    readonly property bool modalOpen: collections.visible || options.visible || asking || files.visible || folders.visible || settings.visible || about.visible
+    readonly property bool modalOpen: collections.visible || options.visible || asking || files.visible || folders.visible || settings.visible || about.visible || appList.visible
     readonly property string trashLabel: Qt.platform.os === "windows" ? qsTr("Move to Recycle Bin") : qsTr("Move to Trash")
     property bool grid: false
     // The photo's details stand beside it. A small window has room for them only below.
@@ -34,7 +35,9 @@ ApplicationWindow {
     readonly property int infoGap: narrow ? 24 : 56
     // The photo that waits for a yes before it goes to the Trash.
     property string trashTarget
-    readonly property bool asking: trashTarget !== ""
+    // The app that waits until an unsaved rotation is settled.
+    property string openTarget
+    readonly property bool asking: trashTarget !== "" || openTarget !== ""
     property MacMenuBar nativeMenu
     readonly property bool stripOnOpen: session.filmstripOnOpen
     property bool strip: stripOnOpen
@@ -104,9 +107,50 @@ ApplicationWindow {
     function answerTrash(yes: bool) {
         const target = trashTarget;
         trashTarget = "";
+        openTarget = "";
         stage.forceActiveFocus();
         if (yes && target === currentPath && !session.busy)
             session.trash();
+    }
+
+    function showApps() {
+        if (!openIn || !hasPhoto || grid)
+            return;
+        pause();
+        info = false;
+        appList.open();
+    }
+
+    function openInUsual() {
+        if (openIn?.usual.id)
+            openInApp(openIn.usual.id);
+        else
+            showApps();
+    }
+
+    // The first app picked becomes the usual one.
+    function openInApp(id: string) {
+        appList.close();
+        pause();
+        if (!openIn.usual.id)
+            openIn.makeUsual(id);
+        if (!session.rotation) {
+            openIn.open(id);
+            return;
+        }
+        defaultViewer?.closeOffer();
+        openTarget = id;
+    }
+
+    function answerRotation(save: bool) {
+        const target = openTarget;
+        openTarget = "";
+        stage.forceActiveFocus();
+        if (save)
+            session.save();
+        // A rotation that couldn't be saved has its own message.
+        if (target && !(save && session.rotation))
+            openIn.open(target);
     }
 
     function showInfo() {
@@ -166,6 +210,7 @@ ApplicationWindow {
             window.grid = false;
             window.strip = window.session.filmstripOnOpen;
             window.trashTarget = "";
+            window.openTarget = "";
             window.info = false;
             options.close();
             collections.close();
@@ -177,6 +222,23 @@ ApplicationWindow {
                 reveal.restart();
                 film.forceLayout(); // Puts the open photo in its place before the first frame.
             }
+        }
+    }
+
+    Binding {
+        target: window.openIn
+        property: "photo"
+        value: window.currentPath
+        when: !!window.openIn
+    }
+
+    Connections {
+        target: window.openIn
+        function onChosen(id) {
+            window.openInApp(id);
+        }
+        function onFailed(name) {
+            window.session.openInFailed(name);
         }
     }
 
@@ -411,6 +473,12 @@ ApplicationWindow {
                     break;
                 case Qt.Key_R:
                     window.session.rotate(event.modifiers & Qt.ShiftModifier ? -90 : 90);
+                    break;
+                case Qt.Key_E:
+                    if (event.modifiers & Qt.ShiftModifier)
+                        window.showApps();
+                    else if (!event.isAutoRepeat)
+                        window.openInUsual();
                     break;
                 case Qt.Key_H:
                     window.session.toggleFavorite();
@@ -844,6 +912,48 @@ ApplicationWindow {
                 ShareButton {
                     objectName: "shareButton"
                 }
+                Item {
+                    id: openInPlace
+                    visible: !!window.openIn && window.hasPhoto && !window.grid
+                    // Always as wide, so nothing moves when the arrow appears.
+                    width: 54
+                    height: 36
+                    HoverHandler {
+                        id: openInHover
+                    }
+                    PhotoButton {
+                        objectName: "openInButton"
+                        readonly property string app: window.openIn?.usual.id ?? ""
+                        glyph: app ? "" : "app"
+                        glyphSize: window.cornerGlyph
+                        readonly property string label: window.openIn?.usual.name ?? qsTr("Open in")
+                        // The list opens where the hint would be.
+                        hint: appList.visible ? "" : label
+                        keyLabel: qsTr("E")
+                        Accessible.name: app ? qsTr("Open in %1 (E)").arg(label) : qsTr("Open in (E)")
+                        onClicked: window.openInUsual()
+                        Image {
+                            objectName: "openInIcon"
+                            anchors.centerIn: parent
+                            source: parent.app ? "image://apps/" + parent.app : ""
+                            sourceSize: Qt.size(20, 20)
+                            asynchronous: true
+                        }
+                    }
+                    PhotoButton {
+                        objectName: "openInMore"
+                        visible: !!window.openIn?.usual.id
+                        x: 36
+                        width: 18
+                        opacity: openInHover.hovered || visualFocus || appList.visible ? 1 : 0
+                        glyph: "down"
+                        glyphSize: 10
+                        hint: appList.visible ? "" : qsTr("Open in")
+                        Accessible.name: qsTr("Open in another app (⇧E)")
+                        keyLabel: qsTr("⇧E")
+                        onClicked: window.showApps()
+                    }
+                }
             }
         }
 
@@ -1177,6 +1287,20 @@ ApplicationWindow {
                 onClosed: window.answerTrash(false)
             }
 
+            RotationOffer {
+                id: rotationOffer
+                objectName: "rotationOffer"
+                x: trashOffer.x
+                y: defaultOffer.y
+                thumbnail: window.session.thumbnail
+                target: window.openTarget
+                canSave: window.session.canSave
+                parted: dock.parted
+                stride: film.stride
+                onAccepted: save => window.answerRotation(save)
+                onClosed: window.answerTrash(false)
+            }
+
             Row {
                 id: toolbar
                 visible: !window.session.folderPending && !window.session.folderDenied && window.offerStep !== "waiting"
@@ -1184,7 +1308,7 @@ ApplicationWindow {
                 // Previous and next sit at the filmstrip's ends, or side by side when it is hidden or above.
                 x: dock.center - width / 2
                 y: dock.rowCenter - height / 2
-                spacing: film.visible && !dock.stacked ? 3 * film.stride + (film.width - 3 * film.stride) * filmFrame.spread + 2 * film.growth * film.stride + 16 : (defaultOffer.visible || trashOffer.visible) && !dock.stacked ? (trashOffer.visible ? trashOffer : defaultOffer).width + 16 : 4
+                spacing: film.visible && !dock.stacked ? 3 * film.stride + (film.width - 3 * film.stride) * filmFrame.spread + 2 * film.growth * film.stride + 16 : (defaultOffer.visible || trashOffer.visible || rotationOffer.visible) && !dock.stacked ? (trashOffer.visible ? trashOffer : rotationOffer.visible ? rotationOffer : defaultOffer).width + 16 : 4
                 StepButton {
                     direction: -1
                 }
@@ -1357,6 +1481,28 @@ ApplicationWindow {
         alignLeft: true
         glyphSize: 17
         labelLimit: 185
+    }
+
+    OpenInList {
+        id: appList
+        objectName: "openInList"
+        x: playBar.x + openInPlace.x
+        y: playBar.y + playBar.height + 6
+        room: window.height - y
+        apps: window.openIn?.apps ?? []
+        usual: window.openIn?.usual.id ?? ""
+        thumbnail: window.session.thumbnail
+        animate: !window.session.reducedMotion
+        onPicked: id => window.openInApp(id)
+        onPreferred: id => window.openIn.makeUsual(id)
+        onOtherRequested: {
+            close();
+            window.openIn.chooseOther(window);
+        }
+        onClosed: {
+            if (!window.asking)
+                stage.forceActiveFocus();
+        }
     }
 
     Panel {
