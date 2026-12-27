@@ -782,3 +782,148 @@ Outcome: PowerShot A2000 IS and ELPH 300 HS each scored 82.61% foreground IoU ag
 - 2026-12-27: Sony DSC-W620 https://www.flickr.com/photos/dotun55/8020627013/ displays generic raised-viewfinder art; Sony DSC-W800 reuse measured 84.52% foreground IoU (4,941 / 30,906 RGBA pixels differ), with physical differences from the database photo.
 
 - 2026-12-27: Sony DSC-W610 https://www.flickr.com/photos/shankaronline/12255805793/ displays generic compact art; Sony DSC-H9 reuse measured 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ), with physical differences from the database photo.
+
+- 2026-12-27: sony/cyber-shot-dsc-wx100 Flickr card https://www.flickr.com/photos/127001696@N02/21583927664/ matched Sony cyber-shot-dsc-w800.svg at 84.52% foreground IoU (4941/30906 different RGBA pixels). The Flickr graphic is generic and differs from the database camera photo.
+
+- 2026-12-27: sony/cyber-shot-dsc-wx9 Flickr card https://www.flickr.com/photos/jayphagan/21331952638/ matched Sony cyber-shot-dsc-h9.svg at 83.64% foreground IoU (4640/25800 different RGBA pixels). The Flickr graphic is generic and differs from the database camera photo.
+
+- 2026-12-27: Auditing the remaining 218 unmapped Sony catalog IDs found no saved exact-model labeled screenshot with a completed Sony-only comparison. Do not treat prefix matches, such as HX400V for HX400 or RX10 variants, as model-specific evidence.
+
+- 2026-12-27: Flickr-indexed metadata camera fields can identify stronger research leads than photo captions, but the live, exact-model camera card and illustration must still be verified before matching.
+
+- 2026-12-27: Sony DSC-WX10 (https://www.flickr.com/photos/pasa/6075264351/) uses a generic raised-top Flickr card; Sony DSC-W800 reuse scored 84.52% foreground IoU (4,941 / 30,906 RGBA pixels differ). The database body differs physically.
+- 2026-12-27: Sony DSC-W310, DSC-W330, DSC-W350 and DSC-W380 Flickr cards (https://www.flickr.com/photos/137500046@N03/25461630768/, https://www.flickr.com/photos/dezeneandjoyel/7367528704/, https://www.flickr.com/photos/149006437@N06/35738630242/, https://www.flickr.com/photos/bazzadarambler/8074616548/) each matched Sony DSC-H9 artwork at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). These are approximate comparisons of Flickr's generic artwork, not claims of identical physical bodies.
+
+- 2026-12-27: Sony DSC-H90 (https://www.flickr.com/photos/sftrajan/8279186310/) displays generic raised-top artwork; Sony DSC-W800 reuse scored 84.52% foreground IoU (4,941 / 30,906 RGBA pixels differ). The database body differs physically.
+- 2026-12-27: Sony DSC-S2100 (https://www.flickr.com/photos/36900385@N03/13153152833/) and DSC-H55 (https://www.flickr.com/photos/57286185@N04/5352239946/) display generic compact artwork; Sony DSC-H9 reuse scored 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). The database bodies differ physically.
+
+- 2026-12-27: Sony DSC-W690 and DSC-TX9 labeled Flickr cards (https://www.flickr.com/photos/145397692@N06/29786240817/ and https://www.flickr.com/photos/cameralabs/5233329149/) show generic raised-top artwork; Sony DSC-W800 reuse scored 84.52% foreground IoU (4,941 / 30,906 RGBA pixels differ). The camera photos differ from these illustrations.
+- 2026-12-27: Sony DSC-TX10 and DSC-W370 cards (https://www.flickr.com/photos/30474136@N07/33489564353/ and https://www.flickr.com/photos/56091199@N03/33123632353/) show generic compact artwork; Sony DSC-H9 reuse scored 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). These are approximate graphic matches, not physical camera matches.
+
+- 2026-12-27: Sony DSC-W550 and DSC-S3000 labeled Flickr cards (https://www.flickr.com/photos/136531023@N08/22172754073/ and https://www.flickr.com/photos/xiaolongimnida/9530924386/) show generic raised-top artwork; Sony DSC-W800 reuse scored 84.52% foreground IoU (4,941 / 30,906 RGBA pixels differ). Their physical cameras differ from that graphic.
+- 2026-12-27: A photo titled SONY DSC-WX30 (https://www.flickr.com/photos/normalitychallenged/6974691454/) actually displays Panasonic DMC-LX5 in the Flickr camera card; never use the caption as proof of the displayed camera model. A DSC-W320 candidate and DSC-HX100V candidate had no usable camera card and were skipped.
+
+- 2026-12-27: Sony DSC-HX80 card https://www.flickr.com/photos/steve_frenkel/55572008839/ shows generic compact artwork; Sony DSC-H9 reuse scored 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). The actual database camera is physically different.
+
+- 2026-12-27: When a long Flickr description hides the camera card and native scrolling fails, wait until the model metadata loads, use Chrome Find for the exact camera label, and verify that the model label and full icon are visible before capture. Chrome may highlight the label; ensure the icon itself is unaffected, and do not change photo zoom.
+- 2026-12-27: Sony DSC-W630 and DSC-WX50 cards (https://www.flickr.com/photos/camaro27/9766741972/ and https://www.flickr.com/photos/28492001@N06/15225107251/) show generic raised-top artwork; Sony DSC-W800 reuse scored 84.52% foreground IoU (4,941 / 30,906 RGBA pixels differ). Their database photos differ physically.
+
+- 2026-12-27: Sony DSC-WX1, DSC-W80, DSC-W710 and DSC-W730 labeled Flickr cards (https://www.flickr.com/photos/82111456@N02/8394318733/, https://www.flickr.com/photos/45279817@N04/4159202601/, https://www.flickr.com/photos/135753084@N02/23856957303/, https://www.flickr.com/photos/73162879@N06/30096385588/) each showed a detailed rectangular compact illustration; Sony DSC-H9-named SVG scored 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). Its filename does not describe its depicted shape; inspect the actual crop and SVG render instead of inferring from filenames. Database bodies differ from the shared illustration.
+
+- 2026-12-27: Labeled Sony DSC-WX220 and DSC-WX150 Flickr cards (https://www.flickr.com/photos/33497841@N02/32230062342/ and https://www.flickr.com/photos/72059235@N00/47378933451/) matched Sony DSC-W800 SVG at 84.52% foreground IoU (4,941 / 30,906 differing RGBA pixels). The generic artwork differs physically from the database photos.
+- 2026-12-27: Labeled Sony DSC-HX100V and DSC-W120 Flickr cards (https://www.flickr.com/photos/60179301@N00/6865135531/ and https://www.flickr.com/photos/16989146@N06/4509506002/) matched Sony DSC-H9 SVG at 83.64% foreground IoU (4,640 / 25,800 differing RGBA pixels). These are approximate matches to the displayed generic icon; the database photographs show different bodies.
+
+- 2026-12-27: Sony DSC-W55, W35, W100 and W290 Flickr camera cards (https://www.flickr.com/photos/67902338@N06/6697423497/, https://www.flickr.com/photos/8150716@N04/2741325449/, https://www.flickr.com/photos/42546226@N08/3941612597/, https://www.flickr.com/photos/38795277@N05/5587445469/) each matched the Sony DSC-H9 SVG at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). Physical camera details differ from Flickr's generic art.
+- 2026-12-27: Sony DSC-WX5 card https://www.flickr.com/photos/105106606@N05/10226495853/ matched Sony DSC-W800 SVG at 84.52% foreground IoU (4,941 / 30,906 RGBA pixels differ). The generic artwork differs physically from the database image.
+
+- 2026-12-27: Sony DSC-HX1 and DSC-P200 labeled Flickr cards (https://www.flickr.com/photos/41000732@N04/5731090570/ and https://www.flickr.com/photos/babairan/3977039283/) matched Sony DSC-H9 artwork at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). Flickr's shared generic icon does not reproduce the physical cameras.
+
+- 2026-12-27: Sony DSC-W110, TX7 and W220 labeled Flickr cards (https://www.flickr.com/photos/50195097@N03/5831600963/, https://www.flickr.com/photos/cameralabs/4463099609/, https://www.flickr.com/photos/54360758@N06/5032204051/) matched Sony DSC-H9 artwork at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). Their physical database photos differ from the shared icon.
+
+- 2026-12-27: Sony DSC-W230, T70 and T300 labeled Flickr cards (https://www.flickr.com/photos/60756254@N07/5802111797/, https://www.flickr.com/photos/7951798@N04/2297248386/, https://www.flickr.com/photos/36813683@N03/3399592314/) matched Sony DSC-H9 artwork at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ); the actual camera bodies differ from the generic graphic.
+- 2026-12-27: The database DSC-W300 image visibly says 7.2 megapixels, whereas Sony's W300 announcement specifies 13.6 megapixels (https://sony.mediaroom.com/2008-02-25-New-Sony-Cyber-Shot-Digital-Camera-is-a-Megapixel-Powerhouse). Treat the database image as suspect; the Flickr comparison at https://www.flickr.com/photos/51035661423@N01/3303579087/ scored 83.64%, but the model is not accepted until the source photo discrepancy is resolved.
+
+- 2026-12-27: Sony DSC-T200 Flickr card https://www.flickr.com/photos/9036889@N06/4618065882/ matched Sony DSC-H9 artwork at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). The physical camera's lens arrangement differs from the generic graphic.
+
+- 2026-12-27: Sony DSC-S700, W1 and S730 Flickr cards (https://www.flickr.com/photos/30647744@N00/3126306999/, https://www.flickr.com/photos/43871333@N03/4035167775/, https://www.flickr.com/photos/26089980@N05/3047084799/) matched Sony DSC-H9 artwork at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). The generic graphic omits physical details in the database photos.
+
+- 2026-12-27: Sony DSC-S750, S40 and S60 labeled Flickr cards (https://www.flickr.com/photos/52126188@N02/4802510024/, https://www.flickr.com/photos/oceancreep/20649248/, https://www.flickr.com/photos/8536261@N07/3658951615/) matched Sony DSC-H9 artwork at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). Their physical cameras differ from the generic graphic.
+
+- 2026-12-27: Sony DSC-S80 Flickr card https://www.flickr.com/photos/33917790@N00/110323484/ matched Sony DSC-H9 artwork at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). The physical camera differs from the generic graphic.
+
+- 2026-12-27: Sony DSC-P100, P10 and P72 labeled Flickr cards (https://www.flickr.com/photos/bradleypjohnson/206544455/, https://www.flickr.com/photos/vitor107/71532635/, https://www.flickr.com/photos/39222685@N00/1377806248/) matched Sony DSC-H9 artwork at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). The generic illustration differs from the database camera photos. Two P72 candidate pages had no camera card; the third provided the required exact-model evidence.
+
+- 2026-12-27: Sony DSC-W7 Flickr card https://www.flickr.com/photos/proimos/3406040465/ matched Sony DSC-H9 artwork at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). The icon is generic and simplifies the database camera photo.
+
+- 2026-12-27: Sony DSC-W30, W50, W70 and W90 cards (https://www.flickr.com/photos/36215017@N00/185306236/, https://www.flickr.com/photos/pitzyper/2930196202/, https://www.flickr.com/photos/24293932@N00/4687037205/, https://www.flickr.com/photos/cedarbend/2338796760/) matched Sony DSC-H9 artwork at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). The Flickr illustrations simplify the physical camera details.
+
+- 2026-12-27: Sony DSC-W12 Flickr card https://www.flickr.com/photos/87374213@N00/12746989/ matched Sony DSC-H9 SVG at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ); the generic graphic differs from the database camera photo.
+
+- 2026-12-27: Sony DSC-W170 Flickr card https://www.flickr.com/photos/24205667@N03/4607277083/ matched Sony DSC-H9 SVG at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ); the generic graphic differs from the database camera photo.
+
+- 2026-12-27: Sony DSC-T20 Flickr card https://www.flickr.com/photos/25814320@N02/2813120451/ matched Sony DSC-H9 SVG at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). The real camera has an upper-corner lens unlike Flickr's generic icon.
+
+- 2026-12-27: Sony DSC-T30 Flickr card https://www.flickr.com/photos/98719591@N00/224018041/ matched Sony DSC-H9 SVG at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ); Flickr's generic illustration differs from the physical camera.
+
+- 2026-12-27: Sony DSC-T50 Flickr card https://www.flickr.com/photos/9193052@N03/2544500287/ matched Sony DSC-H9 SVG at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ); Flickr's generic illustration differs from the camera's closed lens cover.
+
+- 2026-12-27: Sony DSC-T1 Flickr card https://www.flickr.com/photos/46261842@N00/50257242/ matched Sony DSC-H9 SVG at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ); Flickr's generic illustration differs from the sliding-cover camera.
+
+- 2026-12-27: Sony DSC-T5 Flickr card https://www.flickr.com/photos/24183489@N00/344402358/ matched Sony DSC-H9 SVG at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ); the real camera's upper-corner lens differs from Flickr's generic illustration.
+
+- 2026-12-27: Sony DSC-W130 Flickr card https://www.flickr.com/photos/landii/5102753677/ matched Sony DSC-H9 SVG at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ); the reference is a generic camera illustration.
+
+- 2026-12-27: Sony DSC-W180 Flickr card https://www.flickr.com/photos/53301297@N00/4692672370/ matched Sony DSC-H9 SVG at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ); the Flickr icon simplifies the actual compact body.
+
+- 2026-12-27: Sony DSC-P32 Flickr card https://www.flickr.com/photos/serhen/268074128/ matched Sony DSC-H9 SVG at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ); the Flickr icon is generic, unlike the database camera photo.
+
+- 2026-12-27: Sony DSC-P120 Flickr card https://www.flickr.com/photos/90238280@N00/95698117/ matched Sony DSC-H9 SVG at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ); the reference uses a generic camera illustration.
+
+- 2026-12-27: Sony DSC-R1 Flickr card https://www.flickr.com/photos/62295966@N07/8233470432/ matched Sony DSC-H9 SVG at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ); Flickr's generic compact illustration differs markedly from the real bridge camera.
+
+- 2026-12-27: Sony DSC-L1 Flickr card https://www.flickr.com/photos/19349404@N00/9569240024/ matched Sony DSC-H9 SVG at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ); the actual long, narrow camera differs from Flickr's generic illustration.
+
+- 2026-12-27: Sony DSC-H20 Flickr card https://www.flickr.com/photos/10500285@N04/4385632361/ matched Sony DSC-H9 SVG at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ); the generic graphic differs from the physical camera.
+
+- 2026-12-27: Sony DSC-H3 Flickr card https://www.flickr.com/photos/25422862@N02/8289881326/ matched Sony DSC-H9 SVG at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ); the reference uses a generic camera illustration.
+
+- 2026-12-27: Sony DSC-H7 Flickr card https://www.flickr.com/photos/astrojr/2007065581/ matched Sony DSC-H9 SVG at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ); the actual bridge camera differs considerably from Flickr's generic compact icon.
+
+- 2026-12-27: Sony DSC-S2000 Flickr card https://www.flickr.com/photos/66151649@N02/24810863159/ matched Sony DSC-W800 SVG at 84.52% foreground IoU (4,941 / 30,906 RGBA pixels differ); Flickr's generic graphic differs from the physical camera.
+
+- 2026-12-27: Sony DSC-W580 Flickr card https://www.flickr.com/photos/57286185@N04/6863820495/ matched Sony DSC-W800 SVG at 84.52% foreground IoU (4,941 / 30,906 RGBA pixels differ); the Flickr reference uses a generic raised-top illustration.
+
+- 2026-12-27: Sony DSC-T90 Flickr card https://www.flickr.com/photos/7736364@N05/3976932892/ matched Sony DSC-H9 SVG at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ); the physical lens and body differ from the generic Flickr illustration.
+
+- 2026-12-27: Sony DSC-T900 Flickr card https://www.flickr.com/photos/128326674@N06/15701200013/ matched Sony DSC-H9 SVG at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ); Flickr's generic illustration differs from the actual sliding-cover camera.
+
+- 2026-12-27: Sony DSC-TX1 Flickr card https://www.flickr.com/photos/33029569@N00/6254444567/ matched Sony DSC-H9 SVG at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ); the reference uses a generic camera illustration.
+
+- 2026-12-27: Sony DSC-TX100V Flickr card https://www.flickr.com/photos/61266278@N00/8088345644/ matched Sony DSC-W800 SVG at 84.52% foreground IoU (4,941 / 30,906 RGBA pixels differ); the generic Flickr icon differs from the physical compact body.
+
+- 2026-12-27: For a Sony batch, the catalog and mapping manifest identified 142 models still unmapped. Batch candidate rendering by crop dimensions and background can reduce repeated rendering, but each model still requires its own verified labeled Flickr card, database photo, score and visual review. The DSC-W300 remains blocked because its database photo appears inconsistent with the model's specifications. The dedicated Chrome window was active for another task, so new reference captures were deferred rather than interrupting it.
+
+- 2026-12-27: A two-reference batch scan of previously verified DSC-T20 and DSC-W170 crops reproduced their individual rankings and 83.64% scores. Batch scanning does not establish model identity or eliminate per-model visual review. Regenerate a queue from the current catalog and mappings before each batch; candidate URLs are unverified until the displayed camera card is checked.
+
+- 2026-12-27: A batch of Sony DSC-HX10V, DSC-S980, DSC-W150 and DSC-W115 Flickr cards was scored with shared rendering; separately reviewed Sony DSC-W125 used the same asset. Each independently verified card matched Sony DSC-H9 at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ), with small alignment and antialiasing differences. Flickr's generic artwork differs from physical camera photos. A Finder or EXIF photo lead does not establish a visible Flickr camera card; an HX10V candidate returned 404 while a second photo supplied a usable card. Exact IDs are essential: DSC-T3 and DSC-T30 study folders are not interchangeable. Forty-four additional candidate URLs were researched but remain unverified.
+  The reviewed photo pages were https://www.flickr.com/photos/78797573@N00/12340151834/ (HX10V), https://www.flickr.com/photos/138925529@N08/26597531115/ (S980), https://www.flickr.com/photos/78404784@N07/15440760760/ (W150), https://www.flickr.com/photos/piers_brown/3993491587/ (W115), and https://www.flickr.com/photos/9666479@N02/2949476212/ (W125).
+
+- 2026-12-27: Sony DSC-WX60, DSC-S5000 and DSC-T110 labeled Flickr references matched Sony DSC-W800 at 84.52% foreground IoU (4,941 / 30,906 different RGBA pixels); DSC-RX10 and DSC-TX5 matched Sony DSC-H9 at 83.64% (4,640 / 25,800 differ). Reviewed native and enlarged overlays show small alignment and antialiasing differences; these are approximate matches to generic Flickr illustrations, not physical camera likenesses. Their photo pages were https://www.flickr.com/photos/111041848@N03/12665713503/, https://www.flickr.com/photos/75531279@N05/8459987437/, https://www.flickr.com/photos/34728058@N08/8616462184/, https://www.flickr.com/photos/68359921@N08/26218225041/, and https://www.flickr.com/photos/51930963@N02/6010096676/ respectively. The W215 capture was dimmed and rejected; recapture before scoring. The W300 local database image states 7.2 MP and is byte-identical to W110/W125 images, so it cannot verify the 13.6 MP W300.
+
+- 2026-12-27: Sony DSC-T99 Flickr card https://www.flickr.com/photos/146390802@N05/30402870593/ matched Sony DSC-W800 at 84.52% foreground IoU (4,941 / 30,906 RGBA pixels differ); Sony DSC-S930 https://www.flickr.com/photos/15001405@N06/11998093786/ matched DSC-H9 at 83.64% (4,640 / 25,800 differ). Both are approximate generic icons, with remaining edge and antialiasing differences.
+
+- 2026-12-27: Sony DSC-W215 initial display capture was dimmed and unusable; a second verified undimmed capture from https://www.flickr.com/photos/33831399@N04/4405576185/ matched Sony DSC-H9 at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). Review capture brightness before scoring; the match remains approximate.
+
+- 2026-12-27: Sony DSC-W275 https://www.flickr.com/photos/15218964@N00/7602545724/ and DSC-T500 https://www.flickr.com/photos/45673145@N00/5220602624/ each matched Sony DSC-H9 at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). Native and 4× reviews found minor line and antialiasing offsets; the generic Flickr icons differ from the physical camera bodies.
+
+- 2026-12-27: Sony DSC-W85 Flickr card https://www.flickr.com/photos/17416832@N00/3432431599/ matched Sony DSC-H9 at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). Its database image identifies the 7.2 MP model. Native and 4× review showed small line and edge differences; Flickr's generic illustration differs from the physical camera. A DSC-G1 photo lead displayed no camera card, so it remains unverified.
+
+- 2026-12-27: Sony DSC-T10 https://www.flickr.com/photos/70661745@N00/493687343/, DSC-W200 https://www.flickr.com/photos/38226774@N00/9102097467/ and DSC-S600 https://www.flickr.com/photos/20532289@N00/2469155417/ each matched Sony DSC-H9 at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). Native and 4× review showed minor edge and antialiasing differences. Flickr's generic artwork differs from the physical models, notably the T10's sliding cover. Camera cards can appear after the rest of the Flickr page loads; allow the card to finish loading before rejecting a reference.
+
+- 2026-12-27: Sony DSC-N2 https://www.flickr.com/photos/9024682@N06/4031312614/, DSC-T7 https://www.flickr.com/photos/33425911@N06/9768042121/, DSC-N1 https://www.flickr.com/photos/101561334@N08/10324545923/ and DSC-M2 https://www.flickr.com/photos/10978503@N00/917652751/ each matched Sony DSC-H9 at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). Native and 4× review showed small alignment and antialiasing differences; Flickr uses generic artwork even for the tall, video-style M2. The W40 and S90 candidate photo URLs returned 404 and require alternate references.
+
+- 2026-12-27: Sony DSC-W5 https://www.flickr.com/photos/35188692@N00/143210068/, DSC-T33 https://www.flickr.com/photos/28143834@N00/3516108261/, DSC-T11 https://www.flickr.com/photos/71912190@N00/152357334/, DSC-T3 https://www.flickr.com/photos/58668959@N00/313357093/, DSC-M1 https://www.flickr.com/photos/airbeagle/446927777/ and DSC-F88 https://www.flickr.com/photos/8552491@N07/754644129/ each matched Sony DSC-H9 at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). Native and 4× reviews showed edge and antialiasing differences; Flickr uses a generic compact even for the vertical M1 and sliding-cover cameras. Saved-study audit found no additional eligible unmapped model; don't mistake ZV-1 II for ZV-1. DSC-P12's database image is identical to DSC-P2 and marked 2.0 MP despite the P12's 5.2 MP catalog specification, so obtain a reliable photo before acceptance. S650/S700 share an image and need verification. A U50 photo caption names the model but the page did not display a camera card; the DSC-V1 photo lead returned 404.
+
+- 2026-12-27: Sony DSC-P8 https://www.flickr.com/photos/8234034@N05/2777114621/, Mavica CD500 https://www.flickr.com/photos/28192603@N03/3387745215/, DSC-U30 https://www.flickr.com/photos/94187100@N00/25828706/ and DSC-U40 https://www.flickr.com/photos/perke/182174039/ each matched Sony DSC-H9 at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). Native and 4× reviews showed small stroke and antialiasing differences; Flickr uses generic artwork that differs from the physical bodies. Sony confirms MVC-CD500 is the Mavica CD500 (https://www.sony.com/electronics/support/cameras-camcorders-digital-cameras/mvc-cd500). Photo captions naming DSC-S75 or DSC-P7 are insufficient when Flickr labels the camera only Sony Cybershot; obtain model-specific card evidence.
+
+- 2026-12-27: Sony DSC-WX70 https://www.flickr.com/photos/83787403@N08/8256996562/ matched Sony DSC-W800 at 84.52% foreground IoU (4,941 / 30,906 RGBA pixels differ). Native and 4× comparison showed modest body-edge, line and antialiasing offsets. A DSC-S650 capture showed the wrong display, so inspect each screenshot for the labeled card before cropping; its duplicated S700 database photo also remains unverified.
+
+- 2026-12-27: Sony DSC-TX66 https://www.flickr.com/photos/60088208@N06/9978356354/ and DSC-TX200V https://www.flickr.com/photos/20266194@N00/14779665597/ each matched Sony DSC-W800 at 84.52% foreground IoU (4,941 / 30,906 RGBA pixels differ). Native and 4× review showed small edge, stroke and antialiasing offsets. The TX66 database photo shows its lens cover closed; absence of circular features in that photo is expected. The generic Flickr artwork differs from both physical cameras. A QX100 photo candidate returned 404.
+
+- 2026-12-27: Sony DSC-TF1 https://www.flickr.com/photos/38880169@N03/15518203617/ matched Sony DSC-W800 at 84.52% foreground IoU (4,941 / 30,906 RGBA pixels differ). Sony SLT-A35 https://www.flickr.com/photos/57999093@N04/52000253828/ and DSLR-A390 https://www.flickr.com/photos/187097222@N05/51515300988/ matched Sony Alpha A99 II at 80.87% (4,019 and 4,032 / 32,926 RGBA pixels differ respectively). Native and 4× reviews found body, edge and antialiasing offsets; these are approximate matches. The DSLR-A560 photo lead returned 404. DSC-P12's database photo is confirmed incorrect (it is DSC-P2, marked 2.0 MP, versus P12's 5 MP); S650's duplicate image remains unresolved. Avoid marking either database photo verified without model-specific evidence.
+
+- 2026-12-27: Sony SLT-A33 https://www.flickr.com/photos/jonasdecarvalho/6343763162/ matched Sony Alpha A99 II at 80.87% foreground IoU (4,019 / 32,926 RGBA pixels differ). Native and 4× review found differences around the top control, shoulders, lens rings and grip; this is an approximate match. Its database image shows the body without a lens, so assess the labeled Flickr illustration separately.
+
+- 2026-12-27: Sony NEX-5 https://www.flickr.com/photos/76696276@N00/5946559473/ matched Sony NEX-6 at 81.34% foreground IoU (5,812 / 24,200 RGBA pixels differ). Native and 4× review found lens-ring, control and edge alignment and antialiasing differences; the result is approximate. The corresponding database photo was inspected.
+
+- 2026-12-27: Sony DSLR-A450 https://www.flickr.com/photos/96799800@N07/8932817695/ matched Sony Alpha A99 II at 80.87% foreground IoU (4,019 / 32,926 RGBA pixels differ). Native and 4× review showed differences in shoulders, top control, lens rings, grip and antialiasing. The inspected database image is marked A450.
+
+- 2026-12-27: Sony DSLR-A290 https://www.flickr.com/photos/126654539@N08/19655856036/ matched Sony Alpha A99 II at 80.87% foreground IoU (4,019 / 32,926 RGBA pixels differ). Native and 4× review showed shoulder, right edge and antialiasing offsets. W360 and W320 candidate pages did not show a labeled camera card; seek alternate references.
+
+- 2026-12-27: Sony DSC-S800 https://www.flickr.com/photos/11309626@N02/2327060794/ matched Sony DSC-H9 at 83.64% foreground IoU (4,640 / 25,800 RGBA pixels differ). Native and 4× review showed small alignment and antialiasing offsets. The Flickr illustration is generic and differs from the inspected physical camera. DSC-U20 candidate card says only Sony Cybershot U, insufficient for exact model identification. DSLR-A380 candidate returned 404. Keep the pointer and its shadow away from the icon when taking screenshots.
+
+- 2026-12-27: Sony DSLR-A300 https://www.flickr.com/photos/nielsautos/13967178549/ matched Sony Alpha A99 II at 80.87% foreground IoU (4,019 / 32,926 RGBA pixels differ). Native and 4× review showed shoulder, control, lens and grip offsets. The first screenshot was invalid because the pointer shadow overlapped the icon; a clean recapture fixed it.
+
+- 2026-12-27: DSC-S45 https://www.flickr.com/photos/rexandsharkey/161948256/ matched Sony DSC-W800 at 84.52% foreground IoU (4,941 / 30,906 RGBA pixels differ). The Flickr card shows DSC-S45 without the manufacturer; the exact model uniquely matches the catalog entry, whose inspected photo bears Sony branding. Native and 4× review showed body-edge and antialiasing differences. DSC-F717 candidate card only labels Sony Cybershot, and D770 candidate returned 404.
+
+- 2026-12-27: Sony DSC-P1 https://www.flickr.com/photos/12502065@N00/522084993/ matched Sony DSC-W800 at 84.52% foreground IoU (4,941 / 30,906 RGBA pixels differ). Native and 4× review showed right shoulder, stroke and antialiasing offsets. The photo subject is a different camera; the Flickr card identifies the camera used to take it.

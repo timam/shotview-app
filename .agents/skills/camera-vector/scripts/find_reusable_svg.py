@@ -23,59 +23,97 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def scan(args):
-    reference = load(args.reference)
-    if np.any(reference[:, :, 3] != 255):
-        raise ValueError('reference must have an opaque background')
-    ref_ink = cv2.cvtColor(reference, cv2.COLOR_BGRA2GRAY) < 200
-    if not np.any(ref_ink):
-        raise ValueError('reference contains no foreground ink')
-    candidates = sorted(args.assets.glob('*.svg'))
+def scan_many(jobs, assets, background):
+    candidates = sorted(assets.glob('*.svg'))
     if not candidates:
         raise ValueError('no SVG candidates found')
-    if args.output.exists():
-        raise ValueError('output directory already exists')
-    height, width = reference.shape[:2]
+    outputs = [output.resolve() for _, output in jobs]
+    if (len(set(outputs)) != len(outputs)
+            or any(output.exists() for _, output in jobs)
+            or any(a in b.parents for a in outputs for b in outputs if a != b)):
+        raise ValueError('output directories must be new, unique, and non-overlapping')
+    references = []
+    for reference_path, output in jobs:
+        reference_hash = digest(reference_path)
+        reference = load(reference_path)
+        if digest(reference_path) != reference_hash:
+            raise ValueError('reference changed during scan; retry')
+        if np.any(reference[:, :, 3] != 255):
+            raise ValueError('reference must have an opaque background')
+        ref_ink = cv2.cvtColor(reference, cv2.COLOR_BGRA2GRAY) < 200
+        if not np.any(ref_ink):
+            raise ValueError('reference contains no foreground ink')
+        references.append((reference_path, output, reference, ref_ink, reference_hash))
+
     with tempfile.TemporaryDirectory() as temporary:
         temp = Path(temporary)
-        jobs = [{'svg': str(svg.resolve()), 'output': str(temp / f'{i}.png')}
-                for i, svg in enumerate(candidates)]
-        batch = temp / 'batch.json'
-        batch.write_text(json.dumps(jobs))
-        subprocess.run([sys.executable, str(SCRIPTS / 'render_svg.py'), '--batch', str(batch),
-                        '--size', str(width), str(height), '--background', args.background], check=True)
-        ranking = []
-        for i, svg in enumerate(candidates):
-            rendered = load(temp / f'{i}.png')
-            if rendered.shape != reference.shape or np.any(rendered[:, :, 3] != 255):
-                raise ValueError(f'invalid render: {svg.name}')
-            ink = cv2.cvtColor(rendered, cv2.COLOR_BGRA2GRAY) < 200
-            intersection = int(np.count_nonzero(ref_ink & ink))
-            union = int(np.count_nonzero(ref_ink | ink))
-            ranking.append({'file': svg.name, 'iou_percent': 100 * intersection / union,
-                            'different_pixels': int(np.count_nonzero(np.any(reference != rendered, axis=2))),
-                            'sha256': digest(svg), '_index': i})
-        ranking.sort(key=lambda row: (-row['iou_percent'], row['different_pixels'], row['file']))
-        best = ranking[0]
-        args.output.mkdir(parents=True)
-        try:
-            rendered_path = args.output / 'render.png'
-            rendered_path.write_bytes((temp / f"{best['_index']}.png").read_bytes())
-            subprocess.run([sys.executable, str(SCRIPTS / 'compare_images.py'),
-                            str(args.reference), str(rendered_path), str(args.output / 'comparison')], check=True)
+        renders = {}
+        hashes = {svg: digest(svg) for svg in candidates}
+        for reference_path, output, reference, ref_ink, reference_hash in references:
+            height, width = reference.shape[:2]
+            size = (width, height)
+            if size not in renders:
+                directory = temp / f'{width}x{height}'
+                directory.mkdir()
+                render_jobs = [{'svg': str(svg.resolve()), 'output': str(directory / f'{i}.png')}
+                               for i, svg in enumerate(candidates)]
+                batch = directory / 'batch.json'
+                batch.write_text(json.dumps(render_jobs))
+                subprocess.run([sys.executable, str(SCRIPTS / 'render_svg.py'), '--batch', str(batch),
+                                '--size', str(width), str(height), '--background', background], check=True)
+                if any(digest(svg) != hashes[svg] for svg in candidates):
+                    raise ValueError('candidate changed during scan; retry')
+                renders[size] = [load(directory / f'{i}.png') for i in range(len(candidates))]
+            ranking = []
+            for i, (svg, rendered) in enumerate(zip(candidates, renders[size])):
+                if rendered.shape != reference.shape or np.any(rendered[:, :, 3] != 255):
+                    raise ValueError(f'invalid render: {svg.name}')
+                ink = cv2.cvtColor(rendered, cv2.COLOR_BGRA2GRAY) < 200
+                intersection = int(np.count_nonzero(ref_ink & ink))
+                union = int(np.count_nonzero(ref_ink | ink))
+                ranking.append({'file': svg.name, 'iou_percent': 100 * intersection / union,
+                                'different_pixels': int(np.count_nonzero(np.any(reference != rendered, axis=2))),
+                                'sha256': hashes[svg], '_index': i})
+            ranking.sort(key=lambda row: (-row['iou_percent'], row['different_pixels'], row['file']))
+            best = ranking[0]
+            if digest(reference_path) != reference_hash or any(digest(svg) != hashes[svg] for svg in candidates):
+                raise ValueError('reference or candidate changed during scan; retry')
+            output.mkdir(parents=True)
+            try:
+                rendered_path = output / 'render.png'
+                rendered_path.write_bytes((temp / f'{width}x{height}' / f"{best['_index']}.png").read_bytes())
+                subprocess.run([sys.executable, str(SCRIPTS / 'compare_images.py'),
+                                str(reference_path), str(rendered_path), str(output / 'comparison')], check=True)
+                if digest(reference_path) != reference_hash:
+                    raise ValueError('reference changed during comparison; retry')
+                for row in ranking:
+                    del row['_index']
+                report = {'reference': str(reference_path.resolve()), 'reference_sha256': reference_hash,
+                          'assets': str(assets.resolve()), 'threshold': 200,
+                          'background': background, 'ranking': ranking}
+                (output / 'ranking.json').write_text(json.dumps(report, indent=2) + '\n')
+            except Exception:
+                import shutil
+                shutil.rmtree(output)
+                raise
             for row in ranking:
-                del row['_index']
-            report = {'reference': str(args.reference.resolve()), 'reference_sha256': digest(args.reference),
-                      'assets': str(args.assets.resolve()), 'threshold': 200,
-                      'background': args.background, 'ranking': ranking}
-            (args.output / 'ranking.json').write_text(json.dumps(report, indent=2) + '\n')
-        except Exception:
-            import shutil
-            shutil.rmtree(args.output)
-            raise
-    for row in ranking:
-        print(f"{row['iou_percent']:.2f}%  {row['different_pixels']:6d} different pixels  {row['file']}")
-    print('Review the reference model label, render, overlay and difference before accepting.')
+                print(f"{row['iou_percent']:.2f}%  {row['different_pixels']:6d} different pixels  {row['file']}")
+            print('Review the reference model label, render, overlay and difference before accepting.')
+
+
+def scan(args):
+    scan_many([(args.reference, args.output)], args.assets, args.background)
+
+
+def scan_batch(args):
+    entries = json.loads(args.jobs.read_text())
+    if (not isinstance(entries, list) or not entries
+            or any(not isinstance(entry, dict) or not isinstance(entry.get('reference'), str)
+                   or not entry['reference'] or not isinstance(entry.get('output'), str)
+                   or not entry['output'] for entry in entries)):
+        raise ValueError('batch must be a nonempty list of reference/output path objects')
+    scan_many([(Path(entry['reference']), Path(entry['output'])) for entry in entries],
+              args.assets, args.background)
 
 
 def accept(args):
@@ -100,6 +138,8 @@ def accept(args):
         ids = {row['id'] for row in csv.DictReader(source)}
     if args.model not in ids or args.model.split('/')[0] != model_dir.name:
         raise ValueError('model is not in the catalog for this manufacturer folder')
+    if model_dir.name == 'sony' and asset_dir != model_dir:
+        raise ValueError('Sony models must reuse illustrations from the Sony folder')
     if not any(identifier.split('/')[0] == asset_dir.name for identifier in ids):
         raise ValueError('source folder is not a catalog manufacturer')
     relative_asset = Path(os.path.relpath(asset, model_dir)).as_posix()
@@ -134,6 +174,10 @@ def main():
     find.add_argument('assets', type=Path)
     find.add_argument('output', type=Path, help='new study directory')
     find.add_argument('--background', default='#f5f5f5')
+    batch = sub.add_parser('scan-batch', help='rank existing SVGs against multiple aligned references')
+    batch.add_argument('jobs', type=Path, help='JSON list of reference/output path pairs')
+    batch.add_argument('assets', type=Path)
+    batch.add_argument('--background', default='#f5f5f5')
     record = sub.add_parser('accept', help='record the top result after visual review')
     record.add_argument('study', type=Path)
     record.add_argument('--model', required=True, help='exact database catalog ID')
@@ -144,7 +188,7 @@ def main():
                         help='confirm model label and visual comparison were reviewed')
     args = parser.parse_args()
     try:
-        (scan if args.command == 'scan' else accept)(args)
+        {'scan': scan, 'scan-batch': scan_batch, 'accept': accept}[args.command](args)
     except (OSError, ValueError, KeyError, IndexError, subprocess.CalledProcessError) as error:
         parser.exit(1, f'error: {error}\n')
 
