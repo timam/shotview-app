@@ -43,6 +43,15 @@ void fail(QString *error, const QString &message)
         *error = message;
 }
 
+// QImageReader reads the file while holding a lock that every other one needs, even for an icon.
+// Wait here for a photo that is still downloading from iCloud, so that the window doesn't freeze.
+void waitForFile(const QString &path)
+{
+    QFile file(path);
+    if (file.open(QFile::ReadOnly))
+        file.peek(1);
+}
+
 std::unique_ptr<LibRaw> openRaw(const QString &path)
 {
     // The decoder exceeds the stack available to some Qt worker threads.
@@ -366,6 +375,7 @@ QImage load(const QString &path, QSize maxSize, QString *error, QSize *originalS
         if (image.isNull())
             fail(error, "Cannot open this photo. Check the file and install HEIF/AVIF codecs.");
     } else {
+        waitForFile(path);
         QImageReader reader(path);
         reader.setAutoTransform(true);
         const auto original = reader.size();
@@ -402,6 +412,7 @@ QImage load(const QString &path, QSize maxSize, QString *error, QSize *originalS
 QString details(const QString &path)
 {
     const QFileInfo file(path);
+    waitForFile(path);
     const auto size = QImageReader(path).size();
     const auto info = readPhotoInfo(path);
     QStringList lines{file.fileName()};
