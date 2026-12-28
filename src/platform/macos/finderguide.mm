@@ -25,7 +25,7 @@ FinderGuide::FinderGuide(QObject *parent, bool observe)
                     NSRunningApplication *app = note.userInfo[NSWorkspaceApplicationKey];
                     finderInFront([app.bundleIdentifier isEqual:finderId]);
                 }];
-    finderInFront([NSWorkspace.sharedWorkspace.frontmostApplication.bundleIdentifier isEqual:finderId]);
+    // Finder in front now has just started ShotView, so only later switches to it count.
 }
 
 FinderGuide::~FinderGuide()

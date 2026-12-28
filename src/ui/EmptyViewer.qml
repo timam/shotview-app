@@ -33,7 +33,7 @@ Item {
     // The landscape's place while it isn't grown.
     readonly property rect area: {
         const width = place.source.width * place.fitScale;
-        return Qt.rect((empty.width - width) / 2, (empty.height - width / 1.5) / 2, width, width / 1.5);
+        return Qt.rect(Math.round((empty.width - width) / 2), Math.round((empty.height - width / 1.5) / 2), width, width / 1.5);
     }
     readonly property string typeface: Qt.platform.os === "osx" ? "Avenir Next" : "Segoe UI"
 

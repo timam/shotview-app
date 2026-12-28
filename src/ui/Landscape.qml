@@ -56,6 +56,10 @@ Item {
 
     Canvas {
         id: letters
+        objectName: "giantWords"
+        // Hidden words aren't painted while the landscape grows, but once more as they return.
+        readonly property bool shown: opacity > 0
+        onShownChanged: requestPaint()
 
         // Letters stand a little apart, as in the rest of ShotView's capitals.
         function write(context: var, text: string, size: real, baseline: real) {
@@ -85,6 +89,8 @@ Item {
             }
         }
         onPaint: {
+            if (!shown)
+                return;
             const context = getContext("2d");
             context.reset();
             context.scale(landscape.width / 1080, landscape.width / 1080);

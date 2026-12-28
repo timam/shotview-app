@@ -532,7 +532,7 @@ private slots:
             QTest::qWait(1100);
             QVERIFY(window->grabWindow().save(QString("finder-%1-%2.png").arg(QTest::currentDataTag(), name)));
         };
-        for (const auto *name : {"finderLine", "finderWords", "finderOther", "finderCatcher", "dropFrame"})
+        for (const auto *name : {"finderLine", "finderWords", "finderOther", "finderCatcher", "dropFrame", "giantWords"})
             QVERIFY2(item(name), name);
         QTest::mouseMove(window, {5, 5});
 
@@ -546,7 +546,11 @@ private slots:
         QCOMPARE(guide->viewer(), window->geometry());
         QVERIFY(item("finderLine")->isVisible());
         QVERIFY(!item("dropLine")->isVisible());
+        QTRY_COMPARE(item("giantWords")->opacity(), 1);
         const auto rest = painted("openPhoto");
+        // Preferences puts its page there.
+        QCOMPARE(item("openPhoto")->parentItem()->property("area").toRectF(),
+                 QRectF(item("openPhoto")->position(), item("openPhoto")->size()));
         QVERIFY(qAbs(painted("finderLine").center().x() - rest.center().x()) < 1);
         QVERIFY(qAbs(painted("finderLine").center().y() - rest.y() - rest.height() * .636) < 1);
         capture("start");
@@ -596,6 +600,7 @@ private slots:
             QTRY_COMPARE(item("finderWords")->parentItem()->opacity(), 1);
             // The landscape fills the screen.
             QTRY_COMPARE(item("openPhoto")->size(), QSizeF(window->size()));
+            QTRY_COMPARE(item("giantWords")->opacity(), 0);
             capture(names[i]);
             hold(data);
             QTRY_COMPARE(text("finderWords"), "DROP TO OPEN");
@@ -631,6 +636,8 @@ private slots:
         QTRY_VERIFY(item("finderLine")->isVisible());
         QVERIFY(!item("finderCatcher")->isVisible());
         QTRY_COMPARE(painted("openPhoto"), rest);
+        QTRY_COMPARE(item("giantWords")->opacity(), 1);
+        capture("start-again");
 
         // Preferences or a photo: no guide.
         QVERIFY(QMetaObject::invokeMethod(window, "showSettings"));
