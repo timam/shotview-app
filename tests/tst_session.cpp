@@ -375,6 +375,23 @@ private slots:
         s.setSortMode(0);
     }
 
+    void emptiedFolderClosesThePhoto()
+    {
+        QTemporaryDir dir;
+        for (auto name : {"a.jpg", "b.jpg"})
+            QVERIFY(QFile::copy(path("img1.jpg"), dir.filePath(name)));
+        ViewerSession s;
+        s.openPath(dir.filePath("a.jpg"));
+        QTRY_COMPARE(s.count(), 2);
+        QVERIFY(QFile::remove(dir.filePath("a.jpg")) && QFile::remove(dir.filePath("b.jpg")));
+        QSignalSpy changed(&s, &ViewerSession::pathChanged);
+        s.setSortMode(1);
+        QTRY_COMPARE(s.count(), 0);
+        QVERIFY(!changed.isEmpty());
+        QVERIFY(s.path().isEmpty());
+        s.setSortMode(0);
+    }
+
     void largeFolder()
     {
         QTemporaryDir dir;

@@ -83,7 +83,7 @@ The first run downloads about 380 MB into `build/appstore-sdk`: the official Qt 
 
 ShotView always opens as a borderless overlay on the display under the pointer. Opening another photo from outside the app moves it there; browsing inside it never does. Press **F** to switch between fitting the photo between the controls and fitting it to the whole screen. Open the app without a photo and a landscape says **OPEN A PHOTO**. Click it, or drop a photo.
 
-Move the pointer to the top edge to reveal ShotView’s native menus. Move it to the Dock’s edge to reveal the Dock. Both stay hidden otherwise while ShotView is active. **File → Recent Folders** keeps the last eight local folders in ShotView’s settings. Choose **Clear Menu** there to erase the list.
+Move the pointer to the top edge to reveal ShotView’s native menus. Move it to the Dock’s edge to reveal the Dock. Both stay hidden otherwise while a photo is open and ShotView is active. The start screen leaves them as they were. **File → Recent Folders** keeps the last eight local folders in ShotView’s settings. Choose **Clear Menu** there to erase the list.
 
 ShotView supports macOS 14.4 and later on Apple silicon. Local builds use Homebrew’s libraries, which only run on the macOS version they were installed for. `make appstore` uses libraries that run on macOS 14.4.
 

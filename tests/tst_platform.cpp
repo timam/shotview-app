@@ -80,10 +80,15 @@ private slots:
 #ifdef Q_OS_MACOS
         if (QGuiApplication::platformName() == "cocoa") {
             QTRY_VERIFY(NSApp.isActive);
+            QCOMPARE(NSApp.presentationOptions, original); // the start screen leaves the Dock alone
+            desktop.setPhotoOpen(true);
             QTRY_VERIFY(NSApp.currentSystemPresentationOptions & NSApplicationPresentationAutoHideDock);
-            QVERIFY(!(NSApp.presentationOptions & NSApplicationPresentationHideDock));
             QVERIFY(NSApp.currentSystemPresentationOptions & NSApplicationPresentationAutoHideMenuBar);
-            QVERIFY(!(NSApp.presentationOptions & NSApplicationPresentationHideMenuBar));
+            QVERIFY(!(NSApp.presentationOptions
+                      & (NSApplicationPresentationHideDock | NSApplicationPresentationHideMenuBar)));
+            desktop.setPhotoOpen(false); // the last photo went to the Trash
+            QCOMPARE(NSApp.presentationOptions, original);
+            desktop.setPhotoOpen(true); // closing the window restores it as well
         }
 #endif
         window.close();

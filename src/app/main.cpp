@@ -107,6 +107,10 @@ int main(int argc, char **argv)
                      });
     if (path.isEmpty())
         session.restoreLastFolder();
+    const auto followPhoto = [&] { desktop.setPhotoOpen(!session.path().isEmpty()); };
+    QObject::connect(&session, &ViewerSession::pathChanged, &desktop, followPhoto);
+    // A photo given at launch opens in ready(), so say so now and the Dock never shows first.
+    desktop.setPhotoOpen(QFileInfo(path).isFile());
     desktop.show();
 #ifdef Q_OS_WIN
     const auto updateProfile = [&session](QScreen *screen) {
@@ -118,5 +122,6 @@ int main(int argc, char **argv)
 #endif
     session.setActive(app.applicationState() == Qt::ApplicationActive);
     instance.ready();
+    followPhoto(); // a file that couldn't open leaves the start screen
     return app.exec();
 }

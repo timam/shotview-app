@@ -13,6 +13,8 @@ public:
     void show();
     // Raise the viewer and move it to the display under the pointer.
     void activate();
+    // The Dock and menu bar hide only while a photo is open.
+    void setPhotoOpen(bool open);
 
 private:
     void followScreen(QScreen *screen);
@@ -23,4 +25,5 @@ private:
     QMetaObject::Connection m_geometryChanged;
     QTimer m_refit;
     bool m_overlay = false;
+    bool m_photoOpen = false;
 };
