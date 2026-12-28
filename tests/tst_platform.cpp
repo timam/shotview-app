@@ -3,6 +3,9 @@
 #endif
 
 #include "platform/desktop.h"
+#ifdef Q_OS_MACOS
+#include "platform/macos/finderguide.h"
+#endif
 #include "platform/singleinstance.h"
 #include "platform/trash.h"
 
@@ -16,6 +19,25 @@
 
 #include <chrono>
 #include <future>
+
+#ifdef Q_OS_MACOS
+class FakeFinderGuide : public FinderGuide
+{
+public:
+    FakeFinderGuide() : FinderGuide(nullptr, false) {}
+    using FinderGuide::finderInFront;
+    QList<QRect> windows;
+    mutable int asked = 0;
+
+protected:
+    QList<QRect> finderWindows() const override
+    {
+        ++asked;
+        return windows;
+    }
+    QMargins reserved() const override { return {0, 32, 0, 90}; }
+};
+#endif
 
 class PlatformTest : public QObject
 {
@@ -139,6 +161,53 @@ private slots:
             QTRY_COMPARE(window.geometry(), screen->geometry());
         }
         QCursor::setPos(home);
+    }
+
+    void finderFreeArea()
+    {
+#ifdef Q_OS_MACOS
+        const QRect viewer(0, 0, 1440, 900);
+        const QMargins reserved(0, 32, 0, 90);
+        const auto area = [&](QList<QRect> windows) {
+            return FinderGuide::freeArea(viewer, reserved, windows);
+        };
+        QCOMPARE(area({}), QRect(24, 56, 1392, 730)); // everything but 24 at each side
+        QCOMPARE(area({{270, 100, 900, 440}}), QRect(24, 564, 1392, 222)); // below
+        QCOMPARE(area({{460, 340, 900, 440}}), QRect(24, 56, 1392, 260));  // moved down: above
+        QCOMPARE(area({{520, 50, 880, 730}}), QRect(24, 56, 472, 730));    // beside
+        QVERIFY(area({{20, 40, 1400, 760}}).isEmpty());                    // no room
+        QCOMPARE(area({{2000, 100, 900, 440}}), area({}));                 // another display
+        QCOMPARE(area({{270, 100, 900, 440}, {270, 100, 900, 440}}),
+                 QRect(24, 564, 1392, 222)); // listed twice
+        // A viewer on a second display answers in its own coordinates.
+        QCOMPARE(FinderGuide::freeArea(viewer.translated(1440, 0), reserved, {{1710, 100, 900, 440}}),
+                 QRect(24, 564, 1392, 222));
+#endif
+    }
+
+    void finderGuide()
+    {
+#ifdef Q_OS_MACOS
+        FakeFinderGuide guide;
+        guide.setViewer({0, 0, 1440, 900});
+        guide.finderInFront(true);
+        QVERIFY(!guide.guiding()); // not on the start screen
+        guide.setWatching(true);
+        QVERIFY(guide.guiding()); // Finder was already in front
+        guide.windows = {{270, 100, 900, 440}};
+        QTRY_COMPARE(guide.area(), QRect(24, 564, 1392, 222));
+        guide.windows = {{460, 340, 900, 440}};
+        QTRY_COMPARE(guide.area(), QRect(24, 56, 1392, 260)); // follows the window
+        guide.finderInFront(false);
+        QVERIFY(guide.guiding()); // a click that ends it is not a click on the start screen
+        QTRY_VERIFY(!guide.guiding());
+        guide.finderInFront(true);
+        guide.setWatching(false);
+        QVERIFY(!guide.guiding());
+        const int asked = guide.asked; // how often finderWindows() was called
+        QTest::qWait(500);
+        QCOMPARE(guide.asked, asked); // no polling
+#endif
     }
 
     void rejectNonFiles()
