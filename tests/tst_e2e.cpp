@@ -24,6 +24,30 @@
 #include <QTest>
 #include <QUuid>
 
+#ifdef Q_OS_MACOS
+#include <atomic>
+#include <dirent.h>
+#include <dlfcn.h>
+
+namespace {
+// While set, the first look into any folder waits, as it does while macOS asks the user.
+std::atomic<bool> macosAsks = false;
+std::atomic<int> foldersWaiting = 0;
+}
+
+// Replaces the system call only for the code linked into this test, not for Qt.
+extern "C" DIR *opendir(const char *path)
+{
+    static const auto system = reinterpret_cast<DIR *(*)(const char *)>(dlsym(RTLD_NEXT, "opendir"));
+    if (macosAsks) {
+        ++foldersWaiting;
+        macosAsks.wait(true);
+        --foldersWaiting;
+    }
+    return system(path);
+}
+#endif
+
 namespace {
 #ifdef Q_OS_MACOS
 class FakeDefaultViewer final : public DefaultViewer
@@ -736,6 +760,14 @@ private slots:
         viewer->offerFor(photo);
         QCOMPARE(viewer->offer(), "ask");
         QTRY_VERIFY(settled());
+        QTest::keyClick(window, Qt::Key_Escape); // Closes the question, not ShotView.
+        QVERIFY(viewer->offer().isEmpty() && viewer->requests.isEmpty() && window->isVisible());
+        QCOMPARE(session->fileName(), "IMG_2846.jpg");
+
+        QSettings().setValue("defaultOffers/JPEG", "2026-01-01");
+        viewer = attach();
+        viewer->offerFor(photo);
+        QTRY_VERIFY(settled());
         click("declineDefault");
         QVERIFY(viewer->offer().isEmpty() && viewer->requests.isEmpty() && window->isVisible());
         QCOMPARE(QSettings().value("defaultOffers/JPEG").toString(), "closed");
@@ -779,6 +811,41 @@ private slots:
         QVERIFY(question->property("text").toString().contains("com.hasselblad.3fr-raw-image"));
         QTRY_VERIFY(question->property("contentHeight").toReal() <= question->height()
                     && question->property("contentWidth").toReal() <= question->width());
+    }
+
+    void defaultOfferWaitsForMacOS()
+    {
+        QTemporaryDir folder;
+        for (auto name : {"a.jpg", "b.jpg", "c.jpg"})
+            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), folder.filePath(name)));
+        const auto answer = [] {
+            macosAsks = false;
+            macosAsks.notify_all();
+        };
+        const auto cleanup = qScopeGuard(answer);
+        auto *button = window->findChild<QQuickItem *>("seeTheRest");
+        auto *film = window->findChild<QQuickItem *>("filmstrip");
+        QVERIFY(button && film);
+        QSignalSpy revealed(session.get(), &ViewerSession::folderRevealed);
+        auto *viewer = new FakeDefaultViewer(window);
+        window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
+
+        macosAsks = true;
+        session->openPath(folder.filePath("b.jpg"));
+        QTRY_VERIFY(!session->imageSource().isEmpty());
+        QTest::qWait(2300);
+        QCOMPARE(viewer->offer(), "");
+        QCOMPARE(foldersWaiting.load(), 1);
+        // The rest of the sandbox's behavior stays away.
+        QTest::mouseMove(window, {200, 310}); // Wake the controls, which fade when idle.
+        QTRY_VERIFY(film->isVisible());
+        QVERIFY(film->isVisible() && !button->isVisible() && !session->folderPending());
+
+        answer();
+        QTRY_COMPARE(session->count(), 3);
+        QVERIFY(film->isVisible() && !button->isVisible() && revealed.isEmpty());
+        QTest::qWait(2300);
+        QCOMPARE(viewer->offer(), ""); // The folder was this visit's question.
     }
 
     void seeTheRest()

@@ -58,6 +58,7 @@ class ViewerSession : public QAbstractListModel
     Q_PROPERTY(bool loop READ loop WRITE setLoop NOTIFY preferencesChanged)
     Q_PROPERTY(bool confirmTrash READ confirmTrash WRITE setConfirmTrash NOTIFY preferencesChanged)
     Q_PROPERTY(bool folderPending READ folderPending NOTIFY stateChanged)
+    Q_PROPERTY(bool folderReading READ folderReading NOTIFY stateChanged)
     Q_PROPERTY(bool folderDenied READ folderDenied NOTIFY stateChanged)
     Q_PROPERTY(bool folderAccessAsked READ folderAccessAsked NOTIFY stateChanged)
     Q_PROPERTY(bool reopenLastFolder READ reopenLastFolder WRITE setReopenLastFolder NOTIFY preferencesChanged)
@@ -107,6 +108,8 @@ public:
     bool confirmTrash() const { return m_confirmTrash; }
     // True in the sandbox until the folder's other photos are known, including while macOS asks.
     bool folderPending() const { return m_folderPending; }
+    // True in every copy while a folder is read, including one left behind that macOS still asks about.
+    bool folderReading() const { return m_scansRunning > 0; }
     bool folderDenied() const { return m_folderDenied; }
     Q_INVOKABLE void askForFolder();
     // Stays true until ShotView restarts, so other first-use questions can wait for a later launch.
@@ -214,6 +217,7 @@ private:
     bool m_filmstripOnOpen = true;
     bool m_folderPending = false, m_folderDenied = false, m_folderAsked = false;
     bool m_busy = false, m_full = false, m_zoomed = false;
+    int m_scansRunning = 0;
     quint64 m_profile = 0;
     quint64 m_scan = 0, m_revision = 0, m_sequence = 0;
     std::shared_ptr<DisplayFrame> m_frame = std::make_shared<DisplayFrame>();

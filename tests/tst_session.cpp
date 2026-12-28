@@ -120,6 +120,22 @@ private slots:
         QCOMPARE(session.fileName(), "a.jpg");
     }
 
+    void declinedFolderOutsideTheSandboxOffersNothing()
+    {
+        QTemporaryDir locked;
+        QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), locked.filePath("a.jpg")));
+        const auto all = QFile::permissions(locked.path());
+        QVERIFY(QFile::setPermissions(locked.path(), QFile::ExeOwner));
+        const auto unlock = qScopeGuard([&] { QFile::setPermissions(locked.path(), all); });
+        ViewerSession session;
+        session.openPath(locked.filePath("a.jpg"));
+        QVERIFY(session.folderReading() && !session.folderPending());
+        QTRY_VERIFY(!session.folderReading());
+        QVERIFY(!session.folderDenied() && !session.folderAccessAsked());
+        QCOMPARE(session.count(), 1);
+        QVERIFY(session.error().isEmpty());
+    }
+
     void oneFolderCoversThoseInside()
     {
         qputenv("APP_SANDBOX_CONTAINER_ID", "test");

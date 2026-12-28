@@ -278,6 +278,7 @@ void ViewerSession::scan(bool restoring)
     if (m_folder.isEmpty())
         return;
     m_folderPending = sandboxed() && count() < 2;
+    ++m_scansRunning;
     emit stateChanged();
     struct Scan {
         bool allowed;
@@ -291,13 +292,16 @@ void ViewerSession::scan(bool restoring)
         timer.start();
         const bool allowed = claimFolderAccess(folder);
         // macOS doesn't report its question, but only a person takes this long to answer.
-        const bool asked = sandboxed() && timer.elapsed() > 500;
+        const bool asked = timer.elapsed() > 500;
         return Scan{allowed, asked, allowed ? scanFolder(folder, sort, group, stars, favorites) : QList<Photo>()};
     }).then(this, [this, request, restoring](Scan result) {
+            --m_scansRunning;
             m_folderAsked |= result.asked;
-            if (request != m_scan)
+            if (request != m_scan) {
+                emit stateChanged();
                 return;
-            const bool reveal = result.allowed && (m_folderDenied || result.asked);
+            }
+            const bool reveal = sandboxed() && result.allowed && (m_folderDenied || result.asked);
             m_folderPending = false;
             m_folderDenied = !result.allowed && !restoring;
             const auto announce = qScopeGuard([this, reveal] {
