@@ -41,14 +41,6 @@ std::optional<DefaultViewer::Available> DefaultViewer::availableFormats() const
     return available;
 }
 
-DefaultViewer::DefaultViewer(QObject *parent)
-    : QObject(parent)
-{
-    QSettings settings;
-    m_offered = !settings.value("visitedBefore").toBool();
-    settings.setValue("visitedBefore", true);
-}
-
 bool DefaultViewer::refresh()
 {
     if (busy())

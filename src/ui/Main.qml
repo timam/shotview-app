@@ -1022,7 +1022,7 @@ ApplicationWindow {
             // Preferences puts its own frames in the filmstrip's place.
             shown: !window.grid && window.hasPhoto && !settings.visible && (requested || window.asking || (window.offerStep && !window.zoomed))
             // Places the filmstrip moves aside for a question.
-            property real parted: window.asking ? trashOffer.spread : window.offerStep === "ask" ? 2 : window.offerStep ? 1 : 0
+            property real parted: window.asking ? trashOffer.spread : window.offerStep === "ask" ? defaultOffer.spread : window.offerStep ? 1 : 0
             Behavior on parted {
                 enabled: !window.session.reducedMotion
                 NumberAnimation {
@@ -1277,7 +1277,6 @@ ApplicationWindow {
                 y: (film.visible ? filmFrame.y + film.height / 2 : dock.rowCenter) - height / 2
                 thumbnail: window.session.thumbnail
                 format: window.defaultViewer?.offerFormat ?? ""
-                formats: window.defaultViewer?.formats ?? []
                 step: window.offerStep
                 parted: dock.parted
                 stride: film.stride

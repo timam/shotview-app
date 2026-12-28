@@ -17,8 +17,10 @@ class DefaultViewer : public QObject
     Q_PROPERTY(QString offerFormat READ offerFormat NOTIFY changed)
 
 public:
-    // Counts this launch as a visit.
-    explicit DefaultViewer(QObject *parent = nullptr);
+    explicit DefaultViewer(QObject *parent = nullptr)
+        : QObject(parent)
+    {
+    }
 
     // Formats another app opens, and those ShotView already opens. Both are empty until refresh(),
     // or when macOS could not tell.
@@ -36,10 +38,10 @@ public:
     Q_INVOKABLE void makeDefault(const QString &format);
     // Apple's Preview takes a format back, because macOS has no way to leave one without an app.
     Q_INVOKABLE void giveBack(const QString &format);
-    // Offers the open photo's format, at most once per launch and never on the first one.
+    // Offers the open photo's format, at most once per launch.
     // Without a yes, it returns once, on another day.
     Q_INVOKABLE void offerFor(const QString &photo);
-    // The user may choose another format than the open photo's.
+    // Makes ShotView the default for the offered format.
     Q_INVOKABLE void acceptOffer(const QString &format);
     // The user said not now or ignored the question, or its confirmation has been seen.
     Q_INVOKABLE void closeOffer();
@@ -68,6 +70,5 @@ private:
     QString m_status;
     QString m_offer;
     QString m_offerFormat;
-    // Also true on the first visit, which only looks around.
     bool m_offered = false;
 };

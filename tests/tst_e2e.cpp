@@ -680,26 +680,21 @@ private slots:
         const auto today = QDate::currentDate().toString(Qt::ISODate);
         auto *accept = window->findChild<QQuickItem *>("acceptDefault");
         auto *film = window->findChild<QQuickItem *>("filmstrip");
-        auto *choose = window->findChild<QQuickItem *>("chooseDefault");
-        auto *menu = window->findChild<QObject *>("chooseDefaultMenu");
-        QVERIFY(accept && film && choose && menu);
+        auto *question = window->findChild<QQuickItem *>("defaultQuestion");
+        QVERIFY(accept && film && question);
+        QVERIFY(!window->findChild<QObject *>("chooseDefault")); // Preferences has the other formats.
         const auto settled = [&] { return accept->isVisible() && qFuzzyCompare(accept->parentItem()->opacity(), 1); };
 
         auto *viewer = attach();
-        viewer->offerFor(photo); // The first visit only looks around.
-        viewer->offerFor(photo);
-        QVERIFY(viewer->offer().isEmpty());
-        QSettings().clear();
-        attach(); // A first visit counts even if no question was due in it.
-
-        // A later visit asks once the photo has been open for a moment.
-        viewer = attach();
+        // The first visit asks too, once the photo has been open for a moment.
         open(photo);
         QVERIFY(viewer->offer().isEmpty() && !accept->isVisible());
         QTRY_COMPARE(viewer->offer(), "ask");
         QTRY_VERIFY(settled());
         QVERIFY(film->isVisible()); // The photos stay on both sides.
-        QCOMPARE(choose->property("text").toString(), "JPEG");
+        QCOMPARE(question->property("text").toString(), "ALWAYS OPEN JPEG IN SHOTVIEW?");
+        QCOMPARE(accept->property("text").toString(), "YES");
+        QVERIFY(!accept->hasActiveFocus()); // Unlike the Trash question, it takes no keys.
         QVERIFY(viewer->requests.isEmpty());
         QCOMPARE(QSettings().value("defaultOffers/JPEG").toString(), today);
         if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
@@ -741,13 +736,6 @@ private slots:
         viewer->offerFor(photo);
         QCOMPARE(viewer->offer(), "ask");
         QTRY_VERIFY(settled());
-        // Another format can be chosen instead.
-        click("chooseDefault");
-        QTRY_VERIFY(menu->property("opened").toBool());
-        QVERIFY(!window->grabWindow().isNull());
-        click("chooseDefaultOption1");
-        QTRY_VERIFY(!menu->property("visible").toBool());
-        QCOMPARE(choose->property("text").toString(), "PNG");
         click("declineDefault");
         QVERIFY(viewer->offer().isEmpty() && viewer->requests.isEmpty() && window->isVisible());
         QCOMPARE(QSettings().value("defaultOffers/JPEG").toString(), "closed");
@@ -775,6 +763,22 @@ private slots:
         viewer = attach();
         viewer->offerFor("clip.mov");
         QVERIFY(viewer->offer().isEmpty());
+
+        // The longest name a format can have, its identifier, shrinks to fit a narrow window.
+        QSettings().clear();
+        desktop.reset(); // It would fill the screen again.
+        const auto size = window->size();
+        const auto restore = qScopeGuard([&] { window->setGeometry({{}, size}); });
+        window->setGeometry({{}, QSize(900, 600)});
+        QTRY_COMPARE(window->size(), QSize(900, 600));
+        viewer = attach();
+        viewer->known = {{"com.hasselblad.3fr-raw-image", "public.jpeg"}};
+        viewer->remaining = viewer->known;
+        viewer->offerFor(photo);
+        QTRY_VERIFY(settled());
+        QVERIFY(question->property("text").toString().contains("com.hasselblad.3fr-raw-image"));
+        QTRY_VERIFY(question->property("contentHeight").toReal() <= question->height()
+                    && question->property("contentWidth").toReal() <= question->width());
     }
 
     void seeTheRest()
@@ -797,7 +801,6 @@ private slots:
         QVERIFY(session->error().isEmpty());
         QVERIFY(asked.isEmpty()); // Nothing opens by itself.
         // The default viewer question waits for a visit with a filmstrip.
-        QSettings().setValue("visitedBefore", true);
         auto *early = new FakeDefaultViewer(window);
         window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(early));
         QTest::qWait(2300);
@@ -840,7 +843,6 @@ private slots:
 
         // The folder window was this visit's question.
         auto *viewer = new FakeDefaultViewer(window);
-        QSettings().setValue("visitedBefore", true);
         window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
         QTest::qWait(2300);
         QVERIFY(viewer->offer().isEmpty());
