@@ -4,6 +4,7 @@
 #include "platform/singleinstance.h"
 #ifdef Q_OS_MACOS
 #include "platform/macos/defaultviewer.h"
+#include "platform/macos/finderguide.h"
 #include "platform/macos/openin.h"
 #include "platform/macos/preferencesname.h"
 #endif
@@ -75,6 +76,8 @@ int main(int argc, char **argv)
     properties.insert("defaultViewer", QVariant::fromValue(&defaultViewer));
     OpenIn openIn;
     properties.insert("openIn", QVariant::fromValue(&openIn));
+    FinderGuide finderGuide;
+    properties.insert("finderGuide", QVariant::fromValue(&finderGuide));
 #endif
     QQmlApplicationEngine engine;
     engine.addImageProvider("photos", session.imageProvider());

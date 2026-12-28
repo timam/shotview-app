@@ -64,7 +64,7 @@ private:
 // The symbol on an app's icon in white, without the icon's own background, filling the size.
 QImage whiteIcon(const QImage &icon, int size);
 
-// Gives the white icon for an app's bundle ID.
+// Gives the white icon for an app's bundle ID, or the icon in its own colors for color/<bundle ID>.
 class AppIconProvider final : public QQuickImageProvider
 {
 public:

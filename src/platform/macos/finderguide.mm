@@ -38,6 +38,7 @@ QRect FinderGuide::freeArea(const QRect &viewer, const QMargins &reserved, const
 {
     const QRect free = viewer.marginsRemoved(reserved);
     QRect taken;
+    // shortcut: windows are united into one box, subtract them one by one if scattered windows leave no room
     for (const auto &window : windows) {
         if (window.intersects(free))
             taken |= window;

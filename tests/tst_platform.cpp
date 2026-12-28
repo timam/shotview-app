@@ -3,11 +3,9 @@
 #endif
 
 #include "platform/desktop.h"
-#ifdef Q_OS_MACOS
-#include "platform/macos/finderguide.h"
-#endif
 #include "platform/singleinstance.h"
 #include "platform/trash.h"
+#include "viewerfixture.h"
 
 #include <QFileInfo>
 #include <QFileOpenEvent>
@@ -19,25 +17,6 @@
 
 #include <chrono>
 #include <future>
-
-#ifdef Q_OS_MACOS
-class FakeFinderGuide : public FinderGuide
-{
-public:
-    FakeFinderGuide() : FinderGuide(nullptr, false) {}
-    using FinderGuide::finderInFront;
-    QList<QRect> windows;
-    mutable int asked = 0;
-
-protected:
-    QList<QRect> finderWindows() const override
-    {
-        ++asked;
-        return windows;
-    }
-    QMargins reserved() const override { return {0, 32, 0, 90}; }
-};
-#endif
 
 class PlatformTest : public QObject
 {
@@ -182,6 +161,8 @@ private slots:
         // A viewer on a second display answers in its own coordinates.
         QCOMPARE(FinderGuide::freeArea(viewer.translated(1440, 0), reserved, {{1710, 100, 900, 440}}),
                  QRect(24, 564, 1392, 222));
+#else
+        QSKIP("macOS only");
 #endif
     }
 
@@ -207,6 +188,8 @@ private slots:
         const int asked = guide.asked; // how often finderWindows() was called
         QTest::qWait(500);
         QCOMPARE(guide.asked, asked); // no polling
+#else
+        QSKIP("macOS only");
 #endif
     }
 

@@ -11,6 +11,7 @@ ApplicationWindow {
     required property var session
     property var defaultViewer: null
     property var openIn: null
+    property var finderGuide: null
     readonly property string offerStep: photo.visible && !session.playing ? defaultViewer?.offer ?? "" : ""
     readonly property bool nativeMenus: Qt.platform.os === "osx"
     // Play, share, star, × and the step arrows are drawn to one 20-unit box, so one size matches all.
@@ -232,6 +233,20 @@ ApplicationWindow {
         when: !!window.openIn
     }
 
+    Binding {
+        target: window.finderGuide
+        property: "watching"
+        value: emptyViewer.visible && !window.modalOpen
+        when: !!window.finderGuide
+    }
+
+    Binding {
+        target: window.finderGuide
+        property: "viewer"
+        value: Qt.rect(window.x, window.y, window.width, window.height)
+        when: !!window.finderGuide
+    }
+
     Connections {
         target: window.openIn
         function onChosen(id) {
@@ -257,6 +272,7 @@ ApplicationWindow {
 
     Dialogs.FileDialog {
         id: files
+        objectName: "openPhotoDialog"
         title: qsTr("Open photo")
         onAccepted: {
             window.session.openUrl(selectedFile);
@@ -715,6 +731,7 @@ ApplicationWindow {
             menuInset: view.nativeMenuInset
             wordless: settings.visible
             dropping: drop.containsDrag
+            guide: window.finderGuide
             animate: !window.session.reducedMotion
             onOpenRequested: window.openPhoto()
         }
@@ -960,8 +977,8 @@ ApplicationWindow {
         // macOS has no viewer header, so favorite and close sit below where the menu bar appears.
         Bar {
             id: closeBar
-            // Preferences and the details have their own ×.
-            shown: window.nativeMenus && requested && !settings.visible && !window.infoShown
+            // Preferences and the details have their own ×. Beside Finder, a click only comes back.
+            shown: window.nativeMenus && requested && !settings.visible && !window.infoShown && !emptyViewer.guiding
             x: parent.width - width - window.edge + 9
             y: Math.max(view.nativeMenuInset, 28) + 6
             width: closeRow.width
@@ -1366,6 +1383,9 @@ ApplicationWindow {
             onEntered: drag => drag.accepted = drag.hasUrls
             onDropped: drop => {
                 if (drop.hasUrls) {
+                    // Finder is still in front, and the photo would open behind it.
+                    window.raise();
+                    window.requestActivate();
                     window.session.openUrl(drop.urls[0]);
                     drop.acceptProposedAction();
                 }

@@ -2,10 +2,31 @@
 
 #include "app/viewersession.h"
 #ifdef Q_OS_MACOS
+#include "platform/macos/finderguide.h"
 #include "platform/macos/openin.h"
 #endif
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+
+#ifdef Q_OS_MACOS
+// Says where Finder's windows are, without the real Finder or screen.
+class FakeFinderGuide : public FinderGuide
+{
+public:
+    explicit FakeFinderGuide(QObject *parent = nullptr) : FinderGuide(parent, false) {}
+    using FinderGuide::finderInFront;
+    QList<QRect> windows;
+    mutable int asked = 0;
+
+protected:
+    QList<QRect> finderWindows() const override
+    {
+        ++asked;
+        return windows;
+    }
+    QMargins reserved() const override { return {0, 32, 0, 90}; }
+};
+#endif
 
 inline QQuickWindow *loadViewer(QQmlApplicationEngine &engine, ViewerSession &session)
 {

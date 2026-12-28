@@ -390,6 +390,25 @@ private slots:
         QCOMPARE(whiteIcon({}, 40).size(), QSize(40, 40));
     }
 
+    void appIconColors()
+    {
+        AppIconProvider provider;
+        const auto colored = [&](const QString &id) {
+            const auto icon = provider.requestImage(id, nullptr, {40, 40}).convertToFormat(QImage::Format_ARGB32);
+            int count = 0;
+            for (int y = 0; y < icon.height(); ++y) {
+                for (int x = 0; x < icon.width(); ++x) {
+                    const auto color = icon.pixelColor(x, y);
+                    count += color.alpha() > 200 && color.saturation() > 60;
+                }
+            }
+            return icon.size() == QSize(40, 40) ? count : -1;
+        };
+        QVERIFY(colored("color/com.apple.finder") > 100);
+        QCOMPARE(colored("com.apple.finder"), 0);
+        QCOMPARE(colored("color/test.missing"), 0);
+    }
+
     void openingScreen()
     {
         auto *viewer = new FakeDefaultViewer(window);
@@ -479,6 +498,168 @@ private slots:
         const auto *film = window->findChild<QQuickItem *>("filmstrip");
         QCOMPARE(panel->property("row").toReal(), row);
         QVERIFY(qAbs(film->mapRectToScene(film->boundingRect()).center().y() - row) < 1);
+    }
+
+    void leadToFinder_data()
+    {
+        QTest::addColumn<QSize>("size");
+        QTest::addColumn<QList<QRect>>("places");
+        // Finder's window with the free area below, above, left and right of it.
+        QTest::newRow("1440x900") << QSize(1440, 900)
+            << QList<QRect>{{270, 100, 900, 440}, {460, 340, 900, 440}, {520, 50, 880, 730}, {40, 50, 880, 730}};
+        QTest::newRow("1728x1117") << QSize(1728, 1117)
+            << QList<QRect>{{400, 120, 920, 560}, {500, 430, 920, 560}, {640, 60, 1060, 940}};
+        QTest::newRow("900x600") << QSize(900, 600)
+            << QList<QRect>{{150, 50, 600, 260}, {200, 230, 600, 270}, {380, 40, 500, 460}};
+    }
+
+    void leadToFinder()
+    {
+        QFETCH(QSize, size);
+        QFETCH(QList<QRect>, places);
+        desktop.reset(); // It would fill the screen again.
+        window->setGeometry({{30, 20}, size});
+        QTRY_COMPARE(window->size(), size);
+        const auto item = [&](const char *name) { return window->findChild<QQuickItem *>(name); };
+        const auto text = [&](const char *name) { return item(name)->property("text").toString(); };
+        // Where the letters are, not the whole room a text may fill.
+        const auto painted = [&](const char *name) {
+            return item(name)->mapRectToScene(item(name)->boundingRect());
+        };
+        const auto capture = [&](const QString &name) {
+            if (!qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"))
+                return;
+            QTest::qWait(1100);
+            QVERIFY(window->grabWindow().save(QString("finder-%1-%2.png").arg(QTest::currentDataTag(), name)));
+        };
+        for (const auto *name : {"finderLine", "finderWords", "finderOther", "finderCatcher", "dropFrame"})
+            QVERIFY2(item(name), name);
+        QTest::mouseMove(window, {5, 5});
+
+        // Without a guide, as on Windows, the words are OR DROP ONE.
+        QTRY_VERIFY(item("openPhoto")->isVisible());
+        QVERIFY(!item("finderLine")->isVisible());
+        QVERIFY(item("dropLine")->isVisible());
+        auto *guide = new FakeFinderGuide(window);
+        window->setProperty("finderGuide", QVariant::fromValue<QObject *>(guide));
+        QTRY_VERIFY(guide->watching());
+        QCOMPARE(guide->viewer(), window->geometry());
+        QVERIFY(item("finderLine")->isVisible());
+        QVERIFY(!item("dropLine")->isVisible());
+        const auto rest = painted("openPhoto");
+        QVERIFY(qAbs(painted("finderLine").center().x() - rest.center().x()) < 1);
+        QVERIFY(qAbs(painted("finderLine").center().y() - rest.y() - rest.height() * .636) < 1);
+        capture("start");
+
+        // It is no control: it takes no focus, and a click on it is a click on the landscape.
+        QVERIFY(!item("finderLine")->activeFocusOnTab());
+        QSignalSpy opens(item("openPhoto"), SIGNAL(clicked()));
+        click("finderLine");
+        QCOMPARE(opens.count(), 1);
+        QTRY_VERIFY(!guide->watching()); // The chooser is open.
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("openPhotoDialog"), "close"));
+        QTRY_VERIFY(guide->watching());
+
+        QMimeData data;
+        data.setUrls({QUrl::fromLocalFile(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"))});
+        const auto hold = [&](const QMimeData &photo) {
+            QDragEnterEvent enter(QPoint(30, 300), Qt::CopyAction, &photo, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(window, &enter);
+        };
+        const auto leave = [&] {
+            QDragLeaveEvent leave;
+            QCoreApplication::sendEvent(window, &leave);
+        };
+
+        // The words stand clear of Finder's window, the menu bar and the Dock, wherever it is.
+        const char *names[] = {"below", "above", "left", "right"};
+        for (int i = 0; i < places.size(); ++i) {
+            const auto finder = places[i];
+            guide->windows = {finder.translated(window->position())};
+            guide->finderInFront(true);
+            if (i == 0 && !session->reducedMotion())
+                QVERIFY(item("finderWords")->parentItem()->opacity() < 1); // They fade in.
+            QTRY_COMPARE(guide->area(), FinderGuide::freeArea({{}, size}, {0, 32, 0, 90}, {finder}));
+            QTRY_VERIFY(item("finderWords")->isVisible());
+            QCOMPARE(text("finderWords"), "DRAG YOUR PHOTO HERE");
+            // In a narrow place it takes two rows.
+            QTRY_COMPARE(text("finderOther").replace('\n', ' '), "OR RIGHT-CLICK › OPEN WITH › SHOTVIEW");
+            QCOMPARE(text("finderOther").contains('\n'), guide->area().width() < 380);
+            QVERIFY(!item("finderLine")->isVisible());
+            // The raised style adds a pixel around the letters.
+            const auto free = QRectF(guide->area()).adjusted(-1, -1, 1, 1);
+            const auto both = [&] { return painted("finderWords").united(painted("finderOther")); };
+            QTRY_VERIFY(free.contains(both()));
+            QVERIFY(qAbs(both().center().x() - free.center().x()) < 1);
+            QVERIFY(qAbs(both().center().y() - free.center().y()) < 20);
+            QVERIFY(painted("finderOther").top() > painted("finderWords").bottom() - 2);
+            QTRY_COMPARE(item("finderWords")->parentItem()->opacity(), 1);
+            // The landscape fills the screen.
+            QTRY_COMPARE(item("openPhoto")->size(), QSizeF(window->size()));
+            capture(names[i]);
+            hold(data);
+            QTRY_COMPARE(text("finderWords"), "DROP TO OPEN");
+            QVERIFY(!item("finderOther")->isVisible() && item("dropFrame")->isVisible());
+            QTRY_VERIFY(free.contains(painted("finderWords")));
+            capture(QString("held-") + names[i]);
+            leave();
+            QTRY_VERIFY(!item("dropFrame")->isVisible());
+        }
+
+        // No room: no words. A held photo still shows where it can go.
+        guide->windows = {QRect({10, 34}, size - QSize(20, 130)).translated(window->position())};
+        QTRY_VERIFY(!item("finderWords")->isVisible());
+        QVERIFY(!item("finderOther")->isVisible());
+        hold(data);
+        QTRY_VERIFY(item("dropFrame")->isVisible());
+        QVERIFY(!item("finderWords")->isVisible());
+        capture("held-no-room");
+        leave();
+
+        // A click comes back. It opens nothing and closes nothing, even where the × was.
+        QSignalSpy closed(session.get(), &ViewerSession::closeRequested);
+        opens.clear();
+        auto *close = item("closeButton");
+        QTRY_VERIFY(!close->isVisible());
+        for (const auto &point : {QPoint(40, size.height() - 40), QPoint(size.width() / 2, size.height() / 2),
+                                  close->mapToScene(close->boundingRect().center()).toPoint()})
+            QTest::mouseClick(window, Qt::LeftButton, {}, point);
+        QCOMPARE(opens.count(), 0);
+        QVERIFY(!window->property("modalOpen").toBool());
+        QCOMPARE(closed.count(), 0);
+        guide->finderInFront(false);
+        QTRY_VERIFY(item("finderLine")->isVisible());
+        QVERIFY(!item("finderCatcher")->isVisible());
+        QTRY_COMPARE(painted("openPhoto"), rest);
+
+        // Preferences or a photo: no guide.
+        QVERIFY(QMetaObject::invokeMethod(window, "showSettings"));
+        QTRY_VERIFY(!guide->watching());
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("settings"), "close"));
+        QTRY_VERIFY(guide->watching());
+
+        // Only a photo file opens.
+        const auto drop = [&](const QMimeData &photo) {
+            hold(photo);
+            if (QGuiApplication::platformName() == "offscreen")
+                QTest::ignoreMessage(QtWarningMsg, "This plugin does not support raise()");
+            QDropEvent event(QPointF(30, 300), Qt::CopyAction, &photo, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(window, &event);
+        };
+        QMimeData link;
+        link.setUrls({QUrl("https://example.invalid/photo.jpg")});
+        drop(link);
+        QCOMPARE(session->error(), "That isn’t a photo file");
+        QVERIFY(guide->watching());
+        // ShotView comes to the front with the photo, or Finder would cover it.
+        QWindow finder;
+        finder.show();
+        finder.requestActivate();
+        QTRY_VERIFY(!window->isActive());
+        drop(data);
+        QTRY_VERIFY(window->isActive());
+        QTRY_VERIFY(!session->path().isEmpty());
+        QTRY_VERIFY(!guide->watching());
     }
 
     void offerDefaultQuietly()

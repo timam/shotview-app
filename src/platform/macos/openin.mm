@@ -301,10 +301,12 @@ QImage whiteIcon(const QImage &icon, int size)
 QImage AppIconProvider::requestImage(const QString &id, QSize *size, const QSize &requestedSize)
 {
     constexpr int side = 256;
+    constexpr QLatin1StringView colorPrefix("color/");
+    const bool color = id.startsWith(colorPrefix);
     QImage icon(side, side, QImage::Format_ARGB32_Premultiplied);
     icon.fill(Qt::transparent);
     @autoreleasepool {
-        if (NSURL *app = applicationUrl(id)) {
+        if (NSURL *app = applicationUrl(color ? id.sliced(colorPrefix.size()) : id)) {
             const auto space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
             const auto context = CGBitmapContextCreate(icon.bits(), side, side, 8, icon.bytesPerLine(), space,
                 kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Host);
@@ -320,8 +322,10 @@ QImage AppIconProvider::requestImage(const QString &id, QSize *size, const QSize
             }
         }
     }
-    const auto white = whiteIcon(icon, requestedSize.width() > 0 ? requestedSize.width() : 40);
+    const int width = requestedSize.width() > 0 ? requestedSize.width() : 40;
+    const auto result = color ? icon.scaled(width, width, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                              : whiteIcon(icon, width);
     if (size)
-        *size = white.size();
-    return white;
+        *size = result.size();
+    return result;
 }

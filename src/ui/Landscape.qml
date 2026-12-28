@@ -30,7 +30,8 @@ Item {
         id: picture
         anchors.fill: parent
         source: landscape.photo
-        sourceSize.width: Math.min(2000, Math.ceil(width * Screen.devicePixelRatio))
+        // Enough for the whole screen, so that it isn't read again while it grows.
+        sourceSize.width: Math.min(2000, Math.ceil(Screen.width * Screen.devicePixelRatio))
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
     }
@@ -72,8 +73,10 @@ Item {
             context.restore();
         }
 
+        // The photo loses as much at the top as at the bottom when it fills a wider screen.
+        y: (parent.height - parent.width / 1.5) / 2
         width: parent.width
-        height: parent.height * .8
+        height: width / 1.5 * .8
         opacity: landscape.wordless ? 0 : 1
         Behavior on opacity {
             enabled: landscape.animate
