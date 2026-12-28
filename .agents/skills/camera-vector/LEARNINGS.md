@@ -963,3 +963,26 @@ Outcome: the Sony manifest covers all 342 catalog models. This supersedes the bl
 - "Assumed" means no Flickr card for that model was found, even at family level. The others rest on searches for the model returning family-named cards; the photo does not prove which model took it. Each study `evidence.json` records this in `match_basis`. Replace any of these if an exact card appears.
 - The compact artwork does not resemble several of these bodies, notably F505V, CD1000, FD-91 and FD-95. When exact cards were found for F505, FD-87 and FD-90 they showed the generic SLR-shaped icon instead, so family matches may differ from what an exact card would show.
 - Finding references: searching for the way a card might phrase the model ("Mavica FD-90", "Cybershot DSC-F505") found exact cards that EXIF-style searches had missed.
+
+## 2026-12-28 — Nikon: four new illustrations, six models recorded
+
+Outcome: Nikon had no illustrations. Four were drawn and saved in `assets/cameras/nikon/`; two models reuse Sony SVGs. 6 of 306 catalog models are recorded in `model-illustrations.json`, each with its own labeled card. None is pixel-identical. The manifest is not consumed by the app, and usage rights remain unresolved.
+
+| Model | Flickr card | SVG | Foreground IoU | RGBA pixels that differ |
+|---|---|---|---|---|
+| z9 | Nikon Z 9, https://www.flickr.com/photos/136284852@N05/52619049007/ | `z9.svg` | 84.62% | 8,650 / 41,616 |
+| d750 | Nikon D750, https://www.flickr.com/photos/42226350@N05/55730251251/ | `d750.svg` | 85.35% | 6,080 / 33,330 |
+| df | Nikon Df, https://www.flickr.com/photos/44116118@N00/32402995398/ | `df.svg` | 85.54% | 8,836 / 31,557 |
+| coolpix-p900 | Nikon Coolpix P900, https://www.flickr.com/photos/160128092@N05/55720410041/ | `coolpix-p900.svg` | 85.16% | 5,679 / 30,704 |
+| z6-ii | Nikon Z 6_2, https://www.flickr.com/photos/71424259@N03/55728707785/ | `../sony/a6600.svg` | 89.23% | 5,505 |
+| coolpix-p1100 | Nikon CORPORATION COOLPIX P1100, https://www.flickr.com/photos/202377062@N03/55724606212/ | `../sony/cyber-shot-dsc-w800.svg` | 84.52% | 4,941 |
+
+- Flickr picks the illustration with name rules in its public `exif-camera-map` script, not per model. The first match wins, tested on the displayed camera name. Nikon rules, in order: `Nikon CoolPix` → NikonCoolPix4600; `Nikon DF` → NikonDF; `Nikon D[1-5][a-z]?$` → NikonD3-4-5; `Nikon D` → NikonD100; `Nikon Z 9` → NikonD3-4-5. With no match the camera type decides (Mirrorless → PanasonicLumixGF1, Point and Shoot → CanonPowerShotSD100), otherwise `generic`. Read these rules before searching for references: they show how many distinct drawings a manufacturer needs.
+- Eight live Nikon cards agreed with the rules, including D6 → NikonD100 and Coolpix P510 → NikonCoolPix4600, which were checked but not captured or recorded.
+- The displayed name matters: "Nikon CORPORATION COOLPIX P1100" misses the Coolpix rule and shows `generic`. Newer Coolpix models may do the same, so a catalog name alone does not settle them.
+- The asset name is in the inline `--camera-illustration` style of `span.ui-illustration-camera`. It is filled in by script, so it is absent from the page source.
+- Camera Finder pages list some photos taken with other cameras: the D5 page led to a D6 and the Coolpix A page to a Canon EOS R5.
+- The database photos established each model's features. The final geometry was fitted to the Flickr captures, so these are close reconstructions. The Coolpix P900 is a bridge camera and does not resemble its compact Flickr drawing.
+- Scan with the crop from `find_camera_icon.py`. A wider manual crop scored the same two reused SVGs under 12% instead of 89.23% and 84.52%.
+- Qt's SVG renderer did not draw lens teeth given as `pathLength` with dashes. Dash lengths computed from the ellipse perimeter worked.
+- A short search over offset, stroke width and tooth position added up to 3.4 points. It also left the Df's teeth detached from the ring, visible only in the enlarged render: inspect that after any automatic tuning.
