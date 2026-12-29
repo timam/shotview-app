@@ -742,6 +742,7 @@ ApplicationWindow {
             anchors.fill: parent
             menuInset: view.nativeMenuInset
             wordless: settings.visible
+            covered: window.modalOpen
             dropping: drop.containsDrag
             session: window.session
             guide: window.finderGuide
@@ -1371,7 +1372,7 @@ ApplicationWindow {
             action: window.session.errorAction
             animate: !window.session.reducedMotion
             anchors.horizontalCenter: parent.horizontalCenter
-            y: Math.max(10, (emptyViewer.stripShown ? emptyViewer.stripCenter - 16 : stage.height - view.dockHeight) - 24 - height)
+            y: Math.max(10, (emptyViewer.stripShown ? emptyViewer.stripTop : stage.height - view.dockHeight) - 24 - height)
             onActed: window.session.resolveError()
             onDismissed: window.session.clearError()
 

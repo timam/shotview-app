@@ -9,6 +9,16 @@ ViewerOverlay {
 
     // Lights the bar.
     required property string photo
+    // The strip may show soon, so its pictures load. They stay until it has faded out.
+    required property bool offered
+    readonly property bool loaded: offered || visible
+    readonly property bool ready: {
+        for (let i = 0; i < photos.count; ++i) {
+            if ((photos.itemAt(i) as Image)?.status !== Image.Ready)
+                return false;
+        }
+        return bar.ready;
+    }
     // From 1 to lessons, or 0 at the start.
     required property int lesson
     required property int lessons
@@ -29,6 +39,8 @@ ViewerOverlay {
     // The button that had the keyboard has nowhere to go any more.
     signal focusLeft
 
+    // The strip is a little higher, for the arrows.
+    readonly property int barHeight: 32
     readonly property int barWidth: Math.min(384, room - 48)
     readonly property int stride: 56
     // Photos on each side of the bar.
@@ -110,7 +122,7 @@ ViewerOverlay {
 
         anchors.centerIn: parent
         width: strip.filmWidth
-        height: 32
+        height: strip.barHeight
         clip: true
         opacity: strip.step === "waiting" ? 0 : 1
         Behavior on opacity {
@@ -130,9 +142,9 @@ ViewerOverlay {
                 objectName: "tourPhoto"
                 x: film.width / 2 + film.center(place) - width / 2
                 width: 48
-                height: 32
+                height: film.height
                 opacity: .8
-                source: "scenes/tour/" + modelData + ".jpg"
+                source: strip.loaded ? "scenes/tour/" + modelData + ".jpg" : ""
                 fillMode: Image.PreserveAspectCrop
                 mipmap: true
                 asynchronous: true
@@ -149,8 +161,8 @@ ViewerOverlay {
         objectName: "tourFrame"
         anchors.centerIn: parent
         width: strip.barWidth
-        height: 32
-        photo: strip.photo
+        height: strip.barHeight
+        photo: strip.loaded ? strip.photo : ""
         // The blue middle of the sky.
         stride: 700
         slot: .21

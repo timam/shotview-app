@@ -780,10 +780,35 @@ private slots:
         QCOMPARE(lesson(), 0);
         QVERIFY(!shown("tourBar"));
 
+        // The strip's pictures load only for the strip, and before it shows.
+        auto *frame = window->findChild<QQuickItem *>("tourFrame");
+        QList<QQuickItem *> pictures{frame->childItems().constFirst()};
+        for (auto *photo : window->findChild<QQuickItem *>("tourFilm")->childItems()) {
+            if (photo->objectName() == "tourPhoto")
+                pictures += photo;
+        }
+        QCOMPARE(pictures.size(), 12);
+        const auto withSource = [&] {
+            return std::ranges::count_if(pictures, [](auto *picture) {
+                return !picture->property("source").toUrl().isEmpty();
+            });
+        };
+        QCOMPARE(withSource(), 0);
+        QList<qsizetype> readyAtShow;
+        auto *strip = frame->parentItem();
+        connect(strip, &QQuickItem::enabledChanged, strip, [&, strip] {
+            if (strip->isEnabled())
+                readyAtShow += std::ranges::count_if(pictures, [](auto *picture) {
+                    return picture->property("status").toInt() == 1; // Image.Ready
+                });
+        });
+        const auto unwatch = qScopeGuard([&] { strip->disconnect(strip); });
+
         auto *guide = new FakeFinderGuide(window);
         window->setProperty("finderGuide", QVariant::fromValue<QObject *>(guide));
         QTRY_VERIFY(guide->watching());
         QTRY_COMPARE(text("tourBar"), "START THE TOUR");
+        QCOMPARE(readyAtShow, QList<qsizetype>{12});
         QVERIFY(!shown("dropLine"));
         QVERIFY(!shown("tourPrevious")->isEnabled() && shown("tourNext")->isEnabled());
         QVERIFY(!session->touring());
@@ -973,8 +998,11 @@ private slots:
         QCOMPARE(lesson(), 0);
         QVERIFY(!session->touring() && !session->tourOffered());
         QCOMPARE(window->findChild<QQuickItem *>("tourStep")->property("text").toString(), "TOUR 3 OF 6");
+        if (!session->reducedMotion())
+            QCOMPARE(withSource(), 12); // It fades out with its pictures.
         for (const auto *name : {"tourBar", "tourClose", "tourPrevious", "tourNext", "tourPhoto"})
             QTRY_VERIFY2(!shown(name), name);
+        QCOMPARE(withSource(), 0);
         QTest::keyClick(window, Qt::Key_Right);
         QCOMPARE(lesson(), 0);
         QTest::keyClick(window, Qt::Key_Escape); // The keys still reach the viewer.
@@ -1049,6 +1077,19 @@ private slots:
         guide->readReserved();
         QTRY_COMPARE(place("tourFrame").center().y(), 754);
 
+        // A Dock that changed while the tour hid it is read when the tour ends.
+        guide->hidden = true;
+        guide->margins = {80, 32, 0, 0};
+        go(2);
+        QTest::qWait(50);
+        QCOMPARE(QRectF(guide->room()), QRectF({}, screen).marginsRemoved({0, 32, 0, 90}));
+        guide->hidden = false;
+        go(0);
+        QTRY_COMPARE(QRectF(guide->room()), QRectF({}, screen).marginsRemoved({80, 32, 0, 0}));
+        guide->margins = {0, 32, 0, 90};
+        guide->readReserved();
+        QTRY_COMPARE(place("tourFrame").center().y(), 754);
+
         // What isn't a photo leaves the tour alone. Its message doesn't cover the strip.
         go(2);
         QFile notes(dir.filePath("notes.txt"));
@@ -1077,6 +1118,7 @@ private slots:
         open(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"));
         QCOMPARE(lesson(), 0);
         QVERIFY(!shown("tourBar") && !shown("openPhoto"));
+        QCOMPARE(withSource(), 0);
         QVERIFY(!menu->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(empty, "startTour"));
         QCOMPARE(lesson(), 0);
@@ -1140,12 +1182,11 @@ private slots:
         // Shown again, a lesson starts over.
         if (!session->reducedMotion()) {
             go(1);
-            QTRY_VERIFY(on().constFirst()->property("time").toReal() > .05);
+            at(.9);
             go(2);
             go(1);
-            QVERIFY(on().constFirst()->property("time").toReal() < .03);
+            QCOMPARE(on().constFirst()->property("time").toReal(), 0); // The clock can't tick before events run.
             QTRY_VERIFY(on().constFirst()->property("time").toReal() > 0);
-            QVERIFY(on().constFirst()->property("time").toReal() < .05);
         }
 
         // It waits behind Preferences, behind other apps and while a photo is held over it.
@@ -1170,6 +1211,15 @@ private slots:
             QTRY_VERIFY(!waits());
             QCOMPARE(on().constFirst(), lesson);
             QVERIFY(time() > left);
+            // Behind a panel that leaves the landscape on show too.
+            auto *chooser = window->findChild<QObject *>("openPhotoDialog");
+            QVERIFY(QMetaObject::invokeMethod(window, "openPhoto"));
+            QTRY_VERIFY(chooser->property("visible").toBool());
+            QVERIFY(shown("lesson") && window->isActive());
+            QVERIFY(waits());
+            QVERIFY(QMetaObject::invokeMethod(chooser, "close"));
+            window->requestActivate(); // The test's own dialog doesn't give it back.
+            QTRY_VERIFY(!waits());
             {
                 QWindow other;
                 other.show();

@@ -36,6 +36,10 @@ public:
     QRect area() const { return m_area; }
     QRect room() const { return m_viewer.marginsRemoved(m_reserved).translated(-m_viewer.topLeft()); }
 
+public slots:
+    // Reads reserved() after this turn, in which the Dock may still come back.
+    void readReserved();
+
 signals:
     void changed();
 
@@ -44,8 +48,6 @@ protected:
     // The menu bar and the Dock. Nothing when the viewer is on no screen.
     virtual std::optional<QMargins> reserved() const;
     virtual bool dockHidden() const;              // by ShotView
-    // Reads reserved() after this turn, in which the Dock may still come back.
-    void readReserved();
     void finderInFront(bool front);               // called by the NSWorkspace observer
 
 private:

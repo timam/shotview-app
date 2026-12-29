@@ -15,6 +15,8 @@ Item {
     required property int menuInset
     // Leaves only the landscape, behind Preferences.
     required property bool wordless
+    // A panel or a question is open over it.
+    required property bool covered
     property bool dropping: false
     // Finds the room beside Finder's windows. Null where ShotView doesn't lead to Finder and has no tour.
     property var guide: null
@@ -23,6 +25,7 @@ Item {
     // The window without the Dock and the menu bar.
     readonly property rect room: guide?.room ?? Qt.rect(0, 0, width, height)
     readonly property real stripCenter: room.y + room.height - 56
+    readonly property real stripTop: stripCenter - strip.barHeight / 2
     // The landscape's place on the start screen, above the filmstrip.
     readonly property rect stand: {
         if (!guide)
@@ -158,8 +161,11 @@ Item {
     Connections {
         target: empty.session
         function onTouringChanged() {
-            if (!empty.session.touring)
-                empty.endTour();
+            if (empty.session.touring)
+                return;
+            empty.endTour();
+            // The Dock may have changed while the tour hid it.
+            empty.guide?.readReserved();
         }
     }
 
@@ -174,11 +180,6 @@ Item {
         styleColor: "#99090a10"
         font.family: empty.typeface
         font.letterSpacing: 3
-    }
-
-    component StartLine: Words {
-        font.pixelSize: Math.max(11, 15 * landscape.width / 1080)
-        font.weight: Font.DemiBold
     }
 
     Viewport {
@@ -256,12 +257,14 @@ Item {
                     }
                 }
             }
-            StartLine {
+            Words {
                 objectName: "dropLine"
                 y: parent.height * .88
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: !empty.guide && !empty.dropping && !empty.wordless
                 text: qsTr("OR DROP ONE")
+                font.pixelSize: Math.max(11, 15 * landscape.width / 1080)
+                font.weight: Font.DemiBold
             }
             Rectangle {
                 visible: landscape.visualFocus && !empty.guiding
@@ -280,7 +283,8 @@ Item {
         id: strip
         x: Math.round(empty.room.x + (empty.room.width - width) / 2)
         y: empty.stripCenter - height / 2
-        shown: scene.ready && !!empty.guide && !empty.guiding && !empty.wordless && empty.session.tourOffered
+        offered: empty.visible && !!empty.guide && empty.session.tourOffered
+        shown: offered && scene.ready && !empty.guiding && !empty.wordless && ready
         animate: empty.animate
         photo: empty.photo
         lesson: 0
@@ -310,7 +314,7 @@ Item {
     }
 
     // Only a picture: clicks reach what is behind it.
-    readonly property bool unseen: !Window.active || !picture.visible || wordless
+    readonly property bool unseen: !Window.active || !picture.visible || covered
     component Open: LessonOpen {
         animate: empty.animate
         paused: empty.unseen
