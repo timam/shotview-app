@@ -602,6 +602,14 @@ private slots:
         QCOMPARE(scene->property("rise").toReal() > 0, !session->reducedMotion());
         QTRY_COMPARE(scene->property("rise").toReal(), 0);
         scene->setProperty("words", words);
+        // High in the sky, the tops of the second rows are level, whatever their size.
+        const auto sizes = scene->property("sizes");
+        scene->setProperty("high", true);
+        scene->setProperty("sizes", QVariant::fromValue(QList<double>{120, 140}));
+        QCOMPARE(scene->property("secondLine").toReal(), 283.8);
+        scene->setProperty("sizes", sizes);
+        scene->setProperty("high", false);
+        QCOMPARE(scene->property("secondLine").toReal(), 468);
 
         QSignalSpy opens(item("openPhoto"), SIGNAL(clicked()));
         click("openPhoto");

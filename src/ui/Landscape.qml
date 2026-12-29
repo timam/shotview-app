@@ -11,6 +11,8 @@ Item {
     required property list<real> sizes
     // The words stand in the sky, clear of the rocks, instead of behind them.
     required property bool high
+    // The second row's baseline. High rows of every size have their tops level.
+    readonly property real secondLine: high ? 190 + .67 * sizes[1] : 468
     // The words start this far below their place, and rise to it.
     required property real sink
     required property bool animate
@@ -121,7 +123,7 @@ Item {
                 write(context, qsTr("DROP"), 316, 440);
             } else {
                 write(context, landscape.words[0], landscape.sizes[0], landscape.high ? 152 : 295);
-                write(context, landscape.words[1], landscape.sizes[1], landscape.high ? 315 : 468);
+                write(context, landscape.words[1], landscape.sizes[1], landscape.secondLine);
             }
 
             // The rocks stand in front of the words.
