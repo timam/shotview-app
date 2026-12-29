@@ -106,6 +106,27 @@ Item {
         lesson = 0;
     }
 
+    // A click on the landscape or beside it ends the tour. The second one of a double-click does nothing.
+    property bool repeated: false
+    function pressed() {
+        repeated = doubleClick.running;
+    }
+    // False when the click may do what it does on the start screen.
+    function leaveByClick(): bool {
+        if (lesson) {
+            endTour();
+            doubleClick.restart();
+            return true;
+        }
+        const second = repeated;
+        repeated = false;
+        return second;
+    }
+    Timer {
+        id: doubleClick
+        interval: Application.styleHints.mouseDoubleClickInterval
+    }
+
     onLessonChanged: {
         session.touring = lesson > 0;
         // A strip that leaves with the tour fades out as it was.
@@ -121,8 +142,10 @@ Item {
             endTour();
     }
     onVisibleChanged: {
-        if (!visible)
+        if (!visible) {
             endTour();
+            focusLeft();
+        }
     }
     Connections {
         target: empty.session
@@ -176,7 +199,11 @@ Item {
         hoverEnabled: true
         clip: true
         text: empty.lesson ? qsTr("Back to the start") : qsTr("Open a photo")
-        onClicked: empty.lesson ? empty.endTour() : empty.openRequested()
+        onPressed: empty.pressed()
+        onClicked: {
+            if (!empty.leaveByClick())
+                empty.openRequested();
+        }
         background: Item {}
         contentItem: Item {
             Loader {
@@ -258,11 +285,8 @@ Item {
         room: empty.room.width
         Accessible.role: Accessible.Grouping
         Accessible.name: empty.lessons[empty.lesson].words.join(" ")
-        onLessonRequested: lesson => {
-            empty.go(lesson);
-            if (lesson % lessons === 0)
-                empty.focusLeft();
-        }
+        onLessonRequested: lesson => empty.go(lesson)
+        onFocusLeft: empty.focusLeft()
         onClosed: {
             empty.session.tourOffered = false;
             empty.endTour();

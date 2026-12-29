@@ -20,6 +20,7 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
+#include <QStyleHints>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUuid>
@@ -814,6 +815,33 @@ private slots:
             QVERIFY(!session->touring());
         }
 
+        // Space on the bar goes all the way and keeps the keyboard, also as the button changes its words.
+        const auto focus = [&](const char *name) { shown(name)->forceActiveFocus(Qt::TabFocusReason); };
+        const auto focused = [&] {
+            return window->activeFocusItem() ? window->activeFocusItem()->objectName() : QString();
+        };
+        focus("tourBar");
+        for (int i = 1; i <= 7; ++i) {
+            QTest::keyClick(window, Qt::Key_Space);
+            QCOMPARE(lesson(), i % 7);
+            QCOMPARE(focused(), "tourBar");
+        }
+        // An arrow that has nowhere to go hands the keyboard back.
+        for (const auto key : {Qt::Key_Space, Qt::Key_Right}) {
+            go(5);
+            focus("tourNext");
+            QTest::keyClick(window, key);
+            QCOMPARE(lesson(), 6);
+            QTest::keyClick(window, Qt::Key_Left);
+            QCOMPARE(lesson(), 5);
+        }
+        // Tab goes from left to right.
+        focus("tourPrevious");
+        for (const auto *name : {"tourBar", "tourClose", "tourNext"}) {
+            QTest::keyClick(window, Qt::Key_Tab);
+            QCOMPARE(focused(), name);
+        }
+
         // Esc and a click on or beside the landscape go back to the start. A click between the thumbnails does nothing.
         QSignalSpy closed(session.get(), &ViewerSession::closeRequested);
         QSignalSpy opens(empty, SIGNAL(openRequested()));
@@ -827,12 +855,20 @@ private slots:
         click("openPhoto");
         QCOMPARE(lesson(), 0);
         QCOMPARE(opens.count(), 0);
-        go(2);
+        // A double-click does no more than that. A later click works as always.
+        const auto pause = [] { QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50); };
         const QPoint beside(40, screen.height() / 2);
-        QTest::mouseClick(window, Qt::LeftButton, {}, beside);
-        QCOMPARE(lesson(), 0);
-        QVERIFY(!session->touring());
-        QCOMPARE(closed.count(), 0);
+        for (const auto &point : {beside, place("openPhoto").center().toPoint()}) {
+            pause();
+            go(2);
+            QTest::mouseDClick(window, Qt::LeftButton, {}, point);
+            QCOMPARE(lesson(), 0);
+            QVERIFY(!session->touring());
+            QCOMPARE(closed.count(), 0);
+            QCOMPARE(opens.count(), 0);
+            QVERIFY(!window->property("modalOpen").toBool());
+        }
+        pause();
         QTest::mouseClick(window, Qt::LeftButton, {}, beside); // At the start it closes.
         QCOMPARE(closed.count(), 1);
         QTest::keyClick(window, Qt::Key_Escape);
@@ -973,9 +1009,13 @@ private slots:
         session->clearError();
 
         // Without its start screen, there is no tour, or the Dock would stay hidden.
+        focus("tourBar");
+        closed.clear();
         session->toggleFavorites();
         QTRY_VERIFY(!shown("openPhoto"));
         QVERIFY(!session->touring());
+        QTest::keyClick(window, Qt::Key_Escape); // The keys still reach the viewer.
+        QCOMPARE(closed.count(), 1);
         session->toggleFavorites();
         QTRY_VERIFY(shown("openPhoto"));
         QCOMPARE(lesson(), 0);

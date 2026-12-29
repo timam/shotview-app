@@ -702,6 +702,7 @@ ApplicationWindow {
                 property bool onPhoto: false
                 onPressedChanged: {
                     if (pressed) {
+                        emptyViewer.pressed();
                         stage.forceActiveFocus();
                         onPhoto = stage.overImage(point.position.x, point.position.y);
                     }
@@ -709,9 +710,9 @@ ApplicationWindow {
                 onTapped: (eventPoint, button) => {
                     if (window.asking)
                         return window.answerTrash(false);
-                    if (emptyViewer.lesson)
-                        emptyViewer.endTour();
-                    else if (!onPhoto && !stage.overImage(eventPoint.position.x, eventPoint.position.y))
+                    if (emptyViewer.leaveByClick())
+                        return;
+                    if (!onPhoto && !stage.overImage(eventPoint.position.x, eventPoint.position.y))
                         window.session.closeViewer();
                     else if (!window.zoomed || point.device.type === PointerDevice.TouchScreen)
                         view.wake();

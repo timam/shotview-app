@@ -16,6 +16,8 @@ ViewerOverlay {
 
     signal lessonRequested(lesson: int)
     signal closed
+    // The button that had the keyboard has nowhere to go any more.
+    signal focusLeft
 
     readonly property int barWidth: Math.min(384, room - 48)
     readonly property int stride: 56
@@ -50,6 +52,11 @@ ViewerOverlay {
         // The disabled strip fades out as it was, so only this dims an arrow.
         opacity: possible ? 1 : .34
         onClicked: strip.lessonRequested(strip.lesson + direction)
+        // A disabled button loses the keyboard, also when a key took the last step.
+        onActiveFocusChanged: {
+            if (!activeFocus && !possible)
+                strip.focusLeft();
+        }
         background: Rectangle {
             color: "transparent"
             border.color: "white"
@@ -103,6 +110,10 @@ ViewerOverlay {
                 asynchronous: true
             }
         }
+    }
+
+    Arrow {
+        direction: -1
     }
 
     PhotoBack {
@@ -163,9 +174,6 @@ ViewerOverlay {
         }
     }
 
-    Arrow {
-        direction: -1
-    }
     Arrow {
         direction: 1
         anchors.right: parent.right
