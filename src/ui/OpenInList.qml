@@ -143,7 +143,7 @@ Popup {
                 readonly property bool lit: pointer.hovered || index === panel.at
 
                 width: list.width
-                height: (modelData.likely ? 40 : 24) + gap
+                height: 30 + gap
 
                 Rectangle {
                     anchors.fill: parent
@@ -161,30 +161,17 @@ Popup {
                         onClicked: panel.picked(row.modelData.id)
                         contentItem: Item {
                             Image {
-                                id: frame
-                                visible: row.modelData.likely
-                                x: 12
+                                x: 14
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: 48
-                                height: 32
-                                source: visible ? panel.thumbnail : ""
+                                width: 20
+                                height: 20
+                                source: "image://apps/color/" + row.modelData.id
+                                sourceSize: Qt.size(64, 64)
+                                mipmap: true
                                 asynchronous: true
-                                fillMode: Image.PreserveAspectCrop
-                                clip: true
-                                Rectangle {
-                                    anchors.fill: parent
-                                    color: "#8c000000"
-                                    border.color: row.usual ? "white" : "#26ffffff"
-                                }
-                                Image {
-                                    anchors.centerIn: parent
-                                    source: frame.visible ? "image://apps/" + row.modelData.id : ""
-                                    sourceSize: Qt.size(20, 20)
-                                    asynchronous: true
-                                }
                             }
                             Name {
-                                x: 72
+                                x: 46
                                 width: parent.width - x - 8
                                 height: parent.height
                                 text: row.modelData.name.toUpperCase()
@@ -236,7 +223,7 @@ Popup {
                 Accessible.name: qsTr("Other app")
                 onClicked: panel.otherRequested()
                 contentItem: Name {
-                    leftPadding: 72
+                    leftPadding: 46
                     text: qsTr("OTHER APP")
                 }
             }
