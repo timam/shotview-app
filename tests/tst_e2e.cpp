@@ -8,6 +8,7 @@
 
 #include <algorithm>
 
+#include <QAccessible>
 #include <QBuffer>
 #include <QDate>
 #include <QImageReader>
@@ -1029,6 +1030,246 @@ private slots:
         QCOMPARE(lesson(), 0);
         QVERIFY(!session->touring());
         session->setTourOffered(true);
+    }
+
+    // The drawn lessons, each moment set by hand.
+    void lessons()
+    {
+        desktop.reset(); // It would fill the screen again.
+        window->setGeometry({{30, 20}, QSize(1440, 900)});
+        auto *guide = new FakeFinderGuide(window);
+        window->setProperty("finderGuide", QVariant::fromValue<QObject *>(guide));
+        const auto shown = [&](const char *name) { return visualItem(window->contentItem(), name); };
+        const auto place = [&](const char *name) {
+            auto *item = shown(name);
+            return item ? item->mapRectToScene(item->boundingRect()) : QRectF();
+        };
+        const auto tip = [&] { return shown("lessonPointer")->mapToScene({0, 0}); };
+        QTRY_VERIFY(shown("tourBar"));
+        auto *empty = shown("openPhoto")->parentItem();
+        const auto stand = [&] { return empty->property("stand").toRectF(); };
+        const auto go = [&](int to) {
+            QMetaObject::invokeMethod(empty, "go", Q_ARG(int, to));
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); // the lesson before
+        };
+        const auto on = [&] { return empty->findChildren<QQuickItem *>("lesson"); };
+        const auto at = [&](qreal time) {
+            on().constFirst()->setProperty("animate", false);
+            on().constFirst()->setProperty("time", time);
+        };
+        const auto capture = [&](const QString &name) {
+            if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"))
+                QVERIFY(window->grabWindow().save(QString("lesson-%1.png").arg(name)));
+        };
+        QVERIFY(on().isEmpty());
+
+        // Only the current lesson exists. Its clock runs, and stands still without animation.
+        const QList<qreal> still{.47, .52, .28};
+        for (int i = 1; i <= 3; ++i) {
+            go(i);
+            QCOMPARE(on().size(), 1);
+            auto *lesson = on().constFirst();
+            if (!session->reducedMotion()) {
+                const auto before = lesson->property("time").toReal();
+                QTRY_VERIFY(lesson->property("time").toReal() != before);
+            }
+            lesson->setProperty("animate", false);
+            QTest::qWait(50);
+            QCOMPARE(lesson->property("time").toReal(), still[i - 1]);
+        }
+
+        // It waits behind Preferences, behind other apps and while a photo is held over it.
+        if (!session->reducedMotion()) {
+            go(1);
+            QCOMPARE(on().size(), 1);
+            auto *lesson = on().constFirst();
+            const auto time = [&] { return lesson->property("time").toReal(); };
+            const auto waits = [&] {
+                const auto before = time();
+                QTest::qWait(80);
+                return time() == before;
+            };
+            QTRY_VERIFY(!waits());
+            auto *settings = window->findChild<QObject *>("settings");
+            QVERIFY(QMetaObject::invokeMethod(window, "showSettings"));
+            QTRY_VERIFY(!shown("lesson"));
+            QVERIFY(waits());
+            const auto left = time();
+            QTRY_VERIFY(settings->property("opened").toBool());
+            QVERIFY(QMetaObject::invokeMethod(settings, "close"));
+            QTRY_VERIFY(!waits());
+            QCOMPARE(on().constFirst(), lesson);
+            QVERIFY(time() > left);
+            {
+                QWindow other;
+                other.show();
+                other.requestActivate();
+                QTRY_VERIFY(!window->isActive());
+                QVERIFY(waits());
+            }
+            window->requestActivate();
+            QTRY_VERIFY(!waits());
+            QMimeData photo;
+            photo.setUrls({QUrl::fromLocalFile(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"))});
+            QDragEnterEvent enter(QPointF(720, 300), Qt::CopyAction, &photo, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(window, &enter);
+            QTRY_VERIFY(!shown("lesson"));
+            QVERIFY(waits());
+            QDragLeaveEvent leave;
+            QCoreApplication::sendEvent(window, &leave);
+            QTRY_VERIFY(shown("lesson") && !waits());
+        }
+
+        // Values between two stops.
+        at(0);
+        const QVariant stops = QVariantList{QVariantList{0, 0}, QVariantList{.5, 10}, QVariantList{1, 10}};
+        const auto along = [&](qreal time) {
+            at(time);
+            qreal value = -1;
+            QMetaObject::invokeMethod(on().constFirst(), "along", Q_RETURN_ARG(qreal, value), Q_ARG(QVariant, stops));
+            return value;
+        };
+        QCOMPARE(along(0), 0);
+        QVERIFY(along(.25) > 0 && along(.25) < 10);
+        QCOMPARE(along(.5), 10);
+        QCOMPARE(along(1), 10);
+
+        // Drag: the Dock, Finder's window, the photo under the pointer, the photo in the landscape's place.
+        at(.16);
+        QVERIFY(place("lessonFinderIcon").contains(tip()));
+        at(.28);
+        QVERIFY(place("lessonFinder").width() > 400);
+        QCOMPARE(shown("lessonFinder")->opacity(), 1);
+        QVERIFY(!shown("lessonPhoto"));
+        at(.47);
+        const auto held = place("lessonPhoto");
+        QVERIFY(held.contains(tip()));
+        QVERIFY(stand().contains(held.center()));
+        QVERIFY(held.center().x() < place("lessonFinder").left());
+        at(.42);
+        QVERIFY(place("lessonPhoto").contains(tip()));
+        QVERIFY(place("lessonPhoto").left() > held.left());
+        at(.8);
+        QCOMPARE(place("lessonPhoto"), stand());
+        QVERIFY(!shown("lessonFinder"));
+
+        // Right-click: Finder's menu, then ShotView in its Open With list.
+        go(2);
+        at(.28);
+        QVERIFY(!shown("lessonDock"));
+        QVERIFY(shown("lessonMenu") && !shown("lessonOpenWith"));
+        at(.52);
+        QVERIFY(shown("lessonOpenWith"));
+        QVERIFY(shown("lessonShotView")->property("lit").toBool());
+        QVERIFY(place("lessonShotView").contains(tip()));
+        at(.8);
+        QCOMPARE(place("lessonPhoto"), stand());
+
+        // Menu: File, with Open Photo… under the pointer.
+        go(3);
+        at(.17);
+        QVERIFY(place("lessonFile").contains(tip()));
+        at(.28);
+        QVERIFY(!shown("lessonDock"));
+        QCOMPARE(place("lessonMenuBar"), QRectF(0, 0, 1440, 32));
+        QVERIFY(shown("lessonFileMenu"));
+        QVERIFY(shown("lessonOpenPhoto")->property("lit").toBool());
+        QVERIFY(place("lessonOpenPhoto").contains(tip()));
+        at(.45);
+        QVERIFY(shown("lessonFinder"));
+        at(.8);
+        QCOMPARE(place("lessonPhoto"), stand());
+
+        // For a screen reader, a lesson is one sentence.
+        for (int i = 1; i <= 3; ++i) {
+            go(i);
+            at(still[i - 1]);
+            auto *reader = QAccessible::queryAccessibleInterface(on().constFirst());
+            QVERIFY(reader);
+            QVERIFY(reader->text(QAccessible::Name).endsWith('.'));
+            QCOMPARE(reader->childCount(), 0);
+        }
+
+        // A click on the picture is a click on what is behind it. Nothing in it takes the keyboard.
+        QSignalSpy closed(session.get(), &ViewerSession::closeRequested);
+        QSignalSpy opens(empty, SIGNAL(openRequested()));
+        for (const auto *name : {"lessonFinder", "lessonDock", "lessonPointer"}) {
+            go(1);
+            at(.28);
+            QTest::mouseClick(window, Qt::LeftButton, {}, place(name).center().toPoint());
+            QCOMPARE(empty->property("lesson").toInt(), 0);
+            QVERIFY(!shown("lesson"));
+            QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50);
+        }
+        QCOMPARE(closed.count(), 0);
+        QCOMPARE(opens.count(), 0);
+
+        // In every window and with the Dock on any side, all of it stays inside, and only the pointer crosses the bar.
+        struct Fit {
+            const char *name;
+            QSize size;
+            QMargins margins;
+        };
+        for (const auto &[name, size, margins] :
+             {Fit{"1440x900", {1440, 900}, {0, 32, 0, 90}}, Fit{"900x600", {900, 600}, {0, 32, 0, 90}},
+              Fit{"left", {1440, 900}, {80, 32, 0, 0}}, Fit{"right", {900, 600}, {0, 32, 80, 0}},
+              Fit{"hidden", {1440, 900}, {0, 32, 0, 0}}, Fit{"large", {1440, 900}, {0, 32, 0, 160}},
+              Fit{"700x900", {700, 900}, {0, 32, 0, 90}}, Fit{"440x340", {440, 340}, {0, 32, 0, 90}},
+              Fit{"440x340-left", {440, 340}, {80, 32, 0, 0}}}) {
+            window->setGeometry({{30, 20}, size});
+            QTRY_COMPARE(window->size(), size);
+            guide->margins = margins;
+            guide->readReserved();
+            const QRectF all({}, size);
+            const auto room = all.marginsRemoved(margins);
+            QTRY_COMPARE(QRectF(guide->room()), room);
+            QTRY_COMPARE(place("openPhoto"), stand());
+            for (int i = 1; i <= 3; ++i) {
+                go(i);
+                for (int percent = 0; percent <= 100; percent += 4) {
+                    at(percent / 100.);
+                    for (const auto *part : {"lessonDock", "lessonFinder", "lessonPhoto", "lessonMenu",
+                                             "lessonOpenWith", "lessonMenuBar", "lessonFileMenu"}) {
+                        const auto here = place(part);
+                        if (here.isNull())
+                            continue;
+                        const auto what = QString("%1 %2 at %3").arg(name, part).arg(percent).toUtf8();
+                        // It grows out of the Dock, and the menu bar slides in from above.
+                        const bool growing = i == 1 && percent < 26 && part == QByteArray("lessonFinder");
+                        QVERIFY2(growing || part == QByteArray("lessonMenuBar") || all.contains(here), what);
+                        QVERIFY2(growing || !here.intersects(place("tourFrame")), what);
+                        const auto words = shown("giantWords")->parentItem()->property("secondLine").toReal();
+                        QVERIFY2(growing || part != QByteArray("lessonFinder")
+                                     || here.top() >= stand().top() + words * stand().width() / 1080, what);
+                    }
+                    if (auto *pointer = shown("lessonPointer"))
+                        QVERIFY(all.contains(pointer->mapToScene({0, 0})));
+                }
+            }
+            go(1);
+            at(.16);
+            const auto dock = place("lessonDock");
+            QVERIFY(!dock.intersects(QRectF(place("tourPrevious")) | place("tourNext")));
+            QVERIFY(dock.contains(place("lessonFinderIcon").center()));
+            QVERIFY(place("lessonFinderIcon").contains(tip()));
+            if (margins.left())
+                QVERIFY(dock.right() <= room.left());
+            else if (margins.right())
+                QVERIFY(dock.left() >= room.right());
+            else if (margins.bottom())
+                QVERIFY(dock.top() >= room.bottom());
+            if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
+                const QList<QList<int>> moments{{2, 8, 20, 28, 47, 65, 80, 98}, {2, 8, 28, 40, 52, 60, 80, 98}, {2, 16, 28, 45, 60, 80, 98}};
+                for (int i = 1; i <= 3; ++i) {
+                    go(i);
+                    QTest::qWait(1100);
+                    for (const int percent : moments[i - 1]) {
+                        at(percent / 100.);
+                        capture(QString("%1-%2-%3").arg(name).arg(i).arg(percent, 2, 10, QChar('0')));
+                    }
+                }
+            }
+        }
     }
 
     void offerDefaultQuietly()

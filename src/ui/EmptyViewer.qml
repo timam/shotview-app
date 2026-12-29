@@ -294,6 +294,38 @@ Item {
         }
     }
 
+    // Only a picture: clicks reach what is behind it.
+    component Open: LessonOpen {
+        animate: empty.animate
+        paused: !empty.Window.active || !visible || empty.wordless
+        stand: empty.stand
+        room: empty.room
+    }
+    Loader {
+        anchors.fill: parent
+        opacity: 1 - empty.aside
+        visible: opacity > 0 && !empty.dropping
+        sourceComponent: [null, dragLesson, rightLesson, menuLesson][empty.lesson] ?? null
+        Component {
+            id: dragLesson
+            Open {
+                way: "drag"
+            }
+        }
+        Component {
+            id: rightLesson
+            Open {
+                way: "right"
+            }
+        }
+        Component {
+            id: menuLesson
+            Open {
+                way: "menu"
+            }
+        }
+    }
+
     // While Finder is in front, a click on ShotView only comes back to it.
     MouseArea {
         objectName: "finderCatcher"
