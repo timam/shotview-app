@@ -9,13 +9,13 @@ Lesson {
     // Where the filmstrip draws YES.
     required property point yes
     // What the filmstrip shows, named as in DefaultViewer.
-    readonly property string step: time < .14 || time >= .93 ? "" : time < .39 ? "ask" : time < .7 ? "waiting" : "done"
+    // Standing still, it keeps the tour's words, or DONE would be gone for good.
+    readonly property string step: !animate || time < .14 || time >= .93 ? "" : time < .39 ? "ask" : time < .7 ? "waiting" : "done"
     // The pointer is on YES.
     readonly property bool lit: time >= .26
 
     length: 9000
-    // At .28, as in the design, DONE would be gone for good.
-    still: .98
+    still: .55
     Accessible.role: Accessible.StaticText
     Accessible.name: qsTr("When ShotView asks to always open JPEG, choose YES, then “Use ShotView” in the window macOS shows.")
 

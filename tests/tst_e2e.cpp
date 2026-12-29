@@ -783,6 +783,7 @@ private slots:
         QCOMPARE(text("tourBar"), "NEXT");
         QVERIFY(shown("tourClose"));
 
+        const auto pause = [] { QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50); };
         // NEXT, the arrow and the key each go one on.
         const QStringList all{"DRAG ONE IN", "OR RIGHT-CLICK", "FROM THE MENU",
                               "USE THE ARROWS", "DOUBLE-CLICK TO ZOOM", "MAKE IT DEFAULT"};
@@ -794,6 +795,8 @@ private slots:
             QCOMPARE(shown("tourNext")->isEnabled(), i < 6);
             QVERIFY(shown("tourPrevious")->isEnabled());
             capture(QString("lesson-%1").arg(i));
+            if (i == 6)
+                pause(); // DONE comes where NEXT was.
             if (i % 3 == 0)
                 QTest::keyClick(window, Qt::Key_Right);
             else
@@ -821,7 +824,6 @@ private slots:
         }
 
         // The second click of a double-click never undoes or outdoes the first, also where the strip was.
-        const auto pause = [] { QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50); };
         QSignalSpy closed(session.get(), &ViewerSession::closeRequested);
         QSignalSpy opens(empty, SIGNAL(openRequested()));
         const auto twice = [&](const char *name) {
@@ -834,6 +836,13 @@ private slots:
         };
         go(6);
         twice("tourBar"); // DONE
+        go(5);
+        pause();
+        QTest::mouseDClick(window, Qt::LeftButton, {}, place("tourBar").center().toPoint()); // NEXT
+        QCOMPARE(lesson(), 6);
+        pause();
+        click("tourBar");
+        QCOMPARE(lesson(), 0);
         for (const int from : {0, 1}) {
             go(from);
             twice("tourClose");
@@ -853,6 +862,8 @@ private slots:
         };
         focus("tourBar");
         for (int i = 1; i <= 7; ++i) {
+            if (i == 7)
+                pause();
             QTest::keyClick(window, Qt::Key_Space);
             QCOMPARE(lesson(), i % 7);
             QCOMPARE(focused(), "tourBar");
@@ -1081,7 +1092,8 @@ private slots:
         };
         const auto on = [&] { return empty->findChildren<QQuickItem *>("lesson"); };
         const auto at = [&](qreal time) {
-            on().constFirst()->setProperty("animate", false);
+            on().constFirst()->setProperty("animate", true); // Else the last lesson never asks.
+            on().constFirst()->setProperty("paused", true);
             on().constFirst()->setProperty("time", time);
         };
         const auto capture = [&](const QString &name) {
@@ -1097,7 +1109,7 @@ private slots:
         QVERIFY(on().isEmpty());
 
         // Only the current lesson exists. Its clock runs, and stands still without animation.
-        const QList<qreal> still{.47, .52, .28, .45, .6, .98};
+        const QList<qreal> still{.47, .52, .28, .45, .6, .55};
         for (int i = 1; i <= 6; ++i) {
             go(i);
             QCOMPARE(on().size(), 1);
@@ -1289,6 +1301,20 @@ private slots:
         };
         const auto current = [&] { return empty->property("lesson").toInt(); };
         const auto ownWords = [&] { return shown("tourBar")->parentItem()->opacity(); };
+        // Without movement it shows the Mac's window, and DONE stays.
+        go(6);
+        on().constFirst()->setProperty("animate", false);
+        QVERIFY(shown("lessonMac") && place("lessonUse").contains(tip()));
+        QCOMPARE(shown("tourFrame")->parentItem()->property("step").toString(), "");
+        QTRY_COMPARE(ownWords(), 1);
+        QTRY_COMPARE(shown("tourFrame")->opacity(), 1);
+        QVERIFY(!shown("tourQuestion"));
+        // A lesson that is on its way out no longer changes the bar.
+        at(.1);
+        auto *leaving = on().constFirst();
+        QMetaObject::invokeMethod(empty, "go", Q_ARG(int, 5));
+        leaving->setProperty("time", .55);
+        QCOMPARE(shown("tourFrame")->parentItem()->property("step").toString(), "");
         go(6);
         for (const auto *button : {"tourBar", "tourClose"}) {
             shown(button)->forceActiveFocus(Qt::TabFocusReason);
@@ -1354,6 +1380,7 @@ private slots:
             }
         }
         // DONE keeps the keyboard behind the drawing, and works with it.
+        pause();
         go(6);
         at(.55);
         shown("tourBar")->forceActiveFocus(Qt::TabFocusReason);
@@ -1478,6 +1505,79 @@ private slots:
                 }
             }
         }
+    }
+
+    void leaveLastLesson_data()
+    {
+        QTest::addColumn<qreal>("time");
+        QTest::newRow("ask") << .28;
+        QTest::newRow("waiting") << .55;
+        QTest::newRow("done") << .8;
+    }
+
+    // While the bar plays the question, the tour may end or be covered from outside.
+    void leaveLastLesson()
+    {
+        QFETCH(qreal, time);
+        desktop.reset(); // It would fill the screen again.
+        auto *guide = new FakeFinderGuide(window);
+        window->setProperty("finderGuide", QVariant::fromValue<QObject *>(guide));
+        auto *viewer = new FakeDefaultViewer(window);
+        window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
+        const auto shown = [&](const char *name) { return visualItem(window->contentItem(), name); };
+        QTRY_VERIFY(shown("tourBar"));
+        auto *empty = shown("openPhoto")->parentItem();
+        auto *frame = shown("tourFrame");
+        auto *film = shown("tourFilm");
+        auto *strip = frame->parentItem();
+        const auto step = [&] { return strip->property("step").toString(); };
+        const auto play = [&] {
+            QMetaObject::invokeMethod(empty, "go", Q_ARG(int, 6));
+            auto *lesson = empty->findChild<QQuickItem *>("lesson");
+            lesson->setProperty("animate", true);
+            lesson->setProperty("paused", true);
+            lesson->setProperty("time", time);
+            QCOMPARE(step(), QTest::currentDataTag());
+            QTRY_COMPARE(frame->opacity(), step() == "waiting" ? 0 : 1);
+        };
+
+        // Preferences only covers it, and the clock goes on where it stood.
+        if (!session->reducedMotion()) {
+            QMetaObject::invokeMethod(empty, "go", Q_ARG(int, 6));
+            QTRY_COMPARE_WITH_TIMEOUT(step(), QTest::currentDataTag(), 9000);
+            auto *settings = window->findChild<QObject *>("settings");
+            QVERIFY(QMetaObject::invokeMethod(window, "showSettings"));
+            QTRY_VERIFY(!strip->isVisible());
+            QTRY_VERIFY(settings->property("opened").toBool());
+            QCOMPARE(step(), QTest::currentDataTag());
+            QVERIFY(QMetaObject::invokeMethod(settings, "close"));
+            QTRY_COMPARE(strip->opacity(), 1);
+            QCOMPARE(empty->property("lesson").toInt(), 6);
+            QCOMPARE(step(), QTest::currentDataTag());
+            QTRY_COMPARE(frame->opacity(), step() == "waiting" ? 0 : 1);
+        }
+
+        // Finder in front ends it. The strip fades out as it was, and returns with its own words.
+        guide->finderInFront(true);
+        QCOMPARE(empty->property("lesson").toInt(), 0);
+        QVERIFY(!session->touring());
+        QCOMPARE(step(), QTest::currentDataTag());
+        QTRY_VERIFY(!strip->isVisible());
+        guide->finderInFront(false);
+        QTRY_COMPARE(strip->opacity(), 1);
+        QCOMPARE(step(), "");
+        QCOMPARE(shown("tourBar")->property("text").toString(), "START THE TOUR");
+        for (auto *item : {frame, film, shown("tourBar")->parentItem()})
+            QTRY_COMPARE(item->opacity(), 1);
+        QVERIFY(!shown("tourQuestion") && !shown("tourDone"));
+
+        // So does a photo.
+        play();
+        open(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"));
+        QCOMPARE(empty->property("lesson").toInt(), 0);
+        QVERIFY(!session->touring());
+        QVERIFY(!strip->isVisible() && !shown("lesson"));
+        QVERIFY(viewer->requests.isEmpty());
     }
 
     void offerDefaultQuietly()

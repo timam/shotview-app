@@ -114,13 +114,13 @@ Item {
     }
     // False when the click may do what it does on the start screen.
     function leaveByClick(): bool {
+        const second = repeated;
+        repeated = false;
         if (lesson) {
             endTour();
             doubleClick.restart();
             return true;
         }
-        const second = repeated;
-        repeated = false;
         return second;
     }
     Timer {
@@ -290,8 +290,15 @@ Item {
         Accessible.name: empty.lessons[empty.lesson].words.join(" ")
         onPressed: empty.pressed()
         onLessonRequested: lesson => {
+            // The second click of a double-click on NEXT lands on DONE.
+            if (!lesson && empty.lesson === strip.lessons && empty.repeated) {
+                empty.repeated = false;
+                return;
+            }
             if (lesson && empty.lesson || !empty.leaveByClick())
                 empty.go(lesson);
+            if (lesson === strip.lessons)
+                doubleClick.restart();
         }
         onFocusLeft: empty.focusLeft()
         onClosed: {
@@ -360,8 +367,16 @@ Item {
                 stand: empty.stand
                 room: empty.room
                 yes: Qt.point(strip.x + strip.yes.x, strip.y + strip.yes.y)
-                onStepChanged: strip.step = step
-                onLitChanged: strip.lit = lit
+                // Not while it is on its way out.
+                readonly property bool current: empty.lesson === empty.lessons.length - 1
+                onStepChanged: {
+                    if (current)
+                        strip.step = step;
+                }
+                onLitChanged: {
+                    if (current)
+                        strip.lit = lit;
+                }
             }
         }
     }
