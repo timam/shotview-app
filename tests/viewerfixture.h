@@ -7,6 +7,7 @@
 #endif
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <optional>
 
 #ifdef Q_OS_MACOS
 // Says where Finder's windows are, without the real Finder or screen.
@@ -19,6 +20,7 @@ public:
     QList<QRect> windows;
     QMargins margins{0, 32, 0, 90};
     bool hidden = false; // the Dock, by ShotView
+    bool offScreen = false; // the viewer
     mutable int asked = 0;
 
 protected:
@@ -27,7 +29,10 @@ protected:
         ++asked;
         return windows;
     }
-    QMargins reserved() const override { return margins; }
+    std::optional<QMargins> reserved() const override
+    {
+        return offScreen ? std::nullopt : std::optional(margins);
+    }
     bool dockHidden() const override { return hidden; }
 };
 #endif

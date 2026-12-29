@@ -292,6 +292,9 @@ private slots:
         for (const auto &app : openIn->apps())
             names.append(app.toMap().value("name").toString());
         QCOMPARE(names, QStringList({"PhotoCraft", "Preview", "Google Chrome"}));
+        // The list shows each app's icon in its own colors.
+        auto *icon = visualItem(window->contentItem(), "openIn0")->property("contentItem").value<QQuickItem *>()->childItems().constFirst();
+        QCOMPARE(icon->property("source").toUrl(), QUrl("image://apps/color/test.craft"));
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!list->property("visible").toBool());
         QVERIFY(openIn->launches.isEmpty());
@@ -610,8 +613,19 @@ private slots:
         scene->setProperty("words", words);
         // High in the sky, the tops of the second rows are level, whatever their size.
         const auto sizes = scene->property("sizes");
+        QSignalSpy paints(item("giantWords"), SIGNAL(painted()));
+        const auto settle = [&] {
+            do {
+                paints.clear();
+                QTest::qWait(150);
+            } while (!paints.isEmpty());
+        };
+        settle();
         scene->setProperty("high", true);
+        QTRY_VERIFY(!paints.isEmpty());
+        settle();
         scene->setProperty("sizes", QVariant::fromValue(QList<double>{120, 140}));
+        QTRY_VERIFY(!paints.isEmpty());
         QCOMPARE(scene->property("secondLine").toReal(), 283.8);
         scene->setProperty("sizes", sizes);
         scene->setProperty("high", false);

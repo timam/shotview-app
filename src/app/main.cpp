@@ -110,7 +110,9 @@ int main(int argc, char **argv)
                      });
     if (path.isEmpty())
         session.restoreLastFolder();
-    const auto followDock = [&] { desktop.setDockHidden(session.touring() || !session.path().isEmpty()); };
+    const auto followDock = [&] {
+        desktop.setDockHidden(session.touring() || !session.path().isEmpty());
+    };
     QObject::connect(&session, &ViewerSession::pathChanged, &desktop, followDock);
     QObject::connect(&session, &ViewerSession::touringChanged, &desktop, followDock);
     // A photo given at launch opens in ready(), so say so now and the Dock never shows first.

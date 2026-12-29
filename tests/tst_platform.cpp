@@ -218,6 +218,19 @@ private slots:
         guide.margins = {0, 24, 0, 4};
         guide.setViewer({0, 0, 1440, 900});
         QTRY_COMPARE(guide.room(), QRect(0, 24, 1440, 872));
+        // A Dock that comes back only with ShotView in front is read then.
+        guide.hidden = true;
+        guide.margins = {0, 24, 0, 90};
+        guide.readReserved();
+        QTest::qWait(50);
+        guide.hidden = false;
+        emit qGuiApp->applicationStateChanged(Qt::ApplicationActive);
+        QTRY_COMPARE(guide.room(), QRect(0, 24, 1440, 786));
+        // On no screen, the last margins stay.
+        guide.offScreen = true;
+        guide.readReserved();
+        QTest::qWait(50);
+        QCOMPARE(guide.room(), QRect(0, 24, 1440, 786));
 #else
         QSKIP("macOS only");
 #endif

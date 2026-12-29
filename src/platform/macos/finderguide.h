@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QRect>
 #include <QTimer>
+#include <optional>
 
 // Leads a person without a photo to Finder, and finds room for words beside its windows.
 class FinderGuide : public QObject
@@ -40,7 +41,8 @@ signals:
 
 protected:
     virtual QList<QRect> finderWindows() const;   // desktop coordinates, on screen, layer 0
-    virtual QMargins reserved() const;            // menu bar and Dock
+    // The menu bar and the Dock. Nothing when the viewer is on no screen.
+    virtual std::optional<QMargins> reserved() const;
     virtual bool dockHidden() const;              // by ShotView
     // Reads reserved() after this turn, in which the Dock may still come back.
     void readReserved();

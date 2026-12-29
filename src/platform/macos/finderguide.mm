@@ -2,6 +2,8 @@
 
 #import <AppKit/AppKit.h>
 
+#include <QGuiApplication>
+
 namespace {
 NSString *const finderId = @"com.apple.finder";
 }
@@ -15,6 +17,11 @@ FinderGuide::FinderGuide(QObject *parent, bool observe)
     m_leave.setInterval(250);
     m_leave.setSingleShot(true);
     connect(&m_leave, &QTimer::timeout, this, [this] { update(); });
+    // A Dock that was to come back while another app was in front does so only now.
+    connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+        if (state == Qt::ApplicationActive)
+            readReserved();
+    });
     if (!observe)
         return;
     m_observer = [NSWorkspace.sharedWorkspace.notificationCenter
@@ -98,10 +105,10 @@ void FinderGuide::readReserved()
     QMetaObject::invokeMethod(this, [this] {
         if (dockHidden())
             return;
-        const QMargins margins = reserved();
-        if (margins == m_reserved)
+        const auto margins = reserved();
+        if (!margins || *margins == m_reserved)
             return;
-        m_reserved = margins;
+        m_reserved = *margins;
         update(true);
     }, Qt::QueuedConnection);
 }
@@ -163,7 +170,7 @@ bool FinderGuide::dockHidden() const
     return NSApp.presentationOptions & NSApplicationPresentationAutoHideDock;
 }
 
-QMargins FinderGuide::reserved() const
+std::optional<QMargins> FinderGuide::reserved() const
 {
     @autoreleasepool {
         // Cocoa counts upwards from the bottom of the main display, Qt downwards from its top.
@@ -179,5 +186,5 @@ QMargins FinderGuide::reserved() const
                 .toMargins();
         }
     }
-    return {};
+    return std::nullopt;
 }

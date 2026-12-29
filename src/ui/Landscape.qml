@@ -150,6 +150,12 @@ Item {
             function onWordsChanged() {
                 letters.requestPaint();
             }
+            function onSizesChanged() {
+                letters.requestPaint();
+            }
+            function onHighChanged() {
+                letters.requestPaint();
+            }
             function onDroppingChanged() {
                 letters.requestPaint();
             }
