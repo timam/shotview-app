@@ -25,6 +25,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUuid>
+#include <QtQuickTest/quicktest.h>
 
 #ifdef Q_OS_MACOS
 #include <atomic>
@@ -163,6 +164,8 @@ class EndToEndTest : public QObject
             item = window->findChild<QQuickItem *>(name);
         QVERIFY2(item, name);
         QTRY_VERIFY(item->isVisible() && item->isEnabled());
+        // Until its row is laid out, a new button stands at the same place as its neighbors.
+        QVERIFY2(QQuickTest::qWaitForPolish(item->window()), name);
         QTest::mouseClick(item->window(), Qt::LeftButton, {},
                           item->mapToScene(item->boundingRect().center()).toPoint());
     }
