@@ -370,6 +370,38 @@ private slots:
         QVERIFY(s.imageSource().isEmpty());
     }
 
+    void tourEndsWithAPhoto()
+    {
+        ViewerSession session;
+        QVERIFY(!session.touring());
+        session.setTouring(true);
+        bool pathSet = false;
+        connect(&session, &ViewerSession::touringChanged, &session,
+                [&] { pathSet = !session.path().isEmpty(); });
+
+        session.openPath(path("missing.jpg"));
+        QTRY_VERIFY(!session.error().isEmpty());
+        QVERIFY(session.touring());
+
+        QTemporaryDir empty;
+        session.openPath(empty.path());
+        QTRY_VERIFY(!session.folderReading());
+        QVERIFY(session.touring());
+
+        session.openPath(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"));
+        QVERIFY(!session.touring());
+        QVERIFY(pathSet);
+
+        // A folder has no photo until its scan answers, so the tour lasts until then.
+        session.openPath(empty.path());
+        session.setTouring(true);
+        pathSet = false;
+        session.openPath(folder.path());
+        QVERIFY(session.touring());
+        QTRY_VERIFY(!session.touring());
+        QVERIFY(pathSet);
+    }
+
     void rescanProtectsReplacement()
     {
         QTemporaryDir dir;

@@ -68,12 +68,12 @@ void Desktop::activate()
     }
 }
 
-void Desktop::setPhotoOpen(bool open)
+void Desktop::setDockHidden(bool hidden)
 {
     // Every photo step reports here, and applying the options again would reset them first.
-    if (m_photoOpen == open)
+    if (m_dockHidden == hidden)
         return;
-    m_photoOpen = open;
+    m_dockHidden = hidden;
     updatePresentation();
 }
 
@@ -104,7 +104,7 @@ void Desktop::updatePresentation()
         // macOS applies these options only while the app is in front. Restoring them on losing
         // focus redraws this display's menu bar, which pulls ShotView back in front.
         if (!shown || active)
-            setDesktopPresentation(shown && m_photoOpen);
+            setDesktopPresentation(shown && m_dockHidden);
         if (shown && active)
             fillScreen();
     }

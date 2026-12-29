@@ -445,6 +445,9 @@ void ViewerSession::load(bool full)
         m_full = false;
         m_zoomed = false;
         showFrame({});
+        // Before pathChanged, so the Dock never shows between the tour and the photo.
+        if (m_touring && QFileInfo(path()).isFile())
+            setTouring(false);
         emit pathChanged();
     }
     emit stateChanged();
@@ -927,4 +930,12 @@ void ViewerSession::setFilmstripOnOpen(bool filmstripOnOpen)
     m_filmstripOnOpen = filmstripOnOpen;
     m_settings.setValue("filmstripOnOpen", m_filmstripOnOpen);
     emit preferencesChanged();
+}
+
+void ViewerSession::setTouring(bool touring)
+{
+    if (m_touring == touring)
+        return;
+    m_touring = touring;
+    emit touringChanged();
 }
