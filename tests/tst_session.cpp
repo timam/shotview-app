@@ -379,18 +379,23 @@ private slots:
         connect(&session, &ViewerSession::touringChanged, &session,
                 [&] { pathSet = !session.path().isEmpty(); });
 
-        session.openPath(path("missing.jpg"));
-        QTRY_VERIFY(!session.error().isEmpty());
+        // Neither opens anything, so the start screen and its tour stay.
+        session.openPath(path("notes.txt"));
         QVERIFY(session.touring());
-
         QTemporaryDir empty;
         session.openPath(empty.path());
         QTRY_VERIFY(!session.folderReading());
         QVERIFY(session.touring());
 
-        session.openPath(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"));
-        QVERIFY(!session.touring());
-        QVERIFY(pathSet);
+        // A missing photo has its own error screen, so it ends the tour too.
+        for (const auto &file : {QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"), path("missing.jpg")}) {
+            session.openPath(empty.path());
+            session.setTouring(true);
+            pathSet = false;
+            session.openPath(file);
+            QVERIFY(!session.touring());
+            QVERIFY(pathSet);
+        }
 
         // A folder has no photo until its scan answers, so the tour lasts until then.
         session.openPath(empty.path());

@@ -446,7 +446,7 @@ void ViewerSession::load(bool full)
         m_zoomed = false;
         showFrame({});
         // Before pathChanged, so the Dock never shows between the tour and the photo.
-        if (m_touring && QFileInfo(path()).isFile())
+        if (!path().isEmpty())
             setTouring(false);
         emit pathChanged();
     }
