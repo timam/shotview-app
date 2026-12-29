@@ -814,7 +814,7 @@ private slots:
             QVERIFY(!session->touring());
         }
 
-        // Esc and a click on the landscape go back to the start. A click between the thumbnails does nothing.
+        // Esc and a click on or beside the landscape go back to the start. A click between the thumbnails does nothing.
         QSignalSpy closed(session.get(), &ViewerSession::closeRequested);
         QSignalSpy opens(empty, SIGNAL(openRequested()));
         go(2);
@@ -827,8 +827,16 @@ private slots:
         click("openPhoto");
         QCOMPARE(lesson(), 0);
         QCOMPARE(opens.count(), 0);
-        QTest::keyClick(window, Qt::Key_Escape);
+        go(2);
+        const QPoint beside(40, screen.height() / 2);
+        QTest::mouseClick(window, Qt::LeftButton, {}, beside);
+        QCOMPARE(lesson(), 0);
+        QVERIFY(!session->touring());
+        QCOMPARE(closed.count(), 0);
+        QTest::mouseClick(window, Qt::LeftButton, {}, beside); // At the start it closes.
         QCOMPARE(closed.count(), 1);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(closed.count(), 2);
         click("openPhoto");
         QCOMPARE(opens.count(), 1);
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("openPhotoDialog"), "close"));
@@ -843,9 +851,14 @@ private slots:
         QTRY_VERIFY(shown("finderWords"));
         QCOMPARE(lesson(), 0);
         QVERIFY(!session->touring());
+        // The strip fades out as it was.
+        auto *bar = window->findChild<QQuickItem *>("tourBar");
+        QCOMPARE(bar->property("text").toString(), "NEXT");
+        QCOMPARE(bar->opacity(), 1);
         QTRY_VERIFY(!shown("tourBar"));
+        QCOMPARE(bar->property("text").toString(), "NEXT");
         guide->finderInFront(false);
-        QTRY_VERIFY(shown("tourBar"));
+        QTRY_COMPARE(text("tourBar"), "START THE TOUR");
         QTest::keyClick(window, Qt::Key_Right);
         QCOMPARE(lesson(), 1);
 
@@ -870,12 +883,13 @@ private slots:
         QTest::keyClick(window, Qt::Key_Space);
         QCOMPARE(lesson(), 0);
         QVERIFY(!session->touring() && !session->tourOffered());
+        QCOMPARE(window->findChild<QQuickItem *>("tourStep")->property("text").toString(), "TOUR 3 OF 6");
         for (const auto *name : {"tourBar", "tourClose", "tourPrevious", "tourNext", "tourPhoto"})
             QTRY_VERIFY2(!shown(name), name);
         QTest::keyClick(window, Qt::Key_Right);
         QCOMPARE(lesson(), 0);
         QTest::keyClick(window, Qt::Key_Escape); // The keys still reach the viewer.
-        QCOMPARE(closed.count(), 2);
+        QCOMPARE(closed.count(), 3);
         {
             ViewerSession later;
             QQmlApplicationEngine other;

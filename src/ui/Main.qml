@@ -709,7 +709,9 @@ ApplicationWindow {
                 onTapped: (eventPoint, button) => {
                     if (window.asking)
                         return window.answerTrash(false);
-                    if (!onPhoto && !stage.overImage(eventPoint.position.x, eventPoint.position.y))
+                    if (emptyViewer.lesson)
+                        emptyViewer.endTour();
+                    else if (!onPhoto && !stage.overImage(eventPoint.position.x, eventPoint.position.y))
                         window.session.closeViewer();
                     else if (!window.zoomed || point.device.type === PointerDevice.TouchScreen)
                         view.wake();

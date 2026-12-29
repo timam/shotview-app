@@ -106,7 +106,16 @@ Item {
         lesson = 0;
     }
 
-    onLessonChanged: session.touring = lesson > 0
+    onLessonChanged: {
+        session.touring = lesson > 0;
+        // A strip that leaves with the tour fades out as it was.
+        if (!guiding && session.tourOffered)
+            strip.lesson = lesson;
+    }
+    onStripShownChanged: {
+        if (stripShown)
+            strip.lesson = lesson;
+    }
     onGuidingChanged: {
         if (guiding)
             endTour();
@@ -244,7 +253,7 @@ Item {
         shown: scene.ready && !!empty.guide && !empty.guiding && !empty.wordless && empty.session.tourOffered
         animate: empty.animate
         photo: empty.photo
-        lesson: empty.lesson
+        lesson: 0
         lessons: empty.lessons.length - 1
         room: empty.room.width
         Accessible.role: Accessible.Grouping
@@ -255,8 +264,8 @@ Item {
                 empty.focusLeft();
         }
         onClosed: {
-            empty.endTour();
             empty.session.tourOffered = false;
+            empty.endTour();
             empty.focusLeft();
         }
     }

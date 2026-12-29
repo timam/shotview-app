@@ -38,6 +38,7 @@ ViewerOverlay {
     component Arrow: PhotoButton {
         id: arrow
         required property int direction
+        readonly property bool possible: direction > 0 ? strip.lesson < strip.lessons : strip.lesson > 0
         objectName: direction < 0 ? "tourPrevious" : "tourNext"
         width: strip.arrowWidth
         height: strip.height
@@ -45,7 +46,9 @@ ViewerOverlay {
         glyphSize: 18
         hint: direction > 0 ? qsTr("Next") : qsTr("Previous")
         keyLabel: direction > 0 ? "→" : "←"
-        enabled: direction > 0 ? strip.lesson < strip.lessons : strip.lesson > 0
+        enabled: possible
+        // The disabled strip fades out as it was, so only this dims an arrow.
+        opacity: possible ? 1 : .34
         onClicked: strip.lessonRequested(strip.lesson + direction)
         background: Rectangle {
             color: "transparent"
@@ -60,7 +63,7 @@ ViewerOverlay {
         // The photos stand in a ring, and this one is first.
         property real first: strip.lesson
         Behavior on first {
-            enabled: strip.animate
+            enabled: strip.animate && strip.visible
             NumberAnimation {
                 duration: 380
                 easing.type: Easing.OutQuint
@@ -130,6 +133,7 @@ ViewerOverlay {
         OfferButton {
             id: next
             objectName: "tourBar"
+            opacity: 1 // As the arrows, not dimmed by the fade. So is ×.
             anchors.right: close.left
             width: strip.lesson ? 72 : parent.width - close.width
             text: !strip.lesson ? qsTr("START THE TOUR") : strip.lesson < strip.lessons ? qsTr("NEXT") : qsTr("DONE")
@@ -143,6 +147,7 @@ ViewerOverlay {
         OfferButton {
             id: close
             objectName: "tourClose"
+            opacity: 1
             anchors.right: parent.right
             width: 36
             glyph: "close"
