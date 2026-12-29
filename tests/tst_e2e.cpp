@@ -816,6 +816,32 @@ private slots:
             QVERIFY(!session->touring());
         }
 
+        // The second click of a double-click never undoes or outdoes the first, also where the strip was.
+        const auto pause = [] { QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50); };
+        QSignalSpy closed(session.get(), &ViewerSession::closeRequested);
+        QSignalSpy opens(empty, SIGNAL(openRequested()));
+        const auto twice = [&](const char *name) {
+            pause();
+            QTest::mouseDClick(window, Qt::LeftButton, {}, place(name).center().toPoint());
+            QCOMPARE(lesson(), 0);
+            QVERIFY(!session->touring());
+            QCOMPARE(closed.count(), 0);
+            QCOMPARE(opens.count(), 0);
+        };
+        go(6);
+        twice("tourBar"); // DONE
+        for (const int from : {0, 1}) {
+            go(from);
+            twice("tourClose");
+            QVERIFY(!session->tourOffered());
+            session->setTourOffered(true);
+            QTRY_COMPARE(text("tourBar"), "START THE TOUR");
+        }
+        pause();
+        click("tourBar"); // A later click works as always.
+        QCOMPARE(lesson(), 1);
+        go(0);
+
         // Space on the bar goes all the way and keeps the keyboard, also as the button changes its words.
         const auto focus = [&](const char *name) { shown(name)->forceActiveFocus(Qt::TabFocusReason); };
         const auto focused = [&] {
@@ -844,8 +870,6 @@ private slots:
         }
 
         // Esc and a click on or beside the landscape go back to the start. A click between the thumbnails does nothing.
-        QSignalSpy closed(session.get(), &ViewerSession::closeRequested);
-        QSignalSpy opens(empty, SIGNAL(openRequested()));
         go(2);
         QTest::mouseClick(window, Qt::LeftButton, {}, (place("tourPrevious").center() + QPointF(60, 0)).toPoint());
         QCOMPARE(lesson(), 2);
@@ -857,7 +881,6 @@ private slots:
         QCOMPARE(lesson(), 0);
         QCOMPARE(opens.count(), 0);
         // A double-click does no more than that. A later click works as always.
-        const auto pause = [] { QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50); };
         const QPoint beside(40, screen.height() / 2);
         for (const auto &point : {beside, place("openPhoto").center().toPoint()}) {
             pause();
@@ -1061,6 +1084,12 @@ private slots:
             if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"))
                 QVERIFY(window->grabWindow().save(QString("lesson-%1.png").arg(name)));
         };
+        const auto parts = [](QQuickItem *root) {
+            QList<QQuickItem *> all{root};
+            for (int i = 0; i < all.size(); ++i)
+                all += all[i]->childItems();
+            return all;
+        };
         QVERIFY(on().isEmpty());
 
         // Only the current lesson exists. Its clock runs, and stands still without animation.
@@ -1076,6 +1105,17 @@ private slots:
             lesson->setProperty("animate", false);
             QTest::qWait(50);
             QCOMPARE(lesson->property("time").toReal(), still[i - 1]);
+        }
+
+        // Shown again, a lesson starts over.
+        if (!session->reducedMotion()) {
+            go(1);
+            QTRY_VERIFY(on().constFirst()->property("time").toReal() > .05);
+            go(2);
+            go(1);
+            QVERIFY(on().constFirst()->property("time").toReal() < .03);
+            QTRY_VERIFY(on().constFirst()->property("time").toReal() > 0);
+            QVERIFY(on().constFirst()->property("time").toReal() < .05);
         }
 
         // It waits behind Preferences, behind other apps and while a photo is held over it.
@@ -1140,6 +1180,17 @@ private slots:
         at(.28);
         QVERIFY(place("lessonFinder").width() > 400);
         QCOMPARE(shown("lessonFinder")->opacity(), 1);
+        int photos = 0;
+        QStringList names;
+        for (auto *child : parts(shown("lessonFinder"))) {
+            names.append(child->property("text").toString());
+            if (!child->property("source").toString().endsWith(".jpg"))
+                continue;
+            ++photos;
+            QTRY_VERIFY(child->implicitWidth() >= 216); // Sharp on a Retina screen.
+        }
+        QCOMPARE(photos, 6);
+        QVERIFY(names.contains("Favorites"));
         QVERIFY(!shown("lessonPhoto"));
         at(.47);
         const auto held = place("lessonPhoto");
@@ -1241,6 +1292,16 @@ private slots:
                         const auto words = shown("giantWords")->parentItem()->property("secondLine").toReal();
                         QVERIFY2(growing || part != QByteArray("lessonFinder")
                                      || here.top() >= stand().top() + words * stand().width() / 1080, what);
+                    }
+                    for (auto *shadow : parts(on().constFirst())) {
+                        if (shadow->objectName() != "lessonShadow")
+                            continue;
+                        qreal opacity = 1;
+                        for (auto *item = shadow; item; item = item->parentItem())
+                            opacity *= item->isVisible() ? item->opacity() : 0;
+                        const auto dark = shadow->mapRectToScene(shadow->childrenRect());
+                        const auto what = QString("%1 %2 at %3").arg(name).arg(i).arg(percent).toUtf8();
+                        QVERIFY2(opacity == 0 || (i == 1 && percent < 26) || !dark.intersects(place("tourFrame")), what);
                     }
                     if (auto *pointer = shown("lessonPointer"))
                         QVERIFY(all.contains(pointer->mapToScene({0, 0})));

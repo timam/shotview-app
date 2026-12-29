@@ -14,6 +14,8 @@ ViewerOverlay {
     // The width there is for the bar, the photos beside it and the arrows.
     required property real room
 
+    // Comes before lessonRequested.
+    signal pressed
     signal lessonRequested(lesson: int)
     signal closed
     // The button that had the keyboard has nowhere to go any more.
@@ -51,6 +53,7 @@ ViewerOverlay {
         enabled: possible
         // The disabled strip fades out as it was, so only this dims an arrow.
         opacity: possible ? 1 : .34
+        onPressed: strip.pressed()
         onClicked: strip.lessonRequested(strip.lesson + direction)
         // A disabled button loses the keyboard, also when a key took the last step.
         onActiveFocusChanged: {
@@ -150,6 +153,7 @@ ViewerOverlay {
             text: !strip.lesson ? qsTr("START THE TOUR") : strip.lesson < strip.lessons ? qsTr("NEXT") : qsTr("DONE")
             font.letterSpacing: 1
             font.weight: Font.DemiBold
+            onPressed: strip.pressed()
             onClicked: strip.lessonRequested((strip.lesson + 1) % (strip.lessons + 1))
             Edge {
                 visible: strip.lesson > 0

@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import ShotView
+import "rects.js" as Rects
 
 // ShotView opened without a photo. The landscape opens one.
 Item {
@@ -106,7 +107,7 @@ Item {
         lesson = 0;
     }
 
-    // A click on the landscape or beside it ends the tour. The second one of a double-click does nothing.
+    // A click on the landscape, beside it, on DONE or on × ends the tour. The second one of a double-click does nothing.
     property bool repeated: false
     function pressed() {
         repeated = doubleClick.running;
@@ -155,11 +156,6 @@ Item {
         }
     }
 
-    function between(from: rect, to: rect, along: real): rect {
-        const mix = (a, b) => a + (b - a) * along;
-        return Qt.rect(mix(from.x, to.x), mix(from.y, to.y), mix(from.width, to.width), mix(from.height, to.height));
-    }
-
     component Glide: NumberAnimation {
         duration: 500
         easing.type: Easing.OutQuint
@@ -188,7 +184,7 @@ Item {
     Button {
         id: landscape
         objectName: "openPhoto"
-        readonly property rect spot: empty.between(empty.between(empty.stand, empty.area, empty.aside), Qt.rect(0, 0, empty.width, empty.height), empty.grown)
+        readonly property rect spot: Rects.between(Rects.between(empty.stand, empty.area, empty.aside), Qt.rect(0, 0, empty.width, empty.height), empty.grown)
         x: spot.x
         y: spot.y
         width: spot.width
@@ -285,11 +281,16 @@ Item {
         room: empty.room.width
         Accessible.role: Accessible.Grouping
         Accessible.name: empty.lessons[empty.lesson].words.join(" ")
-        onLessonRequested: lesson => empty.go(lesson)
+        onPressed: empty.pressed()
+        onLessonRequested: lesson => {
+            if (lesson && empty.lesson || !empty.leaveByClick())
+                empty.go(lesson);
+        }
         onFocusLeft: empty.focusLeft()
         onClosed: {
             empty.session.tourOffered = false;
             empty.endTour();
+            doubleClick.restart();
             empty.focusLeft();
         }
     }

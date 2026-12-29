@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "rects.js" as Rects
 
 // Three ways to open a photo: from Finder with a drag or a right-click, or from ShotView's File menu.
 Lesson {
@@ -25,10 +26,6 @@ Lesson {
     readonly property point drop: Qt.point(stand.x + 230 * unit, stand.y + 488 * unit)
     readonly property point onPhoto: Qt.point(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2)
 
-    function mix(from: rect, to: rect, part: real): rect {
-        const at = (a, b) => a + (b - a) * part;
-        return Qt.rect(at(from.x, to.x), at(from.y, to.y), at(from.width, to.width), at(from.height, to.height));
-    }
     function inside(x: real, y: real): point {
         return Qt.point(stand.x + x * unit, stand.y + y * unit);
     }
@@ -176,8 +173,6 @@ Lesson {
 
         LessonShadow {
             radius: 13
-            blur: 40
-            drop: 14
         }
         Rectangle {
             width: 122
@@ -207,7 +202,7 @@ Lesson {
                 x: 16
                 y: 42
                 Repeater {
-                    model: [qsTr("Favourites"), qsTr("Desktop"), qsTr("Downloads"), qsTr("Pictures")]
+                    model: [qsTr("Favorites"), qsTr("Desktop"), qsTr("Downloads"), qsTr("Pictures")]
                     Lesson.Label {
                         required property string modelData
                         required property int index
@@ -355,7 +350,7 @@ Lesson {
         readonly property real carried: lesson.drag ? lesson.along([[.37, 0, true], [.57, 1]]) : 0
         readonly property real opened: lesson.along(lesson.drag ? [[.61, 0], [.73, 1]] : [[.56, 0], [.69, 1]])
         readonly property rect held: Qt.rect(lesson.drop.x - 75 * lesson.size, lesson.drop.y - 50 * lesson.size, 150 * lesson.size, 100 * lesson.size)
-        readonly property rect spot: lesson.mix(lesson.mix(lesson.thumb, held, carried), lesson.stand, opened)
+        readonly property rect spot: Rects.between(Rects.between(lesson.thumb, held, carried), lesson.stand, opened)
         x: spot.x
         y: spot.y
         width: spot.width
@@ -368,7 +363,8 @@ Lesson {
         asynchronous: true
         LessonShadow {
             visible: lesson.drag
-            opacity: 1 - parent.opened
+            // Gone before the photo comes near the filmstrip.
+            opacity: 1 - 4 * parent.opened
         }
     }
 }
