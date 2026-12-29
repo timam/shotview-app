@@ -38,6 +38,7 @@ ApplicationWindow {
     property string trashTarget
     // The app that waits until an unsaved rotation is settled.
     property string openTarget
+    readonly property bool tourReady: !!finderGuide && emptyViewer.visible
     readonly property bool asking: trashTarget !== "" || openTarget !== ""
     property MacMenuBar nativeMenu
     readonly property bool stripOnOpen: session.filmstripOnOpen
@@ -79,6 +80,10 @@ ApplicationWindow {
     function showShortcuts() {
         settings.go(settings.all.length - 1);
         showSettings();
+    }
+
+    function startTour() {
+        emptyViewer.startTour();
     }
 
     function showAbout() {
@@ -423,6 +428,8 @@ ApplicationWindow {
                     window.session.clearError();
                 else if (window.infoShown)
                     window.info = false;
+                else if (emptyViewer.lesson)
+                    emptyViewer.endTour();
                 else if (window.offerStep === "ask" || window.offerStep === "done")
                     window.defaultViewer.closeOffer();
                 else if (window.session.playing)
@@ -449,7 +456,9 @@ ApplicationWindow {
             case Qt.Key_Right:
                 {
                     const direction = event.key === Qt.Key_Right ? 1 : -1;
-                    if (window.zoomed)
+                    if (emptyViewer.stripShown)
+                        emptyViewer.go(emptyViewer.lesson + direction);
+                    else if (window.zoomed)
                         view.panBy(Qt.point(-40 * direction, 0));
                     else
                         window.session.step(direction);
@@ -731,9 +740,11 @@ ApplicationWindow {
             menuInset: view.nativeMenuInset
             wordless: settings.visible
             dropping: drop.containsDrag
+            session: window.session
             guide: window.finderGuide
             animate: !window.session.reducedMotion
             onOpenRequested: window.openPhoto()
+            onFocusLeft: stage.forceActiveFocus()
         }
 
         Column {
@@ -1357,7 +1368,7 @@ ApplicationWindow {
             action: window.session.errorAction
             animate: !window.session.reducedMotion
             anchors.horizontalCenter: parent.horizontalCenter
-            y: Math.max(10, stage.height - view.dockHeight - 24 - height)
+            y: Math.max(10, (emptyViewer.stripShown ? emptyViewer.stripCenter - 16 : stage.height - view.dockHeight) - 24 - height)
             onActed: window.session.resolveError()
             onDismissed: window.session.clearError()
 

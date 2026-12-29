@@ -8,13 +8,14 @@ import ShotView
 Item {
     id: empty
 
+    required property var session
     required property bool animate
     // The macOS menu bar's height, or negative without one.
     required property int menuInset
     // Leaves only the landscape, behind Preferences.
     required property bool wordless
     property bool dropping: false
-    // Finds the room beside Finder's windows. Null where ShotView doesn't lead to Finder.
+    // Finds the room beside Finder's windows. Null where ShotView doesn't lead to Finder and has no tour.
     property var guide: null
     readonly property bool guiding: guide?.guiding ?? false
     readonly property rect free: guide?.area ?? Qt.rect(0, 0, 0, 0)
@@ -50,7 +51,77 @@ Item {
     }
     readonly property string typeface: Qt.platform.os === "osx" ? "Avenir Next" : "Segoe UI"
 
+    // The tour's lesson on show, or 0 on the start screen.
+    property int lesson: 0
+    readonly property list<var> lessons: [
+        {
+            words: [qsTr("OPEN A"), qsTr("PHOTO")],
+            sizes: [142, 206]
+        },
+        {
+            words: [qsTr("DRAG"), qsTr("ONE IN")],
+            sizes: [120, 200]
+        },
+        {
+            words: [qsTr("OR"), qsTr("RIGHT-CLICK")],
+            sizes: [120, 140]
+        },
+        {
+            words: [qsTr("FROM"), qsTr("THE MENU")],
+            sizes: [120, 172]
+        },
+        {
+            words: [qsTr("USE THE"), qsTr("ARROWS")],
+            sizes: [120, 186]
+        },
+        {
+            words: [qsTr("DOUBLE-CLICK"), qsTr("TO ZOOM")],
+            sizes: [112, 176]
+        },
+        {
+            words: [qsTr("MAKE IT"), qsTr("DEFAULT")],
+            sizes: [120, 186]
+        }
+    ]
+    readonly property bool stripShown: strip.shown
+
     signal openRequested
+    // The button that had the keyboard is gone.
+    signal focusLeft
+
+    function startTour() {
+        if (!visible || !guide)
+            return;
+        session.tourOffered = true;
+        go(1);
+    }
+
+    // Never with a photo open, or the Dock would stay hidden after it.
+    function go(to: int) {
+        if (visible && guide)
+            lesson = Math.max(0, Math.min(lessons.length - 1, to));
+    }
+
+    function endTour() {
+        lesson = 0;
+    }
+
+    onLessonChanged: session.touring = lesson > 0
+    onGuidingChanged: {
+        if (guiding)
+            endTour();
+    }
+    onVisibleChanged: {
+        if (!visible)
+            endTour();
+    }
+    Connections {
+        target: empty.session
+        function onTouringChanged() {
+            if (!empty.session.touring)
+                empty.endTour();
+        }
+    }
 
     function between(from: rect, to: rect, along: real): rect {
         const mix = (a, b) => a + (b - a) * along;
@@ -95,8 +166,8 @@ Item {
         focusPolicy: Qt.TabFocus
         hoverEnabled: true
         clip: true
-        text: qsTr("Open a photo")
-        onClicked: empty.openRequested()
+        text: empty.lesson ? qsTr("Back to the start") : qsTr("Open a photo")
+        onClicked: empty.lesson ? empty.endTour() : empty.openRequested()
         background: Item {}
         contentItem: Item {
             Loader {
@@ -113,14 +184,14 @@ Item {
                 }
                 sourceComponent: Landscape {
                     photo: empty.photo
-                    words: [qsTr("OPEN A"), qsTr("PHOTO")]
-                    sizes: [142, 206]
-                    high: false
+                    words: empty.lessons[empty.lesson].words
+                    sizes: empty.lessons[empty.lesson].sizes
+                    high: empty.lesson > 0
                     typeface: empty.typeface
                     animate: empty.animate
                     wordless: empty.wordless || empty.guiding
                     dropping: empty.dropping
-                    sink: !scene.ready ? 190 : landscape.hovered ? -10 : 0
+                    sink: !scene.ready ? 190 : landscape.hovered && !empty.lesson ? -10 : 0
                 }
             }
             // Darker behind the words beside Finder.
@@ -163,6 +234,30 @@ Item {
         }
         HoverHandler {
             cursorShape: Qt.PointingHandCursor
+        }
+    }
+
+    StartStrip {
+        id: strip
+        x: Math.round(empty.room.x + (empty.room.width - width) / 2)
+        y: empty.stripCenter - height / 2
+        shown: scene.ready && !!empty.guide && !empty.guiding && !empty.wordless && empty.session.tourOffered
+        animate: empty.animate
+        photo: empty.photo
+        lesson: empty.lesson
+        lessons: empty.lessons.length - 1
+        room: empty.room.width
+        Accessible.role: Accessible.Grouping
+        Accessible.name: empty.lessons[empty.lesson].words.join(" ")
+        onLessonRequested: lesson => {
+            empty.go(lesson);
+            if (lesson % lessons === 0)
+                empty.focusLeft();
+        }
+        onClosed: {
+            empty.endTour();
+            empty.session.tourOffered = false;
+            empty.focusLeft();
         }
     }
 

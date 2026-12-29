@@ -66,6 +66,7 @@ class ViewerSession : public QAbstractListModel
     Q_PROPERTY(int dim READ dim WRITE setDim NOTIFY preferencesChanged)
     Q_PROPERTY(int hideControlsAfter READ hideControlsAfter WRITE setHideControlsAfter NOTIFY preferencesChanged)
     Q_PROPERTY(bool filmstripOnOpen READ filmstripOnOpen WRITE setFilmstripOnOpen NOTIFY preferencesChanged)
+    Q_PROPERTY(bool tourOffered READ tourOffered WRITE setTourOffered NOTIFY preferencesChanged)
     Q_PROPERTY(bool touring READ touring WRITE setTouring NOTIFY touringChanged)
 
 public:
@@ -131,6 +132,9 @@ public:
     void setDim(int dim);
     void setHideControlsAfter(int hideControlsAfter);
     void setFilmstripOnOpen(bool filmstripOnOpen);
+    // False once the start screen's tour was put away.
+    bool tourOffered() const { return m_tourOffered; }
+    void setTourOffered(bool tourOffered);
     // True while the start screen's tour runs. A photo that opens ends it. Never stored.
     bool touring() const { return m_touring; }
     void setTouring(bool touring);
@@ -220,6 +224,7 @@ private:
     int m_dim = 86;
     int m_hideControlsAfter = 2;
     bool m_filmstripOnOpen = true;
+    bool m_tourOffered = true;
     bool m_touring = false;
     bool m_folderPending = false, m_folderDenied = false, m_folderAsked = false;
     bool m_busy = false, m_full = false, m_zoomed = false;

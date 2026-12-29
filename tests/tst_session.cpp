@@ -407,6 +407,18 @@ private slots:
         QVERIFY(pathSet);
     }
 
+    void rememberTourOffered()
+    {
+        ViewerSession session;
+        QVERIFY(session.tourOffered());
+        QSignalSpy changed(&session, &ViewerSession::preferencesChanged);
+        session.setTourOffered(false);
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(!session.tourOffered() && !ViewerSession().tourOffered());
+        session.setTourOffered(true);
+        QVERIFY(ViewerSession().tourOffered());
+    }
+
     void rescanProtectsReplacement()
     {
         QTemporaryDir dir;

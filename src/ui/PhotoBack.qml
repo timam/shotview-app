@@ -11,6 +11,8 @@ Item {
     required property real slot
     required property int slots
     property bool framed: true
+    // Laid over the photo, so that it stays behind the words.
+    property color shade: "#73090a0d"
 
     clip: true
 
@@ -27,7 +29,7 @@ Item {
     }
     Rectangle {
         anchors.fill: parent
-        color: "#73090a0d"
+        color: back.shade
         border.color: "#26ffffff"
         border.width: back.framed ? 1 : 0
     }

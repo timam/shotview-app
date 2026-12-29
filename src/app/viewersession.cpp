@@ -113,6 +113,7 @@ ViewerSession::ViewerSession()
     m_dim = qBound(0, m_settings.value("dim", 86).toInt(), 100);
     m_hideControlsAfter = validIdleSeconds(m_settings.value("hideControlsAfter", 2).toInt());
     m_filmstripOnOpen = m_settings.value("filmstripOnOpen", true).toBool();
+    m_tourOffered = m_settings.value("tourOffered", true).toBool();
     connect(&m_timer, &QTimer::timeout, this, &ViewerSession::advance);
     connect(&m_animation, &Imaging::Animation::frameReady, this, &ViewerSession::showFrame);
 }
@@ -929,6 +930,13 @@ void ViewerSession::setFilmstripOnOpen(bool filmstripOnOpen)
 {
     m_filmstripOnOpen = filmstripOnOpen;
     m_settings.setValue("filmstripOnOpen", m_filmstripOnOpen);
+    emit preferencesChanged();
+}
+
+void ViewerSession::setTourOffered(bool tourOffered)
+{
+    m_tourOffered = tourOffered;
+    m_settings.setValue("tourOffered", m_tourOffered);
     emit preferencesChanged();
 }
 

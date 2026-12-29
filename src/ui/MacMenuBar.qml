@@ -342,6 +342,11 @@ MenuBar {
             onTriggered: bar.viewer.showShortcuts()
         }
         Action {
+            text: qsTr("Start the Tour")
+            enabled: bar.available && bar.viewer.tourReady
+            onTriggered: bar.viewer.startTour()
+        }
+        Action {
             text: qsTr("About ShotView")
             enabled: bar.available
             onTriggered: bar.viewer.showAbout()
