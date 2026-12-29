@@ -16,8 +16,7 @@ Lesson {
     Accessible.role: Accessible.StaticText
     Accessible.name: drag ? qsTr("Drag a photo from Finder onto ShotView.") : menu ? qsTr("In the menu bar, choose File, then Open Photo…, and pick a photo.") : qsTr("Right-click a photo in Finder, then choose Open With and ShotView.")
 
-    // Finder's window keeps readable names beside a small landscape, as far as it fits below the words.
-    readonly property real size: Math.max(unit, Math.min(.7, .51 * stand.height / 276))
+    readonly property real size: fit(.7, 276)
     function readable(pixels: real): real {
         return Math.max(pixels, Math.min(14, 9 / size));
     }

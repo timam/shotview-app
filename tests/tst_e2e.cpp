@@ -30,6 +30,7 @@
 #include <atomic>
 #include <dirent.h>
 #include <dlfcn.h>
+#include <functional>
 
 namespace {
 // While set, the first look into any folder waits, as it does while macOS asks the user.
@@ -1093,8 +1094,8 @@ private slots:
         QVERIFY(on().isEmpty());
 
         // Only the current lesson exists. Its clock runs, and stands still without animation.
-        const QList<qreal> still{.47, .52, .28};
-        for (int i = 1; i <= 3; ++i) {
+        const QList<qreal> still{.47, .52, .28, .45, .6, .98};
+        for (int i = 1; i <= 6; ++i) {
             go(i);
             QCOMPARE(on().size(), 1);
             auto *lesson = on().constFirst();
@@ -1231,8 +1232,147 @@ private slots:
         at(.8);
         QCOMPARE(place("lessonPhoto"), stand());
 
+        // Arrows: the right key lights three times, and the next photo stands after each.
+        go(4);
+        const auto lit = [&](const char *key) { return shown(key)->property("lit").toReal(); };
+        const auto standing = [&] {
+            QString photo;
+            for (auto *item : parts(on().constFirst())) {
+                if (item->objectName() == "lessonPassing" && item->isVisible()) {
+                    if (item->opacity() < 1 || item->mapRectToScene(item->boundingRect()) != stand())
+                        return QString("moving");
+                    photo = item->property("source").toString().right(8);
+                }
+            }
+            return photo;
+        };
+        at(.1);
+        QCOMPARE(standing(), "");
+        QVERIFY(!shown("lessonPointer"));
+        const QList<std::tuple<qreal, qreal, QString>> presses{
+            {.22, .3, "2842.jpg"}, {.45, .55, "2846.jpg"}, {.65, .8, "2850.jpg"}};
+        for (const auto &[press, after, photo] : presses) {
+            at(press);
+            QCOMPARE(lit("lessonRightKey"), 1);
+            QCOMPARE(lit("lessonLeftKey"), 0);
+            at(after);
+            QCOMPARE(lit("lessonRightKey"), 0);
+            QCOMPARE(standing(), photo);
+        }
+
+        // Zoom: larger around the pointer, inside the landscape's place, and back.
+        go(5);
+        for (const auto &[time, zoom] : {std::pair{.2, 1.}, {.6, 2.6}, {.95, 1.}}) {
+            at(time);
+            const auto photo = place("lessonZoomed");
+            QCOMPARE(place("lessonPhoto"), stand());
+            QVERIFY(qAbs(photo.width() - zoom * stand().width()) < .01);
+            QVERIFY(qAbs(photo.height() - zoom * stand().height()) < .01);
+        }
+        at(.6);
+        const auto spot = tip();
+        const auto large = place("lessonZoomed");
+        for (const auto along : {(spot.x() - large.x()) / large.width() - (spot.x() - stand().x()) / stand().width(),
+                                 (spot.y() - large.y()) / large.height() - (spot.y() - stand().y()) / stand().height()})
+            QVERIFY(qAbs(along) < .001);
+
+        // Default: the bar plays the question, then the Mac's window asks, then the bar says it is done.
+        auto *viewer = new FakeDefaultViewer(window);
+        window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
+        QSignalSpy asks(empty, SIGNAL(openRequested()));
+        const auto text = [&](const char *name) { return shown(name) ? shown(name)->property("text").toString() : QString(); };
+        const auto focused = [&] {
+            return window->activeFocusItem() ? window->activeFocusItem()->objectName() : QString();
+        };
+        const auto current = [&] { return empty->property("lesson").toInt(); };
+        const auto ownWords = [&] { return shown("tourBar")->parentItem()->opacity(); };
+        go(6);
+        for (const auto *button : {"tourBar", "tourClose"}) {
+            shown(button)->forceActiveFocus(Qt::TabFocusReason);
+            at(0);
+            QTRY_COMPARE(ownWords(), 1);
+            QVERIFY(!shown("tourQuestion") && !shown("tourDone") && !shown("lessonMac"));
+            at(.28);
+            QTRY_COMPARE(ownWords(), 0);
+            QCOMPARE(text("tourQuestion"), "ALWAYS OPEN JPEG IN SHOTVIEW?");
+            QCOMPARE(text("tourYes"), "YES");
+            QVERIFY(shown("tourFrame")->parentItem()->property("lit").toBool());
+            QVERIFY(place("tourYes").contains(tip()));
+            QCOMPARE(focused(), button);
+            at(.55);
+            QTRY_COMPARE(shown("tourFrame")->opacity(), 0);
+            QTRY_COMPARE(shown("tourFilm")->opacity(), 0);
+            QCOMPARE(shown("tourPrevious")->opacity(), 1);
+            QVERIFY(shown("tourNext"));
+            QVERIFY(shown("lessonMac") && place("lessonUse").contains(tip()));
+            QCOMPARE(focused(), button);
+            at(.8);
+            QTRY_COMPARE(shown("tourFrame")->opacity(), 1);
+            QTRY_COMPARE(shown("tourFilm")->opacity(), 1);
+            QCOMPARE(text("tourDone"), "✓  JPEG");
+            QVERIFY(!shown("tourQuestion") && !shown("lessonMac"));
+            QCOMPARE(focused(), button);
+            at(.98);
+            QTRY_COMPARE(ownWords(), 1);
+            QCOMPARE(text("tourStep"), "TOUR 6 OF 6");
+            QCOMPARE(text("tourBar"), "DONE");
+            QTRY_VERIFY(!shown("tourDone"));
+            QCOMPARE(focused(), button);
+        }
+
+        // It is a picture: the drawn answers do nothing, and every way out still works.
+        const auto pause = [] { QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50); };
+        at(.28);
+        click("tourYes");
+        QCOMPARE(current(), 6);
+        for (const qreal time : {.55, .8}) {
+            at(time);
+            for (const auto *hidden : {"tourBar", "tourClose"}) {
+                QTest::mouseClick(window, Qt::LeftButton, {}, place(hidden).center().toPoint());
+                QCOMPARE(current(), 6);
+            }
+        }
+        at(.6);
+        click("lessonUse"); // The landscape is behind it.
+        QCOMPARE(current(), 0);
+        for (const qreal time : {.28, .55, .8}) {
+            for (const auto &leave : std::initializer_list<std::function<void()>>{
+                     [&] { QTest::keyClick(window, Qt::Key_Left); }, [&] { click("tourPrevious"); },
+                     [&] { QTest::keyClick(window, Qt::Key_Escape); },
+                     [&] { QTest::mouseClick(window, Qt::LeftButton, {}, (stand().topLeft() + QPointF(9, 9)).toPoint()); }}) {
+                pause();
+                go(6);
+                at(time);
+                leave();
+                QVERIFY(current() == 5 || current() == 0);
+                // The bar is the tour's again.
+                QTRY_COMPARE(shown("tourFrame")->opacity(), 1);
+                QTRY_COMPARE(ownWords(), 1);
+            }
+        }
+        // DONE keeps the keyboard behind the drawing, and works with it.
+        go(6);
+        at(.55);
+        shown("tourBar")->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(current(), 0);
+        pause();
+        go(6);
+        at(.28);
+        click("tourClose");
+        QCOMPARE(current(), 0);
+        QVERIFY(!session->tourOffered());
+        QCOMPARE(window->findChild<QQuickItem *>("tourFrame")->parentItem()->property("step").toString(), "ask"); // It fades out as it was.
+        QTRY_VERIFY(!shown("tourBar"));
+        session->setTourOffered(true);
+        QTRY_COMPARE(text("tourBar"), "START THE TOUR");
+        QTRY_COMPARE(ownWords(), 1);
+        QVERIFY(viewer->requests.isEmpty());
+        QCOMPARE(asks.count(), 0);
+        pause();
+
         // For a screen reader, a lesson is one sentence.
-        for (int i = 1; i <= 3; ++i) {
+        for (int i = 1; i <= 6; ++i) {
             go(i);
             at(still[i - 1]);
             auto *reader = QAccessible::queryAccessibleInterface(on().constFirst());
@@ -1275,12 +1415,13 @@ private slots:
             const auto room = all.marginsRemoved(margins);
             QTRY_COMPARE(QRectF(guide->room()), room);
             QTRY_COMPARE(place("openPhoto"), stand());
-            for (int i = 1; i <= 3; ++i) {
+            for (int i = 1; i <= 6; ++i) {
                 go(i);
                 for (int percent = 0; percent <= 100; percent += 4) {
                     at(percent / 100.);
                     for (const auto *part : {"lessonDock", "lessonFinder", "lessonPhoto", "lessonMenu",
-                                             "lessonOpenWith", "lessonMenuBar", "lessonFileMenu"}) {
+                                             "lessonOpenWith", "lessonMenuBar", "lessonFileMenu", "lessonKeys",
+                                             "lessonPassing", "lessonMac"}) {
                         const auto here = place(part);
                         if (here.isNull())
                             continue;
@@ -1290,8 +1431,9 @@ private slots:
                         QVERIFY2(growing || part == QByteArray("lessonMenuBar") || all.contains(here), what);
                         QVERIFY2(growing || !here.intersects(place("tourFrame")), what);
                         const auto words = shown("giantWords")->parentItem()->property("secondLine").toReal();
-                        QVERIFY2(growing || part != QByteArray("lessonFinder")
-                                     || here.top() >= stand().top() + words * stand().width() / 1080, what);
+                        const bool below = part == QByteArray("lessonFinder") || part == QByteArray("lessonKeys")
+                                           || part == QByteArray("lessonMac");
+                        QVERIFY2(growing || !below || here.top() >= stand().top() + words * stand().width() / 1080, what);
                     }
                     for (auto *shadow : parts(on().constFirst())) {
                         if (shadow->objectName() != "lessonShadow")
@@ -1320,12 +1462,14 @@ private slots:
             else if (margins.bottom())
                 QVERIFY(dock.top() >= room.bottom());
             if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
-                const QList<QList<int>> moments{{2, 8, 20, 28, 47, 65, 80, 98}, {2, 8, 28, 40, 52, 60, 80, 98}, {2, 16, 28, 45, 60, 80, 98}};
-                for (int i = 1; i <= 3; ++i) {
+                const QList<QList<int>> moments{{2, 8, 20, 28, 47, 65, 80, 98}, {2, 8, 28, 40, 52, 60, 80, 98}, {2, 16, 28, 45, 60, 80, 98},
+                                                  {10, 22, 30, 45, 65, 80, 97}, {8, 20, 36, 46, 60, 78, 95}, {5, 15, 18, 28, 41, 55, 67, 80, 98}};
+                for (int i = 1; i <= 6; ++i) {
                     go(i);
                     QTest::qWait(1100);
                     for (const int percent : moments[i - 1]) {
                         at(percent / 100.);
+                        QTest::qWait(350); // The bar fades.
                         capture(QString("%1-%2-%3").arg(name).arg(i).arg(percent, 2, 10, QChar('0')));
                     }
                 }

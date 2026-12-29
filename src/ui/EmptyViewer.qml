@@ -132,11 +132,18 @@ Item {
         session.touring = lesson > 0;
         // A strip that leaves with the tour fades out as it was.
         if (!guiding && session.tourOffered)
-            strip.lesson = lesson;
+            follow();
     }
     onStripShownChanged: {
         if (stripShown)
-            strip.lesson = lesson;
+            follow();
+    }
+    function follow() {
+        if (strip.lesson === lesson)
+            return;
+        strip.lesson = lesson;
+        strip.step = "";
+        strip.lit = false;
     }
     onGuidingChanged: {
         if (guiding)
@@ -296,17 +303,19 @@ Item {
     }
 
     // Only a picture: clicks reach what is behind it.
+    readonly property bool unseen: !Window.active || !picture.visible || wordless
     component Open: LessonOpen {
         animate: empty.animate
-        paused: !empty.Window.active || !visible || empty.wordless
+        paused: empty.unseen
         stand: empty.stand
         room: empty.room
     }
     Loader {
+        id: picture
         anchors.fill: parent
         opacity: 1 - empty.aside
         visible: opacity > 0 && !empty.dropping
-        sourceComponent: [null, dragLesson, rightLesson, menuLesson][empty.lesson] ?? null
+        sourceComponent: [null, dragLesson, rightLesson, menuLesson, browseLesson, zoomLesson, defaultLesson][empty.lesson] ?? null
         Component {
             id: dragLesson
             Open {
@@ -323,6 +332,36 @@ Item {
             id: menuLesson
             Open {
                 way: "menu"
+            }
+        }
+        Component {
+            id: browseLesson
+            LessonBrowse {
+                animate: empty.animate
+                paused: empty.unseen
+                stand: empty.stand
+                room: empty.room
+            }
+        }
+        Component {
+            id: zoomLesson
+            LessonZoom {
+                animate: empty.animate
+                paused: empty.unseen
+                stand: empty.stand
+                room: empty.room
+            }
+        }
+        Component {
+            id: defaultLesson
+            LessonDefault {
+                animate: empty.animate
+                paused: empty.unseen
+                stand: empty.stand
+                room: empty.room
+                yes: Qt.point(strip.x + strip.yes.x, strip.y + strip.yes.y)
+                onStepChanged: strip.step = step
+                onLitChanged: strip.lit = lit
             }
         }
     }

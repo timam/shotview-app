@@ -21,6 +21,12 @@ Item {
     // Its x and y are the pointer's tip.
     property alias cursor: cursor
 
+    // The scale of a drawing this high. Beside a small landscape it shrinks no further than least, as far as it fits
+    // below the words.
+    function fit(least: real, height: real): real {
+        return Math.max(unit, Math.min(least, .51 * stand.height / height));
+    }
+
     onAnimateChanged: {
         if (!animate)
             time = still;

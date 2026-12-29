@@ -1,4 +1,5 @@
 import QtQuick
+import "formats.js" as Formats
 
 // One quiet question where the filmstrip parts. It leaves by itself when ignored.
 OfferStrip {
@@ -8,7 +9,7 @@ OfferStrip {
     required property string format
     // Empty, "ask", "waiting" or "done", as in DefaultViewer.
     required property string step
-    readonly property string sentence: qsTr("ALWAYS OPEN %1 IN SHOTVIEW?").arg(format)
+    readonly property string sentence: Formats.question(format)
 
     signal accepted(format: string)
     signal closed

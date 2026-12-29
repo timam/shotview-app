@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "formats.js" as Formats
 
 // The start screen's filmstrip, parted around the tour. Its photos move one place with each lesson.
 ViewerOverlay {
@@ -13,6 +14,13 @@ ViewerOverlay {
     required property int lessons
     // The width there is for the bar, the photos beside it and the arrows.
     required property real room
+
+    // The last lesson plays ShotView's question here: "ask", "waiting" or "done", as in DefaultViewer. Else empty.
+    property string step
+    // The drawn pointer is on the drawn YES.
+    property bool lit: false
+    // The middle of the drawn YES.
+    readonly property point yes: Qt.point((width + barWidth) / 2 - close.width - 30, height / 2)
 
     // Comes before lessonRequested.
     signal pressed
@@ -37,6 +45,18 @@ ViewerOverlay {
         width: 1
         height: parent.height
         color: "#59ffffff"
+    }
+
+    component Line: Text {
+        height: parent?.height ?? 0
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+        color: "white"
+        font: next.font
+    }
+
+    component Fade: NumberAnimation {
+        duration: 270
     }
 
     component Arrow: PhotoButton {
@@ -92,6 +112,11 @@ ViewerOverlay {
         width: strip.filmWidth
         height: 32
         clip: true
+        opacity: strip.step === "waiting" ? 0 : 1
+        Behavior on opacity {
+            enabled: strip.animate
+            Fade {}
+        }
 
         Repeater {
             id: photos
@@ -132,37 +157,53 @@ ViewerOverlay {
         slots: 1
         framed: false
         shade: "#4010304b"
-
-        Text {
-            objectName: "tourStep"
-            visible: strip.lesson > 0
-            width: parent.width - next.width - close.width
-            height: parent.height
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            text: qsTr("TOUR %1 OF %2").arg(strip.lesson).arg(strip.lessons)
-            color: "white"
-            font: next.font
+        opacity: strip.step === "waiting" ? 0 : 1
+        Behavior on opacity {
+            enabled: strip.animate
+            Fade {}
         }
-        OfferButton {
-            id: next
-            objectName: "tourBar"
-            opacity: 1 // As the arrows, not dimmed by the fade. So is ×.
-            anchors.right: close.left
-            width: strip.lesson ? 72 : parent.width - close.width
-            text: !strip.lesson ? qsTr("START THE TOUR") : strip.lesson < strip.lessons ? qsTr("NEXT") : qsTr("DONE")
-            font.letterSpacing: 1
-            font.weight: Font.DemiBold
-            onPressed: strip.pressed()
-            onClicked: strip.lessonRequested((strip.lesson + 1) % (strip.lessons + 1))
-            Edge {
+        // Words change at once while the bar isn't seen.
+        readonly property bool fading: strip.animate && opacity > 0
+
+        // Hidden behind the drawn question, the button keeps the keyboard and still works with it.
+        Item {
+            width: parent.width - close.width
+            height: parent.height
+            opacity: strip.step ? 0 : 1
+            Behavior on opacity {
+                enabled: bar.fading
+                Fade {}
+            }
+            Line {
+                objectName: "tourStep"
                 visible: strip.lesson > 0
+                width: parent.width - next.width
+                text: qsTr("TOUR %1 OF %2").arg(strip.lesson).arg(strip.lessons)
+            }
+            OfferButton {
+                id: next
+                objectName: "tourBar"
+                opacity: 1 // As the arrows, not dimmed by the fade. So is ×.
+                anchors.right: parent.right
+                width: strip.lesson ? 72 : parent.width
+                text: !strip.lesson ? qsTr("START THE TOUR") : strip.lesson < strip.lessons ? qsTr("NEXT") : qsTr("DONE")
+                font.letterSpacing: 1
+                font.weight: Font.DemiBold
+                onPressed: strip.pressed()
+                onClicked: strip.lessonRequested((strip.lesson + 1) % (strip.lessons + 1))
+                Edge {
+                    visible: strip.lesson > 0
+                }
             }
         }
         OfferButton {
             id: close
             objectName: "tourClose"
-            opacity: 1
+            opacity: strip.step === "done" ? 0 : 1
+            Behavior on opacity {
+                enabled: bar.fading
+                Fade {}
+            }
             anchors.right: parent.right
             width: 36
             glyph: "close"
@@ -170,6 +211,64 @@ ViewerOverlay {
             hint: qsTr("Close")
             onClicked: strip.closed()
             Edge {}
+        }
+
+        // The question as DefaultOffer shows it. It only plays, so a screen reader keeps hearing the bar's own words.
+        Item {
+            width: parent.width - close.width
+            height: parent.height
+            opacity: strip.step === "ask" || strip.step === "waiting" ? 1 : 0
+            visible: opacity > 0
+            Behavior on opacity {
+                enabled: bar.fading
+                Fade {}
+            }
+            Line {
+                objectName: "tourQuestion"
+                width: parent.width - 60
+                padding: 3
+                leftPadding: 8
+                rightPadding: 8
+                text: Formats.question("JPEG")
+                fontSizeMode: Text.Fit
+                wrapMode: Text.WordWrap
+                minimumPixelSize: 6
+                Accessible.ignored: true
+            }
+            Rectangle {
+                anchors.right: parent.right
+                width: 60
+                height: parent.height
+                color: strip.lit ? "#47ffffff" : "transparent"
+                Edge {}
+            }
+            Line {
+                objectName: "tourYes"
+                anchors.right: parent.right
+                width: 60
+                text: qsTr("YES")
+                Accessible.ignored: true
+            }
+        }
+        Line {
+            objectName: "tourDone"
+            width: parent.width
+            opacity: strip.step === "done" ? 1 : 0
+            visible: opacity > 0
+            text: "✓  JPEG"
+            Accessible.ignored: true
+            Behavior on opacity {
+                enabled: bar.fading
+                Fade {}
+            }
+        }
+        // Clicks don't reach what the drawing hides. Only the question leaves × as it is.
+        MouseArea {
+            width: parent.width - (strip.step === "ask" ? close.width : 0)
+            height: parent.height
+            visible: strip.step !== ""
+            hoverEnabled: true
+            cursorShape: Qt.ArrowCursor
         }
         Rectangle {
             anchors.fill: parent
