@@ -4,7 +4,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import ShotView
 
-// ShotView opened without a photo. The landscape opens one, and stands where the photo will.
+// ShotView opened without a photo. The landscape opens one.
 Item {
     id: empty
 
@@ -17,20 +17,33 @@ Item {
     // Finds the room beside Finder's windows. Null where ShotView doesn't lead to Finder.
     property var guide: null
     readonly property bool guiding: guide?.guiding ?? false
-    readonly property rect room: guide?.area ?? Qt.rect(0, 0, 0, 0)
+    readonly property rect free: guide?.area ?? Qt.rect(0, 0, 0, 0)
+    // The window without the Dock and the menu bar.
+    readonly property rect room: guide?.room ?? Qt.rect(0, 0, width, height)
+    readonly property real stripCenter: room.y + room.height - 56
+    // The landscape's place on the start screen, above the filmstrip.
+    readonly property rect stand: {
+        if (!guide)
+            return area;
+        const width = Math.max(0, Math.min(room.width - 48, (room.height - 100) * 1.5));
+        return Qt.rect(Math.round(room.x + (room.width - width) / 2), Math.round(room.y + 8 + (room.height - 100 - width / 1.5) / 2), width, width / 1.5);
+    }
+    // From 0 on the start screen to 1 behind Preferences.
+    property real aside: wordless ? 1 : 0
+    Behavior on aside {
+        enabled: empty.animate
+        Glide {}
+    }
     // From 0 in the landscape's place to 1 over the whole window.
     property real grown: guiding ? 1 : 0
     Behavior on grown {
         enabled: empty.animate
-        NumberAnimation {
-            duration: 500
-            easing.type: Easing.OutQuint
-        }
+        Glide {}
     }
     readonly property string photo: "scenes/open.jpg"
     // For the frames of Preferences.
     readonly property var photos: ["jpeg", "heic", "png", "tiff", "webp"].map(name => "scenes/" + name + ".jpg")
-    // The landscape's place while it isn't grown.
+    // The landscape's place behind Preferences, where a photo of its shape would stand.
     readonly property rect area: {
         const width = place.source.width * place.fitScale;
         return Qt.rect(Math.round((empty.width - width) / 2), Math.round((empty.height - width / 1.5) / 2), width, width / 1.5);
@@ -38,6 +51,16 @@ Item {
     readonly property string typeface: Qt.platform.os === "osx" ? "Avenir Next" : "Segoe UI"
 
     signal openRequested
+
+    function between(from: rect, to: rect, along: real): rect {
+        const mix = (a, b) => a + (b - a) * along;
+        return Qt.rect(mix(from.x, to.x), mix(from.y, to.y), mix(from.width, to.width), mix(from.height, to.height));
+    }
+
+    component Glide: NumberAnimation {
+        duration: 500
+        easing.type: Easing.OutQuint
+    }
 
     component Words: Text {
         color: "white"
@@ -62,10 +85,13 @@ Item {
     Button {
         id: landscape
         objectName: "openPhoto"
-        width: empty.area.width + (empty.width - empty.area.width) * empty.grown
-        height: empty.area.height + (empty.height - empty.area.height) * empty.grown
-        anchors.centerIn: parent
+        readonly property rect spot: empty.between(empty.between(empty.stand, empty.area, empty.aside), Qt.rect(0, 0, empty.width, empty.height), empty.grown)
+        x: spot.x
+        y: spot.y
+        width: spot.width
+        height: spot.height
         padding: 0
+        horizontalPadding: 0 // Basic adds 2, which left a strip at each side.
         focusPolicy: Qt.TabFocus
         hoverEnabled: true
         clip: true
@@ -87,63 +113,45 @@ Item {
                 }
                 sourceComponent: Landscape {
                     photo: empty.photo
+                    words: [qsTr("OPEN A"), qsTr("PHOTO")]
+                    sizes: [142, 206]
+                    high: false
                     typeface: empty.typeface
                     animate: empty.animate
                     wordless: empty.wordless || empty.guiding
                     dropping: empty.dropping
-                    sink: !scene.ready ? 120 : landscape.hovered ? -10 : 0
+                    sink: !scene.ready ? 190 : landscape.hovered ? -10 : 0
                 }
             }
-            // Behind the words beside Finder, the sunset and the clouds are darker.
+            // Darker behind the words beside Finder.
             Rectangle {
                 anchors.fill: parent
                 opacity: empty.grown
                 gradient: Gradient {
                     GradientStop {
                         position: 0
-                        color: "#57181a3a"
+                        color: "#570e1c34"
                     }
                     GradientStop {
                         position: .45
-                        color: "#80181a3a"
+                        color: "#800e1c34"
                     }
                     GradientStop {
                         position: .62
-                        color: "#8f181a3a"
+                        color: "#8f0e1c34"
                     }
                     GradientStop {
                         position: 1
-                        color: "#5c181a3a"
+                        color: "#5c0e1c34"
                     }
                 }
             }
             StartLine {
                 objectName: "dropLine"
-                y: parent.height * .611
+                y: parent.height * .88
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: !empty.guide && !empty.dropping && !empty.wordless
                 text: qsTr("OR DROP ONE")
-            }
-            // Only says where photos are. A click on it is a click on the landscape.
-            Row {
-                objectName: "finderLine"
-                y: parent.height * .636 - height / 2
-                anchors.horizontalCenter: parent.horizontalCenter
-                visible: !!empty.guide && !empty.guiding && !empty.dropping && !empty.wordless
-                spacing: finderText.font.pixelSize * .85
-                Image {
-                    width: finderText.font.pixelSize * 1.9
-                    height: width
-                    source: empty.guide ? "image://apps/color/com.apple.finder" : ""
-                    sourceSize: Qt.size(128, 128)
-                    mipmap: true
-                    Accessible.ignored: true
-                }
-                StartLine {
-                    id: finderText
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("OR DRAG ONE FROM FINDER")
-                }
             }
             Rectangle {
                 visible: landscape.visualFocus && !empty.guiding
@@ -169,10 +177,10 @@ Item {
 
     Item {
         id: words
-        x: empty.room.x
-        y: empty.room.y
-        width: empty.room.width
-        height: empty.room.height
+        x: empty.free.x
+        y: empty.free.y
+        width: empty.free.width
+        height: empty.free.height
         visible: empty.guiding && width > 0
         opacity: visible ? 1 : 0
         Behavior on opacity {
@@ -215,7 +223,7 @@ Item {
             // Too long for one row, it breaks after the first step, never before SHOTVIEW alone.
             text: metrics.advanceWidth(line) > width ? line.replace(" › ", " ›\n") : line
             wrapMode: Text.WordWrap
-            font.pixelSize: empty.room.width < 500 ? 13 : 19
+            font.pixelSize: empty.free.width < 500 ? 13 : 19
             font.weight: Font.Bold
             FontMetrics {
                 id: metrics

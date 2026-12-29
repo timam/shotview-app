@@ -15,7 +15,10 @@ class FakeFinderGuide : public FinderGuide
 public:
     explicit FakeFinderGuide(QObject *parent = nullptr) : FinderGuide(parent, false) {}
     using FinderGuide::finderInFront;
+    using FinderGuide::readReserved;
     QList<QRect> windows;
+    QMargins margins{0, 32, 0, 90};
+    bool hidden = false; // the Dock, by ShotView
     mutable int asked = 0;
 
 protected:
@@ -24,7 +27,8 @@ protected:
         ++asked;
         return windows;
     }
-    QMargins reserved() const override { return {0, 32, 0, 90}; }
+    QMargins reserved() const override { return margins; }
+    bool dockHidden() const override { return hidden; }
 };
 #endif
 

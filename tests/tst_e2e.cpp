@@ -556,33 +556,55 @@ private slots:
             QTest::qWait(1100);
             QVERIFY(window->grabWindow().save(QString("finder-%1-%2.png").arg(QTest::currentDataTag(), name)));
         };
-        for (const auto *name : {"finderLine", "finderWords", "finderOther", "finderCatcher", "dropFrame", "giantWords"})
+        for (const auto *name : {"finderWords", "finderOther", "finderCatcher", "dropFrame", "giantWords"})
             QVERIFY2(item(name), name);
         QTest::mouseMove(window, {5, 5});
 
         // Without a guide, as on Windows, the words are OR DROP ONE.
         QTRY_VERIFY(item("openPhoto")->isVisible());
-        QVERIFY(!item("finderLine")->isVisible());
         QVERIFY(item("dropLine")->isVisible());
+        auto *empty = item("openPhoto")->parentItem();
+        const auto stand = [&] { return empty->property("stand").toRectF(); };
+        const auto area = [&] { return empty->property("area").toRectF(); };
+        QCOMPARE(stand(), area());
         auto *guide = new FakeFinderGuide(window);
         window->setProperty("finderGuide", QVariant::fromValue<QObject *>(guide));
         QTRY_VERIFY(guide->watching());
         QCOMPARE(guide->viewer(), window->geometry());
-        QVERIFY(item("finderLine")->isVisible());
         QVERIFY(!item("dropLine")->isVisible());
         QTRY_COMPARE(item("giantWords")->opacity(), 1);
+        // It stands above the filmstrip's place, clear of the menu bar and the Dock, wherever it is.
+        for (const QMargins margins : {QMargins(80, 32, 0, 0), QMargins(0, 32, 80, 0), QMargins(0, 24, 0, 150),
+                                       QMargins(0, 24, 0, 4), QMargins(0, 32, 0, 90)}) {
+            guide->margins = margins;
+            guide->readReserved();
+            const auto room = QRectF({}, size).marginsRemoved(margins);
+            QTRY_COMPARE(QRectF(guide->room()), room);
+            QTRY_COMPARE(painted("openPhoto"), stand());
+            QVERIFY(qAbs(stand().width() / stand().height() - 1.5) < .01);
+            QVERIFY(room.adjusted(23, 8, -23, 0).contains(stand()));
+            QVERIFY(qAbs(stand().center().x() - room.center().x()) <= 1);
+            // As large as it can be: it fills the height or the width.
+            QVERIFY(qAbs(stand().height() - (room.height() - 100)) < 1 || qAbs(stand().width() - (room.width() - 48)) < 1);
+            const auto strip = empty->property("stripCenter").toReal();
+            QCOMPARE(strip, room.bottom() - 56);
+            QVERIFY(strip - 16 > stand().bottom() && strip + 16 < room.bottom());
+        }
         const auto rest = painted("openPhoto");
-        // Preferences puts its page there.
-        QCOMPARE(item("openPhoto")->parentItem()->property("area").toRectF(),
-                 QRectF(item("openPhoto")->position(), item("openPhoto")->size()));
-        QVERIFY(qAbs(painted("finderLine").center().x() - rest.center().x()) < 1);
-        QVERIFY(qAbs(painted("finderLine").center().y() - rest.y() - rest.height() * .636) < 1);
+        QCOMPARE(painted("giantWords").width(), rest.width()); // No strip beside the photo.
         capture("start");
 
-        // It is no control: it takes no focus, and a click on it is a click on the landscape.
-        QVERIFY(!item("finderLine")->activeFocusOnTab());
+        // New words rise from behind the rocks.
+        auto *scene = item("giantWords")->parentItem();
+        const auto words = scene->property("words");
+        QCOMPARE(words.toStringList(), QStringList({"OPEN A", "PHOTO"}));
+        scene->setProperty("words", QStringList({"DRAG", "ONE IN"}));
+        QCOMPARE(scene->property("rise").toReal() > 0, !session->reducedMotion());
+        QTRY_COMPARE(scene->property("rise").toReal(), 0);
+        scene->setProperty("words", words);
+
         QSignalSpy opens(item("openPhoto"), SIGNAL(clicked()));
-        click("finderLine");
+        click("openPhoto");
         QCOMPARE(opens.count(), 1);
         QTRY_VERIFY(!guide->watching()); // The chooser is open.
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("openPhotoDialog"), "close"));
@@ -613,7 +635,6 @@ private slots:
             // In a narrow place it takes two rows.
             QTRY_COMPARE(text("finderOther").replace('\n', ' '), "OR RIGHT-CLICK › OPEN WITH › SHOTVIEW");
             QCOMPARE(text("finderOther").contains('\n'), guide->area().width() < 380);
-            QVERIFY(!item("finderLine")->isVisible());
             // The raised style adds a pixel around the letters.
             const auto free = QRectF(guide->area()).adjusted(-1, -1, 1, 1);
             const auto both = [&] { return painted("finderWords").united(painted("finderOther")); };
@@ -657,8 +678,7 @@ private slots:
         QVERIFY(!window->property("modalOpen").toBool());
         QCOMPARE(closed.count(), 0);
         guide->finderInFront(false);
-        QTRY_VERIFY(item("finderLine")->isVisible());
-        QVERIFY(!item("finderCatcher")->isVisible());
+        QTRY_VERIFY(!item("finderCatcher")->isVisible());
         QTRY_COMPARE(painted("openPhoto"), rest);
         QTRY_COMPARE(item("giantWords")->opacity(), 1);
         capture("start-again");
@@ -666,8 +686,11 @@ private slots:
         // Preferences or a photo: no guide.
         QVERIFY(QMetaObject::invokeMethod(window, "showSettings"));
         QTRY_VERIFY(!guide->watching());
+        QTRY_COMPARE(painted("openPhoto"), area()); // Preferences puts its page there.
+        capture("preferences");
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("settings"), "close"));
         QTRY_VERIFY(guide->watching());
+        QTRY_COMPARE(painted("openPhoto"), rest);
 
         // Only a photo file opens.
         const auto drop = [&](const QMimeData &photo) {

@@ -193,6 +193,36 @@ private slots:
 #endif
     }
 
+    void finderGuideRoom()
+    {
+#ifdef Q_OS_MACOS
+        FakeFinderGuide guide;
+        guide.setViewer({1440, 0, 1440, 900});
+        guide.setWatching(true);
+        QTRY_COMPARE(guide.room(), QRect(0, 32, 1440, 778)); // in the viewer's coordinates
+        // While ShotView hides the Dock, macOS doesn't say where it is.
+        guide.hidden = true;
+        guide.margins = {};
+        guide.readReserved();
+        QTest::qWait(50);
+        QCOMPARE(guide.room(), QRect(0, 32, 1440, 778));
+        guide.finderInFront(true);
+        QCOMPARE(guide.area(), QRect(24, 56, 1392, 730)); // the words beside Finder too
+        guide.finderInFront(false);
+        // The Dock comes back right after the start screen, in the same turn.
+        guide.setWatching(false);
+        guide.setWatching(true);
+        guide.hidden = false;
+        guide.margins = {80, 32, 0, 0};
+        QTRY_COMPARE(guide.room(), QRect(80, 32, 1360, 868));
+        guide.margins = {0, 24, 0, 4};
+        guide.setViewer({0, 0, 1440, 900});
+        QTRY_COMPARE(guide.room(), QRect(0, 24, 1440, 872));
+#else
+        QSKIP("macOS only");
+#endif
+    }
+
     void rejectNonFiles()
     {
         QTemporaryDir dir;

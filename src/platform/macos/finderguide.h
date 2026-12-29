@@ -18,6 +18,8 @@ class FinderGuide : public QObject
     Q_PROPERTY(bool guiding READ guiding NOTIFY changed)
     // The largest free place beside Finder's windows, inside the viewer. Empty when there is none.
     Q_PROPERTY(QRect area READ area NOTIFY changed)
+    // The viewer without the Dock and the menu bar, in the viewer's coordinates.
+    Q_PROPERTY(QRect room READ room NOTIFY changed)
 
 public:
     // Tests turn observing off, so the real Finder can't disturb them.
@@ -31,6 +33,7 @@ public:
     void setViewer(const QRect &viewer);
     bool guiding() const { return m_guiding; }
     QRect area() const { return m_area; }
+    QRect room() const { return m_viewer.marginsRemoved(m_reserved).translated(-m_viewer.topLeft()); }
 
 signals:
     void changed();
@@ -38,6 +41,9 @@ signals:
 protected:
     virtual QList<QRect> finderWindows() const;   // desktop coordinates, on screen, layer 0
     virtual QMargins reserved() const;            // menu bar and Dock
+    virtual bool dockHidden() const;              // by ShotView
+    // Reads reserved() after this turn, in which the Dock may still come back.
+    void readReserved();
     void finderInFront(bool front);               // called by the NSWorkspace observer
 
 private:
@@ -45,6 +51,8 @@ private:
 
     QRect m_viewer;
     QRect m_area;
+    // Kept while ShotView hides the Dock, because macOS doesn't say then where it is.
+    QMargins m_reserved;
     bool m_watching = false;
     bool m_front = false;
     bool m_guiding = false;
@@ -52,4 +60,5 @@ private:
     // Runs while a guide that Finder has left is still shown.
     QTimer m_leave;
     void *m_observer = nullptr;
+    void *m_screenObserver = nullptr;
 };

@@ -25,6 +25,11 @@ FinderGuide::FinderGuide(QObject *parent, bool observe)
                     NSRunningApplication *app = note.userInfo[NSWorkspaceApplicationKey];
                     finderInFront([app.bundleIdentifier isEqual:finderId]);
                 }];
+    m_screenObserver = [NSNotificationCenter.defaultCenter
+        addObserverForName:NSApplicationDidChangeScreenParametersNotification
+                    object:nil
+                     queue:NSOperationQueue.mainQueue
+                usingBlock:^(NSNotification *) { readReserved(); }];
     // Finder in front now has just started ShotView, so only later switches to it count.
 }
 
@@ -32,6 +37,8 @@ FinderGuide::~FinderGuide()
 {
     if (m_observer)
         [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:static_cast<id>(m_observer)];
+    if (m_screenObserver)
+        [NSNotificationCenter.defaultCenter removeObserver:static_cast<id>(m_screenObserver)];
 }
 
 QRect FinderGuide::freeArea(const QRect &viewer, const QMargins &reserved, const QList<QRect> &windows)
@@ -70,7 +77,9 @@ void FinderGuide::setWatching(bool watching)
     if (watching == m_watching)
         return;
     m_watching = watching;
-    if (!watching)
+    if (watching)
+        readReserved();
+    else
         m_leave.stop();
     update(true);
 }
@@ -80,7 +89,21 @@ void FinderGuide::setViewer(const QRect &viewer)
     if (viewer == m_viewer)
         return;
     m_viewer = viewer;
+    readReserved();
     update(true);
+}
+
+void FinderGuide::readReserved()
+{
+    QMetaObject::invokeMethod(this, [this] {
+        if (dockHidden())
+            return;
+        const QMargins margins = reserved();
+        if (margins == m_reserved)
+            return;
+        m_reserved = margins;
+        update(true);
+    }, Qt::QueuedConnection);
 }
 
 void FinderGuide::finderInFront(bool front)
@@ -96,7 +119,7 @@ void FinderGuide::finderInFront(bool front)
 void FinderGuide::update(bool notify)
 {
     const bool guiding = m_watching && (m_front || m_leave.isActive());
-    const QRect area = guiding ? freeArea(m_viewer, reserved(), finderWindows()) : QRect();
+    const QRect area = guiding ? freeArea(m_viewer, m_reserved, finderWindows()) : QRect();
     if (!guiding)
         m_poll.stop();
     else if (!m_poll.isActive())
@@ -133,6 +156,11 @@ QList<QRect> FinderGuide::finderWindows() const
         }
     }
     return windows;
+}
+
+bool FinderGuide::dockHidden() const
+{
+    return NSApp.presentationOptions & NSApplicationPresentationAutoHideDock;
 }
 
 QMargins FinderGuide::reserved() const
