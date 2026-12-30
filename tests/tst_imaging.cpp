@@ -13,12 +13,26 @@
 #include <QOperatingSystemVersion>
 #include <qfloat16.h>
 #include <QTemporaryDir>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
 #include <QTransform>
 #include <QtConcurrentRun>
 
 #include <utility>
+
+// 128 x 128, all red.
+static QByteArray heicPhoto()
+{
+    return QByteArray::fromBase64(
+        "AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAAAVVtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0"
+        "AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAAEAAQAAAAABeQABAAAAAAAAACkAAAAjaWluZgAAAAAA"
+        "AQAAABVpbmZlAgAAAAABAABodmMxAAAAAA5waXRtAAAAAAABAAAA1WlwcnAAAAC2aXBjbwAAAHdodmND"
+        "AQNwAAAAkAAAAAAAHvAA/P34+AAADwNgAAEAGEABDAH//wNwAAADAJAAAAMAAAMAHroCQGEAAQAqQgEB"
+        "A3AAAAMAkAAAAwAAAwAeoBAgIFlupJKa5uAhoMCAAAAMgAAAAwCEYgABAAdEAcFysCJAAAAAE2NvbHJu"
+        "Y2x4AAEADQAGgAAAABRpc3BlAAAAAAAAAIAAAACAAAAAEHBpeGkAAAAAAwgICAAAABdpcG1hAAAAAAAA"
+        "AAEAAQSBAgMEAAAAMW1kYXQAAAAlKAGvE4DmqHDT//4mlH/9OueH6eXS0nm9kO5rs7ZgRS2lAAAPmA==");
+}
 
 class ImagingTest : public QObject
 {
@@ -171,6 +185,42 @@ private slots:
         const auto plain = QDir(SAMPLE_DIR).filePath(QDir(SAMPLE_DIR).entryList({"*.jpg"}).first());
         QVERIFY(!Imaging::isHdr(Imaging::load(plain, {128, 128}, nullptr, nullptr, true)));
     }
+
+    void withoutGraphicsChip()
+    {
+        const char *variable = "SHOTVIEW_PROCESSOR";
+        const auto restore = qScopeGuard([variable, set = qEnvironmentVariableIsSet(variable),
+                                          value = qgetenv(variable)] {
+            set ? void(qputenv(variable, value)) : void(qunsetenv(variable));
+        });
+        QTemporaryDir dir;
+        const auto heic = dir.filePath("test.heic");
+        QFile file(heic);
+        QVERIFY(file.open(QFile::WriteOnly));
+        QCOMPARE(file.write(heicPhoto()), heicPhoto().size());
+        file.close();
+        const QDir samples(SAMPLE_DIR);
+        for (const auto &path : {samples.filePath(samples.entryList({"*.jpg"}).value(0)), heic}) {
+            qunsetenv(variable);
+            const auto chip = Imaging::load(path, {}, nullptr).convertedToColorSpace(QColorSpace::SRgb);
+            qputenv(variable, "1");
+            const auto processor = Imaging::load(path, {}, nullptr)
+                                       .convertedToColorSpace(QColorSpace::SRgb);
+            QVERIFY(!chip.isNull() && !processor.isNull());
+            QCOMPARE(processor.size(), chip.size());
+            qint64 difference = 0;
+            for (int y = 0; y < chip.height(); ++y) {
+                for (int x = 0; x < chip.width(); ++x) {
+                    const QRgb a = chip.pixel(x, y), b = processor.pixel(x, y);
+                    difference += std::abs(qRed(a) - qRed(b)) + std::abs(qGreen(a) - qGreen(b))
+                        + std::abs(qBlue(a) - qBlue(b));
+                }
+            }
+            const double mean = double(difference) / (3.0 * chip.width() * chip.height());
+            QVERIFY2(mean < 2, qPrintable(path + ' ' + QString::number(mean)));
+        }
+        QVERIFY(!Imaging::isHdr(Imaging::load(BRIGHT_PHOTO, {}, nullptr, nullptr, true)));
+    }
 #endif
 
     void colorAndScale()
@@ -215,14 +265,7 @@ private slots:
             "gQAMAAAAABNjb2xybmNseAABAA0ABoAAAAAUaXNwZQAAAAAAAAAgAAAAGAAAABBwaXhpAAAAAAMICAgA"
             "AAAXaXBtYQAAAAAAAAABAAEEgQIDBAAAADFtZGF0EgAKCRgRP3aICGg0IDIaGUeHhiGHnnnmgAAAizy9"
             "aoPNStwI9GqGgYg=");
-        QTest::newRow("heic") << QString("heic") << QByteArray::fromBase64(
-            "AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAAAVVtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0"
-            "AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAAEAAQAAAAABeQABAAAAAAAAACkAAAAjaWluZgAAAAAA"
-            "AQAAABVpbmZlAgAAAAABAABodmMxAAAAAA5waXRtAAAAAAABAAAA1WlwcnAAAAC2aXBjbwAAAHdodmND"
-            "AQNwAAAAkAAAAAAAHvAA/P34+AAADwNgAAEAGEABDAH//wNwAAADAJAAAAMAAAMAHroCQGEAAQAqQgEB"
-            "A3AAAAMAkAAAAwAAAwAeoBAgIFlupJKa5uAhoMCAAAAMgAAAAwCEYgABAAdEAcFysCJAAAAAE2NvbHJu"
-            "Y2x4AAEADQAGgAAAABRpc3BlAAAAAAAAAIAAAACAAAAAEHBpeGkAAAAAAwgICAAAABdpcG1hAAAAAAAA"
-            "AAEAAQSBAgMEAAAAMW1kYXQAAAAlKAGvE4DmqHDT//4mlH/9OueH6eXS0nm9kO5rs7ZgRS2lAAAPmA==");
+        QTest::newRow("heic") << QString("heic") << heicPhoto();
     }
 
     void heif()
