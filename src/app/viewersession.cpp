@@ -552,7 +552,8 @@ void ViewerSession::display(const DecodedPhoto &result, bool full)
     m_busy = false;
     if (!result.image.isNull()) {
         m_size = result.original;
-        m_full = full || m_size == result.image.size();
+        // The JPEG inside a RAW can be full size too, and zooming still develops the RAW.
+        m_full = full || (!Imaging::isRaw(path()) && m_size == result.image.size());
         m_digest = result.digest;
         showFrame(result.image);
         m_animation.start(path());
@@ -782,9 +783,9 @@ void ViewerSession::copyPhoto()
     const auto request = ++m_copy;
     put(image);
     emit copied();
-    if (image.size() == m_size && !Imaging::isHdr(image))
+    if (image.size() == m_size && (m_full || !Imaging::isRaw(path())) && !Imaging::isHdr(image))
         return;
-    // The screen has a smaller or brighter version. All of the photo takes its place, unless something else was copied since.
+    // The screen has a smaller or brighter version, or the JPEG inside a RAW. All of the photo takes its place, unless something else was copied since.
     (void)QtConcurrent::run(decode, m_photos.at(m_index), QSize(), m_frame->target, false)
         .then(this, [this, request, file, put](const DecodedPhoto &full) {
             const auto *copied = QGuiApplication::clipboard()->mimeData();

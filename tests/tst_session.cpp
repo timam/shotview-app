@@ -1,4 +1,5 @@
 #include "app/viewersession.h"
+#include "rawfixture.h"
 #include <QTemporaryDir>
 #include <QScopeGuard>
 #include <QTest>
@@ -569,6 +570,35 @@ private slots:
         QTRY_VERIFY(session.details().contains("second.dng"));
         QVERIFY(file.open(QFile::ReadOnly));
         QCOMPARE(file.readAll(), bytes);
+    }
+
+    void fullSizeJpegInsideRaw()
+    {
+        // The JPEG inside has as many pixels as the RAW, which is still developed to zoom or copy.
+        QTemporaryDir dir;
+        QFile file(dir.filePath("photo.dng"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QVERIFY(file.write(dngWith({{plainJpeg({64, 64}, Qt::red), {64, 64}}})) > 0);
+        file.close();
+        const auto isRed = [](const QImage &image) {
+            const auto color = image.convertedToColorSpace(QColorSpace::SRgb).pixelColor(32, 32);
+            return color.red() > 240 && color.green() < 20;
+        };
+        ViewerSession session;
+        std::unique_ptr<QQuickImageProvider> provider(session.imageProvider());
+        const auto shown = [&] { return provider->requestImage("current/test", nullptr, {}); };
+        const auto copied = [] {
+            return qvariant_cast<QImage>(QGuiApplication::clipboard()->mimeData()->imageData());
+        };
+        session.openPath(file.fileName());
+        QTRY_VERIFY(!session.busy() && !session.imageSource().isEmpty());
+        QVERIFY(isRed(shown()));
+        session.copyPhoto();
+        QTRY_VERIFY(!isRed(copied()));
+        QCOMPARE(copied().size(), QSize(64, 64));
+        session.zoomed(true);
+        QTRY_VERIFY(!isRed(shown()));
+        QCOMPARE(shown().size(), QSize(64, 64));
     }
 
 #ifdef Q_OS_MACOS

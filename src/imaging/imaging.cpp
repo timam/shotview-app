@@ -83,12 +83,23 @@ QSize jpegSize(const libraw_thumbnail_t &thumb)
     return qint64(size.width()) * size.height() > 128'000'000 ? QSize() : size;
 }
 
+// False when the JPEG breaks off, which the decoders would show as a gray area.
+// shortcut: a few bad bytes in the middle go unnoticed, until a decoder reports them.
+bool hasEnd(const libraw_thumbnail_t &thumb)
+{
+    const QByteArrayView bytes(thumb.thumb, thumb.tlength);
+    const auto end = bytes.lastIndexOf("\xff\xd9"); // Some cameras add padding after it.
+    // A thumbnail in the JPEG's EXIF has an end of its own, but the picture's scan follows that.
+    return end >= 0 && !bytes.sliced(end).contains("\xff\xda");
+}
+
 int previewFlip(const LibRaw &raw, int index)
 {
     const auto &item = raw.imgdata.thumbs_list.thumblist[index];
     const auto &sizes = raw.imgdata.sizes;
     // LibRaw also reports 0 for a JPEG without an orientation, as in a Nikon NEF. That one lies like
     // the sensor and turns with the photo, unless its shape shows that it was turned already.
+    // A square one, or one stored upright in a photo turned by 180 degrees, can't be told apart.
     const bool turned = sizes.flip & 4
         && (item.twidth < item.theight) != (sizes.width < sizes.height);
     const bool unknown = item.tflip == 0 && item.tformat == LIBRAW_INTERNAL_THUMBNAIL_JPEG && !turned;
@@ -247,7 +258,7 @@ QImage readRawPreview(const QString &path, QSize bounds, QSize *originalSize, bo
         if (flip & 4)
             size.transpose();
         // The listed size can be wrong.
-        if (wholePhoto && !covers(size, bounds, original))
+        if (wholePhoto && (!covers(size, bounds, original) || !hasEnd(raw->imgdata.thumbnail)))
             return {};
         if (flip & 4)
             bounds.transpose();

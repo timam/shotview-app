@@ -2,6 +2,7 @@
 #include "imaging/imaging.h"
 #include "imaging/photoinfo.h"
 #include "models/album.h"
+#include "rawfixture.h"
 
 #include <QBuffer>
 #include <QColorSpace>
@@ -18,7 +19,6 @@
 #include <QTest>
 #include <QTransform>
 #include <QtConcurrentRun>
-#include <QtEndian>
 
 #include <utility>
 
@@ -33,72 +33,6 @@ static QByteArray heicPhoto()
         "A3AAAAMAkAAAAwAAAwAeoBAgIFlupJKa5uAhoMCAAAAMgAAAAwCEYgABAAdEAcFysCJAAAAAE2NvbHJu"
         "Y2x4AAEADQAGgAAAABRpc3BlAAAAAAAAAIAAAACAAAAAEHBpeGkAAAAAAwgICAAAABdpcG1hAAAAAAAA"
         "AAEAAQSBAgMEAAAAMW1kYXQAAAAlKAGvE4DmqHDT//4mlH/9OueH6eXS0nm9kO5rs7ZgRS2lAAAPmA==");
-}
-
-// A synthetic 64 × 64 Bayer DNG with two brightness levels and no embedded preview.
-static QByteArray patternDng()
-{
-    return qUncompress(QByteArray::fromBase64(
-        "AAAiAHic7c/NDsFAFIbhb6Yi2PhnQ0LsXAU7tgSJq2m650JcyFwWpjqN2VjQxOo9k0m/tHPOM91ul2pI"
-        "GumumoxCmSKv8hhla5JX7vidhJzvesiLVGob6ydJx/1GnZB365O6YY6s1It6h1EeRda4PD+TJtGZS5bk"
-        "I/y2umbmNd9f0vZckX2b+mX2DQP3vsPUFTMfD2nuWmr6nPoXZ1fMH+rfVf6VPjy/+f5THSquW8WFj4+P"
-        "j4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+PX9l/AmecCiM="));
-}
-
-struct Preview
-{
-    QByteArray jpeg;
-    QSize listed; // The size the RAW file claims, which may be missing or wrong.
-};
-
-// The pattern DNG, turned by an EXIF orientation, with JPEGs inside.
-static QByteArray dngWith(const QList<Preview> &previews, quint16 orientation = 1)
-{
-    auto bytes = patternDng();
-    const auto put = [&bytes](qsizetype at, quint32 value) {
-        qToLittleEndian(value, bytes.data() + at);
-    };
-    const int entries = qFromLittleEndian<quint16>(bytes.constData() + 8);
-    for (int i = 0; i < entries; ++i) {
-        if (qFromLittleEndian<quint16>(bytes.constData() + 10 + 12 * i) == 274)
-            put(18 + 12 * i, orientation);
-    }
-    auto link = 10 + 12 * entries;
-    for (const auto &[jpeg, listed] : previews) {
-        const auto data = bytes.size();
-        bytes += jpeg;
-        bytes.append(bytes.size() % 2, '\0');
-        const auto directory = bytes.size();
-        const std::pair<quint16, quint32> tags[] = {
-            {254, 1}, {256, listed.width()}, {257, listed.height()}, {258, 8}, {259, 7}, {262, 6},
-            {273, data}, {277, 3}, {278, listed.height()}, {279, jpeg.size()}};
-        put(link, directory);
-        link = directory + 2 + 12 * std::size(tags);
-        bytes.append(link + 4 - directory, '\0');
-        qToLittleEndian(quint16(std::size(tags)), bytes.data() + directory);
-        for (qsizetype at = directory + 2; const auto &[tag, value] : tags) {
-            put(at, tag | 4 << 16);
-            put(at + 4, 1);
-            put(at + 8, value);
-            at += 12;
-        }
-    }
-    return bytes;
-}
-
-static QByteArray jpegBytes(const QImage &image)
-{
-    QByteArray bytes;
-    QBuffer buffer(&bytes);
-    image.save(&buffer, "JPEG");
-    return bytes;
-}
-
-static QByteArray plainJpeg(QSize size, QColor color)
-{
-    QImage image(size, QImage::Format_RGB32);
-    image.fill(color);
-    return jpegBytes(image);
 }
 
 // Tests switch the graphics chip off and leave the setting as it was.
@@ -493,6 +427,14 @@ private slots:
         QTest::newRow("no size listed") << dngWith({{red, {0, 0}}}) << false;
         QTest::newRow("damaged") << dngWith({{QByteArray(500, 'x'), {48, 48}}}) << false;
         QTest::newRow("header only") << dngWith({{red.first(20), {48, 48}}}) << false;
+        const auto scan = red.indexOf("\xff\xda");
+        QTest::newRow("damaged after its scan starts")
+            << dngWith({{red.chopped(8) + QByteArray(500, '\0'), {48, 48}}}) << false;
+        // The end marker here belongs to a thumbnail in the JPEG's own EXIF.
+        auto thumbnailOnly = red.first(scan) + QByteArray(500, '\0');
+        thumbnailOnly.insert(2, QByteArray::fromHex("ffe10006ffd90000"));
+        QTest::newRow("damaged before its scan") << dngWith({{thumbnailOnly, {48, 48}}}) << false;
+        QTest::newRow("padded") << dngWith({{red + QByteArray(400, '\0'), {48, 48}}}) << true;
         QTest::newRow("too many pixels") << dngWith({{huge, {48, 48}}}) << false;
     }
 
@@ -535,16 +477,36 @@ private slots:
         QCOMPARE(Imaging::rawPreview(file.fileName(), {64, 64}).size(), QSize(64, 64));
     }
 
+    void rawPreviewTurns_data()
+    {
+        QTest::addColumn<QSize>("stored");
+        QTest::addColumn<quint16>("orientation");
+        QTest::addColumn<bool>("redAbove");
+        QTest::newRow("already turned") << QSize(32, 48) << quint16(6) << true;
+        QTest::newRow("upside down") << QSize(48, 32) << quint16(3) << false;
+    }
+
+    void rawPreviewTurns()
+    {
+        QFETCH(QSize, stored);
+        QFETCH(quint16, orientation);
+        QFETCH(bool, redAbove);
+        QTemporaryDir dir;
+        QFile file(dir.filePath("photo.dng"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QVERIFY(file.write(dngWith({{twoToneJpeg(stored), stored}}, orientation)) > 0);
+        file.close();
+        const auto preview = Imaging::rawPreview(file.fileName(), {64, 64});
+        QCOMPARE(preview.size(), stored);
+        const auto above = preview.pixelColor(16, 4), below = preview.pixelColor(16, stored.height() - 4);
+        QCOMPARE(above.red() > 200 && above.blue() < 60, redAbove);
+        QCOMPARE(below.red() > 200 && below.blue() < 60, !redAbove);
+    }
+
     void rawJpegTurnsOnce()
     {
         // Only the photo's directory and the JPEG's own EXIF say that the camera was held upright.
-        QImage image(48, 48, QImage::Format_RGB32);
-        image.fill(Qt::blue);
-        for (int y = 0; y < 24; ++y) {
-            for (int x = 0; x < 48; ++x)
-                image.setPixelColor(x, y, Qt::red);
-        }
-        auto jpeg = jpegBytes(image);
+        auto jpeg = twoToneJpeg({48, 48});
         jpeg.insert(2, QByteArray::fromHex("ffe1002245786966000049492a0008000000"
                                            "0100120103000100000006000000" "00000000"));
         QTemporaryDir dir;
