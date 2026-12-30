@@ -10,6 +10,7 @@
 
 #include <QAccessible>
 #include <QBuffer>
+#include <QClipboard>
 #include <QDate>
 #include <QImageReader>
 #include <QMimeData>
@@ -2734,6 +2735,55 @@ private slots:
         QTRY_COMPARE(name->property("text").toString(), "c.jpg");
         QCOMPARE(fresh->opacity(), 0.);
         QTRY_VERIFY(!iso->isVisible());
+    }
+
+    void copySaysCopied()
+    {
+        const auto cleanup = qScopeGuard([] { QGuiApplication::clipboard()->clear(); });
+        QTemporaryDir folder;
+        for (const auto *name : {"a.jpg", "b.jpg", "c.jpg"})
+            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"), folder.filePath(name)));
+        open(folder.filePath("b.jpg"));
+        QTRY_COMPARE(session->count(), 3);
+        auto *note = window->findChild<QQuickItem *>("copiedNote");
+        auto *film = window->findChild<QQuickItem *>("filmstrip");
+        QVERIFY(note && film && !note->isVisible());
+        const auto *text = window->findChild<QQuickItem *>("copiedText");
+        const auto settled = [&] { return note->isVisible() && note->opacity() == 1 && note->width() > 103; };
+
+        session->copyPhoto();
+        QTRY_VERIFY(settled());
+        QVERIFY(film->isVisible()); // The photos stay on both sides.
+        QCOMPARE(text->property("text").toString(), QString::fromUtf8("✓  COPIED"));
+        QVERIFY(text->width() < note->width());
+        QVERIFY(qAbs(note->mapRectToScene(note->boundingRect()).center().x() - window->width() / 2.) <= 1);
+        if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"))
+            QVERIFY(window->grabWindow().save("copied.png"));
+        QTRY_VERIFY(!note->isVisible()); // By itself.
+
+        // The path says it too. Another photo clears it at once.
+        session->copyPath();
+        QTRY_VERIFY(settled());
+        session->step(1);
+        QVERIFY(!note->isVisible());
+
+        // Without a filmstrip, it still shows.
+        window->setProperty("strip", false);
+        session->copyPhoto();
+        QTRY_VERIFY(settled());
+        QVERIFY(!film->isVisible());
+        if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
+            QTest::qWait(600);
+            QVERIFY(window->grabWindow().save("copied-no-strip.png"));
+        }
+
+        // A question takes its place, and leaves nothing behind.
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QTRY_VERIFY(window->property("asking").toBool());
+        QVERIFY(!note->isVisible());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTest::qWait(1600);
+        QVERIFY(!note->isVisible());
     }
 
     void confirmAndCancelTrash()

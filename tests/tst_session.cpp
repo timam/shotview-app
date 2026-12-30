@@ -339,6 +339,29 @@ private slots:
         QCOMPARE(mime->urls().value(0).toLocalFile(), session.path());
         session.copyPath();
         QCOMPARE(clipboard->text(), session.path());
+
+        // A photo larger than the screen is copied in full, also after moving on.
+        QTemporaryDir folder;
+        QImage large(9000, 1000, QImage::Format_RGB32);
+        large.fill(Qt::darkGreen);
+        QVERIFY(large.save(folder.filePath("a.jpg")) && large.save(folder.filePath("b.jpg")));
+        const auto copied = [&] { return qvariant_cast<QImage>(clipboard->mimeData()->imageData()).size(); };
+        session.openPath(folder.filePath("a.jpg"));
+        QTRY_COMPARE(session.count(), 2);
+        QTRY_VERIFY(!session.busy() && !session.imageSource().isEmpty());
+        session.rotate(90);
+        session.copyPhoto();
+        QVERIFY(copied().height() < 9000);
+        session.step(1);
+        QTRY_COMPARE(copied(), QSize(1000, 9000));
+        QCOMPARE(clipboard->mimeData()->urls().value(0).toLocalFile(), folder.filePath("a.jpg"));
+
+        // It never replaces a later copy.
+        QTRY_VERIFY(!session.busy() && !session.imageSource().isEmpty());
+        session.copyPhoto();
+        session.copyPath();
+        QTest::qWait(1000);
+        QCOMPARE(clipboard->text(), session.path());
         clipboard->clear();
     }
 

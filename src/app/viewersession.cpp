@@ -752,18 +752,33 @@ void ViewerSession::copyPhoto()
     }
     if (image.isNull())
         return;
-    if (rotation())
-        image = image.transformed(QTransform().rotate(rotation()));
-    auto *mime = new QMimeData;
-    mime->setImageData(image);
-    mime->setUrls({QUrl::fromLocalFile(path())});
-    QGuiApplication::clipboard()->setMimeData(mime);
+    const auto file = QUrl::fromLocalFile(path());
+    const auto put = [file, turn = QTransform().rotate(rotation())](const QImage &photo) {
+        auto *mime = new QMimeData;
+        mime->setImageData(turn.isIdentity() ? photo : photo.transformed(turn));
+        mime->setUrls({file});
+        QGuiApplication::clipboard()->setMimeData(mime);
+    };
+    const auto request = ++m_copy;
+    put(image);
+    emit copied();
+    if (image.size() == m_size)
+        return;
+    // The screen has a smaller version. All of the photo takes its place, unless something else was copied since.
+    (void)QtConcurrent::run(decode, m_photos.at(m_index), QSize(), m_frame->target)
+        .then(this, [this, request, file, put](const DecodedPhoto &full) {
+            const auto *copied = QGuiApplication::clipboard()->mimeData();
+            if (request == m_copy && !full.image.isNull() && copied && copied->urls().value(0) == file)
+                put(full.image);
+        });
 }
 
 void ViewerSession::copyPath()
 {
-    if (!path().isEmpty())
-        QGuiApplication::clipboard()->setText(path());
+    if (path().isEmpty())
+        return;
+    QGuiApplication::clipboard()->setText(path());
+    emit copied();
 }
 
 void ViewerSession::revealInFileManager()

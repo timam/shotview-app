@@ -177,6 +177,7 @@ signals:
     void stateChanged();
     void detailsChanged();
     void failed();
+    void copied();
     void frameChanged();
     void preferencesChanged();
     void touringChanged();
@@ -229,7 +230,7 @@ private:
     bool m_busy = false, m_full = false, m_zoomed = false;
     int m_scansRunning = 0;
     quint64 m_profile = 0;
-    quint64 m_scan = 0, m_revision = 0, m_sequence = 0;
+    quint64 m_scan = 0, m_revision = 0, m_sequence = 0, m_copy = 0;
     std::shared_ptr<DisplayFrame> m_frame = std::make_shared<DisplayFrame>();
     Imaging::Animation m_animation;
     QTimer m_timer;
