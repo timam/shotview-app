@@ -32,7 +32,7 @@ Lesson {
     // The pointer's stops.
     readonly property var path: {
         if (drag) {
-            const icon = Qt.point(dock.x + finderIcon.x + finderIcon.width / 2, dock.y + finderIcon.y + finderIcon.height / 2);
+            const icon = Qt.point(dock.place.x + finderIcon.x + finderIcon.width / 2, dock.place.y + finderIcon.y + finderIcon.height / 2);
             return [[0, inside(550, 608)], [.13, icon], [.18, icon], [.33, onPhoto], [.37, onPhoto, true], [.57, drop]];
         }
         if (menu) {
@@ -92,7 +92,8 @@ Lesson {
         }
     }
 
-    // The real Dock is hidden now, so this one stands where it was, or at the bottom when it hides by itself.
+    // The real Dock is hidden now. This one comes in where it was, or at the bottom when it hides by itself, over the
+    // filmstrip as the real one would, and leaves once Finder is open.
     Rectangle {
         id: dock
         objectName: "lessonDock"
@@ -105,13 +106,18 @@ Lesson {
         readonly property real gap: taken < 24 ? 4 : Math.min(12, (taken - thick) * 2 / 3)
         readonly property real part: thick / 72
 
-        visible: lesson.drag
+        // From 0 in its place to 1 out of the window.
+        readonly property real away: lesson.along([[0, 1], [.09, 0], [.24, 0], [.34, 1]])
+        readonly property real hidden: away * (thick + gap)
+        readonly property point place: Qt.point(!upright ? (lesson.width - width) / 2 : lesson.room.x >= 24 ? gap : lesson.width - gap - width, upright ? lesson.room.y + (span - height) / 2 : lesson.height - gap - height)
+
+        visible: lesson.drag && away < 1
         width: upright ? thick : 568 * part
         height: upright ? 568 * part : thick
-        x: !upright ? (lesson.width - width) / 2 : lesson.room.x >= 24 ? gap : lesson.width - gap - width
-        y: upright ? lesson.room.y + (span - height) / 2 : lesson.height - gap - height
+        x: place.x + (!upright ? 0 : lesson.room.x >= 24 ? -hidden : hidden)
+        y: place.y + (upright ? 0 : hidden)
         radius: 20 * part
-        color: "#993a4062"
+        color: "#f52b2f49"
         border.color: "#38ffffff"
 
         Repeater {
@@ -147,7 +153,7 @@ Lesson {
         objectName: "lessonFinder"
         readonly property real grown: lesson.drag ? lesson.along([[.14, .03], [.26, 1]]) : lesson.menu ? lesson.along([[.34, .96], [.38, 1]]) : 1
         // Out of its icon in the Dock.
-        readonly property point origin: lesson.drag ? Qt.point((dock.x + finderIcon.x + finderIcon.width / 2 - x) / lesson.size, (dock.y + finderIcon.y + finderIcon.height / 2 - y) / lesson.size) : Qt.point(250, 110)
+        readonly property point origin: lesson.drag ? Qt.point((dock.place.x + finderIcon.x + finderIcon.width / 2 - x) / lesson.size, (dock.place.y + finderIcon.y + finderIcon.height / 2 - y) / lesson.size) : Qt.point(250, 110)
 
         x: Math.min(lesson.stand.x + 490 * lesson.unit, lesson.room.right - 500 * lesson.size - 8)
         y: Math.min(lesson.stand.y + 376 * lesson.unit, lesson.stand.bottom - 276 * lesson.size - 4)

@@ -13,6 +13,8 @@ Item {
     required property bool animate
     // The macOS menu bar's height, or negative without one.
     required property int menuInset
+    // The middle of the filmstrip's row under a photo.
+    required property real row
     // Leaves only the landscape, behind Preferences.
     required property bool wordless
     // A panel or a question is open over it.
@@ -24,12 +26,19 @@ Item {
     readonly property rect free: guide?.area ?? Qt.rect(0, 0, 0, 0)
     // The window without the Dock and the menu bar.
     readonly property rect room: guide?.room ?? Qt.rect(0, 0, width, height)
-    readonly property real stripCenter: room.y + room.height - 56
+    // The landscape and the filmstrip stand where a photo and its own do. On the start screen a Dock can be in the way,
+    // so they stand clear of it. The tour hides it.
+    readonly property bool usual: !guide || lesson > 0 || area.x >= room.x && area.right <= room.right && row + strip.height / 2 <= room.bottom
+    readonly property real clearRow: room.bottom - 56
+    readonly property real stripCenter: usual ? row : clearRow
     readonly property real stripTop: stripCenter - strip.barHeight / 2
-    // The landscape's place on the start screen, above the filmstrip.
-    readonly property rect stand: {
-        if (!guide)
-            return area;
+    readonly property rect stand: usual ? area : clear
+    property real settled: usual ? 1 : 0
+    Behavior on settled {
+        enabled: empty.animate
+        Glide {}
+    }
+    readonly property rect clear: {
         const width = Math.max(0, Math.min(room.width - 48, (room.height - 100) * 1.5));
         return Qt.rect(Math.round(room.x + (room.width - width) / 2), Math.round(room.y + 8 + (room.height - 100 - width / 1.5) / 2), width, width / 1.5);
     }
@@ -45,7 +54,8 @@ Item {
         enabled: empty.animate
         Glide {}
     }
-    readonly property string photo: "scenes/open.jpg"
+    readonly property list<string> scenes: lessons.map((lesson, i) => i ? "scenes/tour/large-" + lesson.photo + ".jpg" : "scenes/open.jpg")
+    readonly property string photo: scenes[lesson]
     // For the frames of Preferences.
     readonly property var photos: ["jpeg", "heic", "png", "tiff", "webp"].map(name => "scenes/" + name + ".jpg")
     // The landscape's place behind Preferences, where a photo of its shape would stand.
@@ -59,30 +69,37 @@ Item {
     property int lesson: 0
     readonly property list<var> lessons: [
         {
+            photo: 2849,
             words: [qsTr("OPEN A"), qsTr("PHOTO")],
             sizes: [142, 206]
         },
         {
+            photo: 2845,
             words: [qsTr("DRAG"), qsTr("ONE IN")],
             sizes: [120, 200]
         },
         {
+            photo: 2853,
             words: [qsTr("OR"), qsTr("RIGHT-CLICK")],
             sizes: [120, 140]
         },
         {
+            photo: 2844,
             words: [qsTr("FROM"), qsTr("THE MENU")],
             sizes: [120, 172]
         },
         {
+            photo: 2842,
             words: [qsTr("USE THE"), qsTr("ARROWS")],
             sizes: [120, 186]
         },
         {
+            photo: 2846,
             words: [qsTr("DOUBLE-CLICK"), qsTr("TO ZOOM")],
             sizes: [112, 176]
         },
         {
+            photo: 2847,
             words: [qsTr("MAKE IT"), qsTr("DEFAULT")],
             sizes: [120, 186]
         }
@@ -192,7 +209,7 @@ Item {
     Button {
         id: landscape
         objectName: "openPhoto"
-        readonly property rect spot: Rects.between(Rects.between(empty.stand, empty.area, empty.aside), Qt.rect(0, 0, empty.width, empty.height), empty.grown)
+        readonly property rect spot: Rects.between(Rects.between(empty.clear, empty.area, Math.max(empty.settled, empty.aside)), Qt.rect(0, 0, empty.width, empty.height), empty.grown)
         x: spot.x
         y: spot.y
         width: spot.width
@@ -223,7 +240,9 @@ Item {
                     }
                 }
                 sourceComponent: Landscape {
-                    photo: empty.photo
+                    photos: empty.scenes
+                    lesson: empty.lesson
+                    ahead: strip.offered
                     words: empty.lessons[empty.lesson].words
                     sizes: empty.lessons[empty.lesson].sizes
                     high: empty.lesson > 0
@@ -281,15 +300,16 @@ Item {
 
     StartStrip {
         id: strip
-        x: Math.round(empty.room.x + (empty.room.width - width) / 2)
-        y: empty.stripCenter - height / 2
+        readonly property real clearX: empty.room.x + empty.room.width / 2
+        x: Math.round(clearX + (empty.width / 2 - clearX) * empty.settled - width / 2)
+        y: empty.clearRow + (empty.row - empty.clearRow) * empty.settled - height / 2
         offered: empty.visible && !!empty.guide && empty.session.tourOffered
         shown: offered && scene.ready && !empty.guiding && !empty.wordless && ready
         animate: empty.animate
-        photo: empty.photo
+        photos: empty.lessons.map(lesson => lesson.photo)
         lesson: 0
         lessons: empty.lessons.length - 1
-        room: empty.room.width
+        room: empty.usual ? empty.width : empty.room.width
         Accessible.role: Accessible.Grouping
         Accessible.name: empty.lessons[empty.lesson].words.join(" ")
         onPressed: empty.pressed()

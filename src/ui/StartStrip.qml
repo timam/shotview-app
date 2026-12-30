@@ -3,21 +3,24 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "formats.js" as Formats
 
-// The start screen's filmstrip, parted around the tour. Its photos move one place with each lesson.
+// The start screen's filmstrip, parted around the tour. It holds the tour's photos only. The photo on show is behind
+// the bar and lights it, the earlier ones are left of it and the later ones right.
 ViewerOverlay {
     id: strip
 
-    // Lights the bar.
-    required property string photo
+    // The start screen's, then one for each lesson.
+    required property list<int> photos
     // The strip may show soon, so its pictures load. They stay until it has faded out.
     required property bool offered
     readonly property bool loaded: offered || visible
     readonly property bool ready: {
-        for (let i = 0; i < photos.count; ++i) {
-            if ((photos.itemAt(i) as Image)?.status !== Image.Ready)
+        if (thumbnails.count < photos.length || lights.count < photos.length)
+            return false;
+        for (let i = 0; i < photos.length; ++i) {
+            if ((thumbnails.itemAt(i) as Image)?.status !== Image.Ready || !(lights.itemAt(i) as PhotoBack)?.ready)
                 return false;
         }
-        return bar.ready;
+        return true;
     }
     // From 1 to lessons, or 0 at the start.
     required property int lesson
@@ -102,22 +105,19 @@ ViewerOverlay {
     Item {
         id: film
         objectName: "tourFilm"
-        // The photos stand in a ring, and this one is first.
-        property real first: strip.lesson
-        Behavior on first {
+        // The photo behind the bar.
+        property real current: strip.lesson
+        Behavior on current {
             enabled: strip.animate && strip.visible
             NumberAnimation {
                 duration: 380
                 easing.type: Easing.OutQuint
             }
         }
-        // A place's center, from the middle of the bar. Places 0 to 4 are left of it, 5 to 9 right.
+        // A place's center, from the middle of the bar. Place 0 is behind it, 1 is the first on its right, -1 on its left.
         function center(place: real): real {
-            const edge = strip.barWidth / 2 + 38;
-            if (place <= 4)
-                return (place - 4) * strip.stride - edge;
-            // From one side to the other, a photo passes behind the bar.
-            return place >= 5 ? (place - 5) * strip.stride + edge : (2 * (place - 4) - 1) * edge;
+            const away = Math.abs(place);
+            return Math.sign(place) * (Math.min(away, 1) * (strip.barWidth / 2 + 38) + Math.max(0, away - 1) * strip.stride);
         }
 
         anchors.centerIn: parent
@@ -131,16 +131,13 @@ ViewerOverlay {
         }
 
         Repeater {
-            id: photos
-            model: [2851, 2845, 2841, 2853, 2844, 2846, 2850, 2848, 2852, 2847, 2842]
+            id: thumbnails
+            model: strip.photos
             Image {
                 required property int modelData
                 required property int index
-                readonly property real turned: (index - film.first + photos.count) % photos.count
-                // The last place is out of sight, on the way from one end to the other.
-                readonly property real place: turned > photos.count - 1 ? turned - photos.count : turned
                 objectName: "tourPhoto"
-                x: film.width / 2 + film.center(place) - width / 2
+                x: film.width / 2 + film.center(index - film.current) - width / 2
                 width: 48
                 height: film.height
                 opacity: .8
@@ -156,19 +153,12 @@ ViewerOverlay {
         direction: -1
     }
 
-    PhotoBack {
+    Item {
         id: bar
         objectName: "tourFrame"
         anchors.centerIn: parent
         width: strip.barWidth
         height: strip.barHeight
-        photo: strip.loaded ? strip.photo : ""
-        // The blue middle of the sky.
-        stride: 700
-        slot: .21
-        slots: 1
-        framed: false
-        shade: "#4010304b"
         opacity: strip.step === "waiting" ? 0 : 1
         Behavior on opacity {
             enabled: strip.animate
@@ -176,6 +166,32 @@ ViewerOverlay {
         }
         // Words change at once while the bar isn't seen.
         readonly property bool fading: strip.animate && opacity > 0
+
+        Repeater {
+            id: lights
+            model: strip.photos
+            PhotoBack {
+                required property int modelData
+                required property int index
+                objectName: "tourLight"
+                anchors.fill: parent
+                photo: strip.loaded ? "scenes/tour/" + modelData + ".jpg" : ""
+                // The middle of the sky.
+                stride: 700
+                slot: .21
+                slots: 1
+                framed: false
+                shade: index ? "#66090e16" : "#4010304b"
+                opacity: index <= strip.lesson ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity {
+                    enabled: strip.animate && strip.visible
+                    NumberAnimation {
+                        duration: 400
+                    }
+                }
+            }
+        }
 
         // Hidden behind the drawn question, the button keeps the keyboard and still works with it.
         Item {

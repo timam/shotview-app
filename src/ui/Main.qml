@@ -741,6 +741,7 @@ ApplicationWindow {
             visible: !window.session.busy && !window.hasPhoto && !window.session.favoritesOnly
             anchors.fill: parent
             menuInset: view.nativeMenuInset
+            row: dock.y + filmFrame.y + film.height / 2
             wordless: settings.visible
             covered: window.modalOpen
             dropping: drop.containsDrag

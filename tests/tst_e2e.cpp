@@ -582,7 +582,8 @@ private slots:
         QCOMPARE(guide->viewer(), window->geometry());
         QVERIFY(!item("dropLine")->isVisible());
         QTRY_COMPARE(item("giantWords")->opacity(), 1);
-        // It stands above the filmstrip's place, clear of the menu bar and the Dock, wherever it is.
+        // It stands where a photo does, unless the Dock is in the way: then above the filmstrip, clear of the Dock.
+        const auto row = empty->property("row").toReal();
         for (const QMargins margins : {QMargins(80, 32, 0, 0), QMargins(0, 32, 80, 0), QMargins(0, 24, 0, 150),
                                        QMargins(0, 24, 0, 4), QMargins(0, 32, 0, 90)}) {
             guide->margins = margins;
@@ -591,13 +592,19 @@ private slots:
             QTRY_COMPARE(QRectF(guide->room()), room);
             QTRY_COMPARE(painted("openPhoto"), stand());
             QVERIFY(qAbs(stand().width() / stand().height() - 1.5) < .01);
+            const auto strip = empty->property("stripCenter").toReal();
+            QVERIFY(strip - 16 > stand().bottom() && strip + 16 < room.bottom());
+            QVERIFY(room.contains(stand()));
+            if (room.contains(area()) && row + 19 <= room.bottom()) {
+                QCOMPARE(stand(), area());
+                QCOMPARE(strip, row);
+                continue;
+            }
             QVERIFY(room.adjusted(23, 8, -23, 0).contains(stand()));
             QVERIFY(qAbs(stand().center().x() - room.center().x()) <= 1);
             // As large as it can be: it fills the height or the width.
             QVERIFY(qAbs(stand().height() - (room.height() - 100)) < 1 || qAbs(stand().width() - (room.width() - 48)) < 1);
-            const auto strip = empty->property("stripCenter").toReal();
             QCOMPARE(strip, room.bottom() - 56);
-            QVERIFY(strip - 16 > stand().bottom() && strip + 16 < room.bottom());
         }
         const auto rest = painted("openPhoto");
         QCOMPARE(painted("giantWords").width(), rest.width()); // No strip beside the photo.
@@ -782,12 +789,17 @@ private slots:
 
         // The strip's pictures load only for the strip, and before it shows.
         auto *frame = window->findChild<QQuickItem *>("tourFrame");
-        QList<QQuickItem *> pictures{frame->childItems().constFirst()};
+        QList<QQuickItem *> pictures;
+        for (auto *light : frame->childItems()) {
+            if (light->objectName() == "tourLight")
+                pictures += light->childItems().constFirst();
+        }
+        QCOMPARE(pictures.size(), 7);
         for (auto *photo : window->findChild<QQuickItem *>("tourFilm")->childItems()) {
             if (photo->objectName() == "tourPhoto")
                 pictures += photo;
         }
-        QCOMPARE(pictures.size(), 12);
+        QCOMPARE(pictures.size(), 14);
         const auto withSource = [&] {
             return std::ranges::count_if(pictures, [](auto *picture) {
                 return !picture->property("source").toUrl().isEmpty();
@@ -808,7 +820,7 @@ private slots:
         window->setProperty("finderGuide", QVariant::fromValue<QObject *>(guide));
         QTRY_VERIFY(guide->watching());
         QTRY_COMPARE(text("tourBar"), "START THE TOUR");
-        QCOMPARE(readyAtShow, QList<qsizetype>{12});
+        QCOMPARE(readyAtShow, QList<qsizetype>{14});
         QVERIFY(!shown("dropLine"));
         QVERIFY(!shown("tourPrevious")->isEnabled() && shown("tourNext")->isEnabled());
         QVERIFY(!session->touring());
@@ -826,8 +838,41 @@ private slots:
         // NEXT, the arrow and the key each go one on.
         const QStringList all{"DRAG ONE IN", "OR RIGHT-CLICK", "FROM THE MENU",
                               "USE THE ARROWS", "DOUBLE-CLICK TO ZOOM", "MAKE IT DEFAULT"};
+        // The filmstrip holds the tour's photos only. The one behind the bar is the large one and lights the bar.
+        const auto photo = [&](int at) {
+            const auto number = [](QQuickItem *item, const char *property) {
+                return item->property(property).toUrl().fileName().section('-', -1);
+            };
+            const auto top = [&](QQuickItem *parent, const char *name) {
+                QQuickItem *last = nullptr;
+                for (auto *item : parent->childItems()) {
+                    if (item->objectName() == name && item->opacity() == 1 && item->isVisible())
+                        last = item;
+                }
+                return last;
+            };
+            auto *film = shown("tourFilm");
+            QTRY_COMPARE(film->property("current").toReal(), at);
+            QList<QQuickItem *> photos;
+            for (auto *item : film->childItems()) {
+                if (item->objectName() == "tourPhoto")
+                    photos += item;
+            }
+            QCOMPARE(photos.size(), 7);
+            const auto bar = place("tourFrame");
+            for (int i = 0; i < photos.size(); ++i) {
+                const auto x = photos[i]->mapRectToScene(photos[i]->boundingRect()).center().x();
+                QVERIFY(i < at ? x < bar.left() : i > at ? x > bar.right() : bar.contains(QPointF(x, bar.center().y())));
+            }
+            const auto name = number(photos[at], "source");
+            QTRY_COMPARE(number(top(frame, "tourLight"), "photo"), name);
+            auto *scene = shown("giantWords")->parentItem();
+            QTRY_COMPARE(top(scene, "scenePhoto")->property("status").toInt(), 1); // Image.Ready
+            QTRY_COMPARE(number(top(scene, "scenePhoto"), "source"), at ? name : "open.jpg");
+        };
         for (int i = 1; i <= 6; ++i) {
             QCOMPARE(lesson(), i);
+            photo(i);
             QCOMPARE(words(), all[i - 1]);
             QCOMPARE(text("tourStep"), QString("TOUR %1 OF 6").arg(i));
             QCOMPARE(text("tourBar"), i < 6 ? "NEXT" : "DONE");
@@ -852,6 +897,7 @@ private slots:
         QCOMPARE(lesson(), 0);
         QVERIFY(!session->touring());
         QCOMPARE(words(), "OPEN A PHOTO");
+        photo(0);
         for (const bool key : {false, true}) {
             go(1);
             if (key)
@@ -999,7 +1045,7 @@ private slots:
         QVERIFY(!session->touring() && !session->tourOffered());
         QCOMPARE(window->findChild<QQuickItem *>("tourStep")->property("text").toString(), "TOUR 3 OF 6");
         if (!session->reducedMotion())
-            QCOMPARE(withSource(), 12); // It fades out with its pictures.
+            QCOMPARE(withSource(), 14); // It fades out with its pictures.
         for (const auto *name : {"tourBar", "tourClose", "tourPrevious", "tourNext", "tourPhoto"})
             QTRY_VERIFY2(!shown(name), name);
         QCOMPARE(withSource(), 0);
@@ -1032,23 +1078,24 @@ private slots:
         QVERIFY(session->tourOffered());
         QTRY_COMPARE(text("tourStep"), "TOUR 1 OF 6");
 
-        // Everything stays in the free room. The thumbnails go first, then the bar shrinks.
+        // Everything stays in the window, in a photo's own place. The thumbnails go first, then the bar shrinks.
         struct Fit {
             QSize size;
             QMargins margins;
             int photos;
         };
         for (const auto &[size, margins, photos] :
-             {Fit{{1440, 900}, {0, 32, 0, 90}, 10}, Fit{{900, 600}, {0, 32, 0, 90}, 6},
+             {Fit{{1440, 900}, {0, 32, 0, 90}, 6}, Fit{{900, 600}, {0, 32, 0, 90}, 4},
               Fit{{700, 900}, {0, 32, 0, 90}, 2}, Fit{{440, 340}, {0, 32, 0, 90}, 0},
               Fit{{440, 340}, {80, 32, 0, 0}, 0}}) {
             window->setGeometry({{30, 20}, size});
             QTRY_COMPARE(window->size(), size);
             guide->margins = margins;
             guide->readReserved();
-            const auto room = QRectF({}, size).marginsRemoved(margins);
-            QTRY_COMPARE(QRectF(guide->room()), room);
-            QTRY_COMPARE(place("openPhoto"), empty->property("stand").toRectF());
+            const QRectF room({}, size); // The Dock is hidden.
+            QTRY_COMPARE(QRectF(guide->room()), room.marginsRemoved(margins));
+            QTRY_COMPARE(place("openPhoto"), empty->property("area").toRectF());
+            QTRY_COMPARE(place("tourFrame").center().y(), empty->property("row").toReal());
             QVERIFY(room.contains(place("openPhoto")));
             const auto frame = place("tourFrame");
             QCOMPARE(frame.width(), qMin(384., room.width() - 48));
@@ -1075,9 +1122,10 @@ private slots:
         window->setGeometry({{30, 20}, screen});
         guide->margins = {0, 32, 0, 90};
         guide->readReserved();
-        QTRY_COMPARE(place("tourFrame").center().y(), 754);
 
         // A Dock that changed while the tour hid it is read when the tour ends.
+        go(0);
+        QTRY_COMPARE(place("tourFrame").center().y(), 754);
         guide->hidden = true;
         guide->margins = {80, 32, 0, 0};
         go(2);
@@ -1098,7 +1146,7 @@ private slots:
         QTRY_VERIFY(shown("toast"));
         QCOMPARE(lesson(), 2);
         QVERIFY(session->touring());
-        QVERIFY(!place("toast").intersects(place("tourFrame")));
+        QTRY_VERIFY(!place("toast").intersects(place("tourFrame")));
         capture("message");
         session->clearError();
 
@@ -1115,8 +1163,18 @@ private slots:
         QCOMPARE(lesson(), 0);
 
         go(2);
+        QTRY_COMPARE(place("openPhoto"), empty->property("area").toRectF());
+        const auto toured = place("openPhoto");
+        const auto touredRow = place("tourFrame").center().y();
         open(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"));
         QCOMPARE(lesson(), 0);
+        // A photo of the same shape and its filmstrip stand where the tour's did.
+        QTRY_VERIFY(shown("filmstrip"));
+        QCOMPARE(place("filmstrip").center().y(), touredRow);
+        const auto *large = window->findChild<QQuickItem *>("mainPhoto");
+        const auto opened = large->mapRectToScene(large->boundingRect());
+        QVERIFY2((opened.center() - toured.center()).manhattanLength() < 2 && qAbs(opened.width() - toured.width()) < 3,
+                 qPrintable(QString("%1 %2 %3").arg(opened.x()).arg(opened.y()).arg(opened.width())));
         QVERIFY(!shown("tourBar") && !shown("openPhoto"));
         QCOMPARE(withSource(), 0);
         QVERIFY(!menu->property("enabled").toBool());
@@ -1478,7 +1536,7 @@ private slots:
         // A click on the picture is a click on what is behind it. Nothing in it takes the keyboard.
         QSignalSpy closed(session.get(), &ViewerSession::closeRequested);
         QSignalSpy opens(empty, SIGNAL(openRequested()));
-        for (const auto *name : {"lessonFinder", "lessonDock", "lessonPointer"}) {
+        for (const auto *name : {"lessonFinder", "lessonPointer"}) {
             go(1);
             at(.28);
             QTest::mouseClick(window, Qt::LeftButton, {}, place(name).center().toPoint());
@@ -1511,6 +1569,8 @@ private slots:
             QTRY_COMPARE(place("openPhoto"), stand());
             for (int i = 1; i <= 6; ++i) {
                 go(i);
+                QTRY_COMPARE(place("tourFrame").center().y(), empty->property("row").toReal());
+                QTRY_COMPARE(place("openPhoto"), stand());
                 for (int percent = 0; percent <= 100; percent += 4) {
                     at(percent / 100.);
                     for (const auto *part : {"lessonDock", "lessonFinder", "lessonPhoto", "lessonMenu",
@@ -1521,6 +1581,9 @@ private slots:
                             continue;
                         const auto what = QString("%1 %2 at %3").arg(name, part).arg(percent).toUtf8();
                         // It grows out of the Dock, and the menu bar slides in from above.
+                        // The Dock comes in over the filmstrip, as the real one does.
+                        if (part == QByteArray("lessonDock"))
+                            continue;
                         const bool growing = i == 1 && percent < 26 && part == QByteArray("lessonFinder");
                         QVERIFY2(growing || part == QByteArray("lessonMenuBar") || all.contains(here), what);
                         QVERIFY2(growing || !here.intersects(place("tourFrame")), what);
@@ -1546,7 +1609,7 @@ private slots:
             go(1);
             at(.16);
             const auto dock = place("lessonDock");
-            QVERIFY(!dock.intersects(QRectF(place("tourPrevious")) | place("tourNext")));
+            QVERIFY(all.contains(dock));
             QVERIFY(dock.contains(place("lessonFinderIcon").center()));
             QVERIFY(place("lessonFinderIcon").contains(tip()));
             if (margins.left())

@@ -1,10 +1,16 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 
-// The opening screen's photo, with giant words standing behind its rocks.
+// The opening screen's photo, with giant words standing behind its rocks. Each lesson of the tour has its own photo.
 Item {
     id: landscape
 
-    required property string photo
+    // The opening screen's, then one for each lesson.
+    required property list<string> photos
+    required property int lesson
+    // The tour can start, so the next photo loads too.
+    required property bool ahead
     required property string typeface
     // Two rows and the size of their letters.
     required property list<string> words
@@ -19,10 +25,10 @@ Item {
     required property bool wordless
     // A photo is dragged over it.
     required property bool dropping
-    readonly property bool ready: picture.status === Image.Ready
+    readonly property bool ready: pictures.count > 0 && (pictures.itemAt(0) as Image)?.status === Image.Ready
 
     // The outline of the rocks and the person on them, in pixels on a 1080 x 720 photo, as is all of the drawing below.
-    // It is traced by hand, so a new photo needs a new one.
+    // It is traced by hand for the first photo. The words of a lesson stand in front of its photo.
     readonly property string ridge: "0,545 8,538 40,541 90,543 130,546 205,550 206.5,517 207,480 210,464 214,446 219,439 228,428 235,422 " + "240,418 244.5,416.5 249,417.5 252,422.5 256,433 259,444 262,457 266,469 268,476 270.5,487 275,490 285,500 " + "300,512 318,520 335,538 360,543 380,546 410,542 430,536 445,530 470,522 480,510 485,501 491,492.5 498,484 " + "505,472.5 511,464 517.5,458 524,454.5 529,453.5 534,455.5 538,458 540,462 540.5,468 544,476 547.5,480.5 " + "550.5,489.5 554.5,499.5 557,510 562,515 575,522 590,540 604,568 640,545 648,540 655,520 672,505 690,496 " + "714,491 718.5,490.5 717.5,477.5 715.5,476.5 716.5,468 715.5,462 716.5,458 718.5,457.5 720.5,459 722,463.5 " + "725.5,465.5 727,470 726.5,475.5 723,477.5 722,490.5 745,491 770,497 800,512 830,530 850,545 862,572 " + "880,575 905,582 906,540 906,500 912,485 925,474 945,466 958,464 968,470 978,480 984,500 988,530 986,550 " + "1000,560 1010,570 1035,562 1060,566 1080,575 1080,720 0,720"
 
     Behavior on sink {
@@ -49,30 +55,48 @@ Item {
         easing.type: Easing.OutQuint
     }
 
-    Image {
-        id: picture
-        anchors.fill: parent
-        source: landscape.photo
-        // Enough for the whole screen, so that it isn't read again while it grows.
-        sourceSize.width: Math.min(2000, Math.ceil(Screen.width * Screen.devicePixelRatio))
-        fillMode: Image.PreserveAspectCrop
-        asynchronous: true
-    }
-    // A darker sky behind the words.
-    Rectangle {
-        anchors.fill: parent
-        gradient: Gradient {
-            GradientStop {
-                position: 0
-                color: "#800e1c34"
+    // A later photo lies on the earlier ones: NEXT fades it in, a step back fades it out.
+    Repeater {
+        id: pictures
+        model: landscape.photos
+        Image {
+            id: picture
+            required property string modelData
+            required property int index
+            objectName: "scenePhoto"
+            anchors.fill: parent
+            opacity: index <= landscape.lesson ? 1 : 0
+            // Well covered by later ones, it isn't drawn.
+            visible: opacity > 0 && index >= landscape.lesson - 2
+            source: index <= landscape.lesson + (landscape.ahead ? 1 : 0) || opacity > 0 ? modelData : ""
+            // Enough for the whole screen, so that it isn't read again while it grows.
+            sourceSize.width: Math.min(index ? 1600 : 2000, Math.ceil(Screen.width * Screen.devicePixelRatio))
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            Behavior on opacity {
+                enabled: landscape.animate
+                NumberAnimation {
+                    duration: 400
+                }
             }
-            GradientStop {
-                position: .6
-                color: "#330e1c34"
-            }
-            GradientStop {
-                position: .8
-                color: "#000c121c"
+            // A darker sky behind the words.
+            Rectangle {
+                anchors.fill: parent
+                visible: picture.status === Image.Ready
+                gradient: Gradient {
+                    GradientStop {
+                        position: 0
+                        color: picture.index ? "#70080e1e" : "#800e1c34"
+                    }
+                    GradientStop {
+                        position: picture.index ? .45 : .6
+                        color: picture.index ? "#57080e1e" : "#330e1c34"
+                    }
+                    GradientStop {
+                        position: picture.index ? .72 : .8
+                        color: picture.index ? "#00080e1e" : "#000c121c"
+                    }
+                }
             }
         }
     }
@@ -127,6 +151,8 @@ Item {
             }
 
             // The rocks stand in front of the words.
+            if (landscape.high)
+                return;
             context.globalAlpha = 1;
             context.globalCompositeOperation = "destination-out";
             context.beginPath();
