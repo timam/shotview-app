@@ -2,6 +2,7 @@
 
 #include <QDateTime>
 #include <QLocale>
+#include <QSize>
 #include <QString>
 
 namespace Imaging {
@@ -41,6 +42,21 @@ inline QString shutterText(double seconds)
 {
     return seconds < 0.3 ? QString("1/%1").arg(qRound(1 / seconds))
                          : QString::number(seconds, 'g', 2) + " s";
+}
+
+// True when the picture is sharp enough for the view. A little enlarging doesn't show.
+inline bool longEnough(QSize picture, QSize bounds, QSize original)
+{
+    const auto edge = [](QSize size) { return qint64(qMax(size.width(), size.height())); };
+    return edge(picture) * 10 >= qMin(edge(bounds), edge(original)) * 9;
+}
+
+// True when it also has the photo's shape, so that nothing is cut off or framed in black.
+inline bool covers(QSize picture, QSize bounds, QSize original)
+{
+    const auto expected = qint64(picture.height()) * original.width();
+    return !picture.isEmpty() && longEnough(picture, bounds, original)
+        && qAbs(qint64(picture.width()) * original.height() - expected) * 50 <= expected;
 }
 
 } // namespace Imaging

@@ -1,3 +1,4 @@
+#include <QByteArray>
 #include <QColorSpace>
 #include <QImage>
 #include <QString>
@@ -42,6 +43,37 @@ QImage renderCoreImage(CIImage *photo, QSize target, bool bright)
     return result;
 }
 
+// Scales the photo to fit the bounds, then draws it. The caller provides the autorelease pool.
+QImage fitCoreImage(CIImage *photo, QSize bounds, QSize *originalSize, bool bright)
+{
+    if (!photo || CGRectIsInfinite(photo.extent))
+        return {};
+    const QSize size(qRound(photo.extent.size.width), qRound(photo.extent.size.height));
+    if (size.isEmpty() || qint64(size.width()) * size.height() > 128'000'000)
+        return {};
+    const auto target = bounds.isEmpty() ? size
+        : size.boundedTo(size.scaled(bounds, Qt::KeepAspectRatio)).expandedTo({1, 1});
+    if (bright) {
+        // A MacBook at full brightness still shows light three times above white. Ease anything
+        // brighter down to that, so clouds keep their shape. Midtones stay as they are.
+        photo = [photo imageByApplyingFilter:@"CIToneMapHeadroom"
+                         withInputParameters:@{@"inputTargetHeadroom": @3}];
+    }
+    if (target != size) {
+        // Repeat the outer pixels, or scaling would mix them with the nothing around the photo.
+        const auto scale = CGAffineTransformMakeScale(double(target.width()) / size.width(),
+                                                      double(target.height()) / size.height());
+        photo = [[photo imageByClampingToExtent] imageByApplyingTransform:scale
+                                                    highQualityDownsample:YES];
+    }
+    const QImage result = renderCoreImage(photo, target, bright);
+    if (result.isNull())
+        return {};
+    if (originalSize)
+        *originalSize = size;
+    return result;
+}
+
 } // namespace
 
 // Decode, scale and convert on the graphics chip. Null when Core Image can't read the file.
@@ -66,32 +98,17 @@ QImage decodeCoreImage(const QString &path, QSize bounds, QSize *originalSize, b
                                             options:@{kCIImageApplyOrientationProperty: @YES,
                                                       kCIImageToneMapHDRtoSDR: @YES}];
         }
-        if (!photo || CGRectIsInfinite(photo.extent))
-            return {};
-        const QSize size(qRound(photo.extent.size.width), qRound(photo.extent.size.height));
-        if (size.isEmpty() || qint64(size.width()) * size.height() > 128'000'000)
-            return {};
-        const auto target = bounds.isEmpty() ? size
-            : size.boundedTo(size.scaled(bounds, Qt::KeepAspectRatio)).expandedTo({1, 1});
-        if (bright) {
-            // A MacBook at full brightness still shows light three times above white. Ease anything
-            // brighter down to that, so clouds keep their shape. Midtones stay as they are.
-            photo = [photo imageByApplyingFilter:@"CIToneMapHeadroom"
-                             withInputParameters:@{@"inputTargetHeadroom": @3}];
-        }
-        if (target != size) {
-            // Repeat the outer pixels, or scaling would mix them with the nothing around the photo.
-            const auto scale = CGAffineTransformMakeScale(double(target.width()) / size.width(),
-                                                          double(target.height()) / size.height());
-            photo = [[photo imageByClampingToExtent] imageByApplyingTransform:scale
-                                                        highQualityDownsample:YES];
-        }
-        const QImage result = renderCoreImage(photo, target, bright);
-        if (result.isNull())
-            return {};
-        if (originalSize)
-            *originalSize = size;
-        return result;
+        return fitCoreImage(photo, bounds, originalSize, bright);
+    }
+}
+
+// The JPEG inside a RAW. The caller turns it, because the RAW says how.
+QImage decodeCoreImage(const QByteArray &jpeg, QSize bounds)
+{
+    @autoreleasepool {
+        CIImage *photo = [CIImage imageWithData:jpeg.toNSData()
+                                        options:@{kCIImageToneMapHDRtoSDR: @YES}];
+        return fitCoreImage(photo, bounds, nullptr, false);
     }
 }
 

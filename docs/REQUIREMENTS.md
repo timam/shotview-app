@@ -21,7 +21,7 @@ ShotView opens local photos directly from the desktop. The [approved prototype](
 
 | ID | Decision |
 | --- | --- |
-| 11 | Fully decode every RAW photo opened for viewing. An embedded preview alone is insufficient. |
+| 11 | Show a RAW photo from the camera's JPEG inside it when that covers the screen. Develop the RAW when it doesn't, and when zooming past fit. |
 | 12 | Use an in-memory cache and a persistent disk thumbnail cache. |
 | 13 | Adapt preloading to available memory and navigation direction. |
 | 14 | Honor ICC profiles and support wide-gamut rendering. |

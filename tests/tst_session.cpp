@@ -528,7 +528,7 @@ private slots:
         const auto thumbnail = Imaging::rawPreview(file.fileName(), {24, 24});
         QCOMPARE(thumbnail.size(), QSize(24, 16));
         QVERIFY(thumbnail.colorSpace().isValid());
-        QVERIFY(qRed(thumbnail.pixel(0, 0)) > 240);
+        QVERIFY(qRed(thumbnail.convertedToColorSpace(QColorSpace::SRgb).pixel(0, 0)) > 240);
 
         QVERIFY(QFile::copy(file.fileName(), dir.filePath("second.dng")));
         QVERIFY(QFile::copy(file.fileName(), dir.filePath("third.dng")));
