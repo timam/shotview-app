@@ -783,7 +783,8 @@ void ViewerSession::copyPhoto()
     const auto request = ++m_copy;
     put(image);
     emit copied();
-    if (m_full && !Imaging::isHdr(image))
+    // A moving photo can show full-size frames although its first one was scaled down.
+    if ((m_full || (!Imaging::isRaw(path()) && image.size() == m_size)) && !Imaging::isHdr(image))
         return;
     // The screen has a smaller or brighter version, or the JPEG inside a RAW. All of the photo takes its place, unless something else was copied since.
     (void)QtConcurrent::run(decode, m_photos.at(m_index), QSize(), m_frame->target, false)

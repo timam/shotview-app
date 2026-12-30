@@ -367,6 +367,37 @@ private slots:
         clipboard->clear();
     }
 
+    void copyShownAnimationFrame()
+    {
+        // Two 4000 x 4 frames, wider than the screen: red for 50 ms, then blue for 10 s.
+        const auto bytes = QByteArray::fromBase64(
+            "R0lGODlhoA8EAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQABQAAACwAAAAAoA8EAAACmYSPqcvt"
+            "D6OctNqLs968+w+G4kiW5omm6sq27gvH8kzX9o3n+s73/g8MCofEovGITCqXzKbzCY1Kp9Sq9YrNarfcrvcL"
+            "DovH5LL5jE6r1+y2+w2Py+f0uv2Oz+v3/L7/DxgoOEhYaHiImKi4yNjo+AgZKTlJWWl5iZmpucnZ6fkJGio6"
+            "SlpqeoqaqrrK2ur6ChsrO0tba5tUAAAh+QQA6AMAACwAAAAAoA8EAIAAAP8AAAACmYSPqcvtD6OctNqLs968"
+            "+w+G4kiW5omm6sq27gvH8kzX9o3n+s73/g8MCofEovGITCqXzKbzCY1Kp9Sq9YrNarfcrvcLDovH5LL5jE6r"
+            "1+y2+w2Py+f0uv2Oz+v3/L7/DxgoOEhYaHiImKi4yNjo+AgZKTlJWWl5iZmpucnZ6fkJGio6SlpqeoqaqrrK"
+            "2ur6ChsrO0tba5tUAAA7");
+        QTemporaryDir dir;
+        QFile file(dir.filePath("moving.gif"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QCOMPARE(file.write(bytes), bytes.size());
+        file.close();
+        ViewerSession session;
+        std::unique_ptr<QQuickImageProvider> provider(session.imageProvider());
+        session.openPath(file.fileName());
+        QTRY_VERIFY(!session.imageSource().isEmpty());
+        QTRY_COMPARE(provider->requestImage("current/test", nullptr, {}).pixelColor(0, 0),
+                     QColor(Qt::blue));
+        session.copyPhoto();
+        QThreadPool::globalInstance()->waitForDone();
+        QCoreApplication::processEvents();
+        const auto copied = qvariant_cast<QImage>(QGuiApplication::clipboard()->mimeData()->imageData());
+        QCOMPARE(copied.size(), QSize(4000, 4));
+        QCOMPARE(copied.pixelColor(0, 0), QColor(Qt::blue));
+        QGuiApplication::clipboard()->clear();
+    }
+
     void adaptivePreloading()
     {
         constexpr int budget = 128 * 1024;
