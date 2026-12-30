@@ -77,10 +77,15 @@ DecodedPhoto decodePreview(const Photo &photo, const QColorSpace &target)
 DecodedPhoto decode(const Photo &photo, QSize bounds, const QColorSpace &target, bool hdr)
 {
     DecodedPhoto result;
+    // The digest reads the whole file, so it does that while the photo loads. Waiting runs a job
+    // that no thread has taken yet on this one, so a busy pool can't block it for good.
+    auto digest = QtConcurrent::run(fileDigest, photo.path);
     result.image = Imaging::load(photo.path, bounds, nullptr, &result.original, hdr);
-    if (!result.image.isNull()) {
-        result.digest = fileDigest(photo.path);
-    }
+    if (!result.image.isNull())
+        result.digest = digest.result();
+    else
+        digest.cancel();
+    digest.waitForFinished();
     if (!photo.version.isEmpty() && !photo.unchanged()) {
         result = {};
         result.changed = true;

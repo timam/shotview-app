@@ -137,11 +137,11 @@ At fit, controls fade after two idle seconds, even with the pointer resting on a
 
 When you open a photo, ShotView prepares up to two photos on either side. As you browse, it looks up to five photos ahead in your current direction and two behind. It prepares fewer photos when memory is limited.
 
-For RAW files such as Canon CR3, ShotView shows the camera’s embedded preview while it develops the RAW image in the background. When you hold an arrow key, ShotView prioritizes previews and waits for a brief pause before developing the selected photo. Zooming requests detail immediately. Color and framing may shift slightly when the developed image appears. Files without a usable preview open directly through the RAW decoder.
+ShotView shows the JPEG inside a RAW file, such as a Canon CR3, if it covers the screen: same shape, long side at least 90% of what’s needed. Otherwise it develops the RAW, as it always does to zoom past fit or copy. A held arrow key still shows previews until you pause. Colors and framing may shift slightly after developing.
 
-On macOS, Core Image develops RAW photos on the graphics chip. LibRaw develops the ones Core Image doesn’t support, and GoPro GPR. Both use the camera’s white balance when the file has one.
+On macOS, Core Image develops on the graphics chip. LibRaw, on the processor, takes unsupported cameras, GoPro GPR, files that look incomplete or have a data length it doesn’t know, and Macs without a working graphics chip. Windows uses LibRaw. Both use the camera’s white balance, else daylight.
 
-For large Bayer RAW photos, LibRaw can develop at half width and height when that still covers the fit view. Zooming past fit requests the original resolution. The current image stays visible while the extra detail loads.
+LibRaw can develop large Bayer RAW photos at half size if that covers the fit view. Zooming loads full resolution while the current image stays.
 
 For GoPro GPR stills, ShotView generates a preview at one quarter of the sensor width and height, then develops the full image in memory with the camera’s white balance. This works with single-tile VC-5 files up to 64 MiB and 64 megapixels. Samples from HERO5 through HERO11 Black and Fusion have been tested on macOS.
 
