@@ -227,7 +227,8 @@ void ViewerSession::askForFolder()
 
 void ViewerSession::openFolder(const QUrl &url)
 {
-    claimFolderAccess(url.toLocalFile(), true);
+    // The macOS folder window adds a slash at the end. Without this, the permission wouldn't match m_folder.
+    claimFolderAccess(QDir::cleanPath(url.toLocalFile()), true);
     if (!url.isLocalFile() || !QFileInfo(url.toLocalFile()).isDir())
         return fail(tr("Couldn’t open that folder"));
     m_timer.stop();

@@ -136,6 +136,24 @@ private slots:
         QVERIFY(session.error().isEmpty());
     }
 
+    // The macOS folder window ends a chosen folder with a slash.
+    void chosenFolderOpens()
+    {
+        qputenv("APP_SANDBOX_CONTAINER_ID", "test");
+        const auto cleanup = qScopeGuard([] {
+            qunsetenv("APP_SANDBOX_CONTAINER_ID");
+            QSettings().remove("folderAccess");
+        });
+        QTemporaryDir folder;
+        for (auto name : {"a.jpg", "b.jpg"})
+            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), folder.filePath(name)));
+        ViewerSession session;
+        session.openFolder(QUrl::fromLocalFile(folder.path() + '/'));
+        QTRY_VERIFY(!session.folderPending());
+        QVERIFY(!session.folderDenied());
+        QCOMPARE(session.count(), 2);
+    }
+
     void oneFolderCoversThoseInside()
     {
         qputenv("APP_SANDBOX_CONTAINER_ID", "test");
