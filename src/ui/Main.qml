@@ -42,6 +42,8 @@ ApplicationWindow {
     property string openTarget
     // A copy just worked, and the filmstrip says so.
     readonly property bool copied: copiedTimer.running
+    // A photo just went to the Trash, and the filmstrip offers it back.
+    property bool justTrashed: false
     readonly property bool tourReady: !!finderGuide && !session.busy
     readonly property bool asking: trashTarget !== "" || openTarget !== ""
     property MacMenuBar nativeMenu
@@ -119,6 +121,7 @@ ApplicationWindow {
             return;
         }
         defaultViewer?.closeOffer();
+        justTrashed = false;
         trashTarget = currentPath;
     }
 
@@ -216,6 +219,7 @@ ApplicationWindow {
         if (asking)
             answerTrash(false);
         copiedNote.clear();
+        justTrashed = false;
     }
     onZoomedChanged: {
         session.zoomed(zoomed);
@@ -235,6 +239,10 @@ ApplicationWindow {
             collections.close();
             view.fit();
             stage.forceActiveFocus();
+        }
+        function onTrashed() {
+            window.defaultViewer?.closeOffer();
+            window.justTrashed = true;
         }
         function onCopied() {
             copiedTimer.restart();
@@ -451,6 +459,8 @@ ApplicationWindow {
                     window.info = false;
                 else if (emptyViewer.lesson)
                     emptyViewer.endTour();
+                else if (window.justTrashed)
+                    window.justTrashed = false;
                 else if (window.offerStep === "ask" || window.offerStep === "done")
                     window.defaultViewer.closeOffer();
                 else if (window.session.playing)
@@ -1064,9 +1074,9 @@ ApplicationWindow {
             side: Viewport.Bottom
             // Stays while it asks about the default viewer, even when the pointer rests.
             // Preferences puts its own frames in the filmstrip's place.
-            shown: !window.grid && window.hasPhoto && !settings.visible && (requested || window.asking || window.copied || (window.offerStep && !window.zoomed))
+            shown: !window.grid && window.hasPhoto && !settings.visible && (requested || window.asking || window.copied || window.justTrashed || (window.offerStep && !window.zoomed))
             // Places the filmstrip moves aside for a question.
-            property real parted: window.asking ? trashOffer.spread : window.copied ? 1 : window.offerStep === "ask" ? defaultOffer.spread : window.offerStep ? 1 : 0
+            property real parted: window.asking ? trashOffer.spread : window.copied ? 1 : window.justTrashed ? trashedNote.spread : window.offerStep === "ask" ? defaultOffer.spread : window.offerStep ? 1 : 0
             Behavior on parted {
                 enabled: !window.session.reducedMotion
                 NumberAnimation {
@@ -1295,7 +1305,7 @@ ApplicationWindow {
             FolderOffer {
                 id: folderOffer
                 objectName: "seeTheRest"
-                visible: !window.asking && !window.copied && (filmFrame.opening || (window.session.folderDenied && !window.session.folderPending))
+                visible: !window.asking && !window.copied && !window.justTrashed && (filmFrame.opening || (window.session.folderDenied && !window.session.folderPending))
                 enabled: !filmFrame.opening
                 x: filmFrame.opening ? filmFrame.leftEdge : dock.center - width / 2
                 width: filmFrame.opening ? filmFrame.rightEdge - filmFrame.leftEdge : implicitWidth
@@ -1322,7 +1332,7 @@ ApplicationWindow {
                 thumbnail: window.session.thumbnail
                 format: window.defaultViewer?.offerFormat ?? ""
                 // A copy during the question borrows its place for a moment.
-                step: window.copied ? "" : window.offerStep
+                step: window.copied || window.justTrashed ? "" : window.offerStep
                 parted: dock.parted
                 stride: film.stride
                 onAccepted: format => {
@@ -1346,6 +1356,26 @@ ApplicationWindow {
                 parted: dock.parted
                 stride: film.stride
                 onClosed: copiedTimer.stop()
+            }
+
+            TrashedNote {
+                id: trashedNote
+                objectName: "trashedNote"
+                x: trashOffer.x + (trashOffer.width - width) / 2
+                y: defaultOffer.y
+                thumbnail: window.session.thumbnail
+                shown: window.justTrashed && !window.copied && !window.asking
+                parted: dock.parted
+                stride: film.stride
+                onAccepted: {
+                    window.justTrashed = false;
+                    window.session.undoTrash();
+                    stage.forceActiveFocus();
+                }
+                onClosed: {
+                    window.justTrashed = false;
+                    stage.forceActiveFocus();
+                }
             }
 
             TrashOffer {
@@ -1382,7 +1412,7 @@ ApplicationWindow {
                 // Previous and next sit at the filmstrip's ends, or side by side when it is hidden or above.
                 x: dock.center - width / 2
                 y: dock.rowCenter - height / 2
-                spacing: film.visible && !dock.stacked ? 3 * film.stride + (film.width - 3 * film.stride) * filmFrame.spread + 2 * film.growth * film.stride + 16 : (defaultOffer.visible || copiedNote.visible || trashOffer.visible || rotationOffer.visible) && !dock.stacked ? (trashOffer.visible ? trashOffer : rotationOffer.visible ? rotationOffer : defaultOffer).width + 16 : 4
+                spacing: film.visible && !dock.stacked ? 3 * film.stride + (film.width - 3 * film.stride) * filmFrame.spread + 2 * film.growth * film.stride + 16 : (defaultOffer.visible || copiedNote.visible || trashedNote.visible || trashOffer.visible || rotationOffer.visible) && !dock.stacked ? (trashOffer.visible ? trashOffer : rotationOffer.visible ? rotationOffer : defaultOffer).width + 16 : 4
                 StepButton {
                     direction: -1
                 }

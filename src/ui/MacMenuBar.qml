@@ -157,6 +157,13 @@ MenuBar {
     Menu {
         title: qsTr("Edit")
         Action {
+            text: qsTr("Undo Move to Trash")
+            shortcut: StandardKey.Undo
+            enabled: bar.available && bar.session.canUndoTrash
+            onTriggered: bar.session.undoTrash()
+        }
+        MenuSeparator {}
+        Action {
             text: qsTr("Copy Photo")
             shortcut: StandardKey.Copy
             enabled: bar.viewing && !!bar.session.imageSource && !bar.session.busy

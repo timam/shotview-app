@@ -66,6 +66,7 @@ class ViewerSession : public QAbstractListModel
     Q_PROPERTY(int dim READ dim WRITE setDim NOTIFY preferencesChanged)
     Q_PROPERTY(int hideControlsAfter READ hideControlsAfter WRITE setHideControlsAfter NOTIFY preferencesChanged)
     Q_PROPERTY(bool filmstripOnOpen READ filmstripOnOpen WRITE setFilmstripOnOpen NOTIFY preferencesChanged)
+    Q_PROPERTY(bool canUndoTrash READ canUndoTrash NOTIFY stateChanged)
     Q_PROPERTY(bool photoOpened READ photoOpened NOTIFY preferencesChanged)
     Q_PROPERTY(bool touring READ touring WRITE setTouring NOTIFY touringChanged)
 
@@ -133,6 +134,7 @@ public:
     void setHideControlsAfter(int hideControlsAfter);
     void setFilmstripOnOpen(bool filmstripOnOpen);
     // True once a first photo was on screen. The start screen no longer offers its lessons then.
+    bool canUndoTrash() const { return !m_trashed.isEmpty(); }
     bool photoOpened() const { return m_photoOpened; }
     // True while the lessons run. A photo that opens ends them. Never stored.
     bool touring() const { return m_touring; }
@@ -159,6 +161,8 @@ public:
     Q_INVOKABLE void rotate(int degrees);
     Q_INVOKABLE void save();
     Q_INVOKABLE void trash();
+    // Puts back the last photo moved to the Trash since ShotView opened, then the one before.
+    Q_INVOKABLE void undoTrash();
     Q_INVOKABLE void togglePlay();
     Q_INVOKABLE void switchPair();
     Q_INVOKABLE void retry();
@@ -178,6 +182,7 @@ signals:
     void detailsChanged();
     void failed();
     void copied();
+    void trashed();
     void frameChanged();
     void preferencesChanged();
     void touringChanged();
@@ -229,6 +234,14 @@ private:
     bool m_folderPending = false, m_folderDenied = false, m_folderAsked = false;
     bool m_busy = false, m_full = false, m_zoomed = false;
     int m_scansRunning = 0;
+    struct Trashed {
+        Photo original; // Where it was, with its RAW, JPEG or HEIC.
+        Photo inTrash;
+        int row;
+        int angle;
+        bool favorite;
+    };
+    QList<Trashed> m_trashed;
     quint64 m_profile = 0;
     quint64 m_scan = 0, m_revision = 0, m_sequence = 0, m_copy = 0;
     std::shared_ptr<DisplayFrame> m_frame = std::make_shared<DisplayFrame>();

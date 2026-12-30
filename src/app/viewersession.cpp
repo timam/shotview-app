@@ -806,8 +806,8 @@ void ViewerSession::trash()
     const bool exists = QFileInfo::exists(current);
     if (exists && !verifyCurrent())
         return fail(tr("Photo changed, so it wasn’t deleted"), tr("Reload"), [this] { retry(); });
-    QString message;
-    if (!moveToTrash(current, &message)) {
+    QString message, inTrash;
+    if (!moveToTrash(current, &message, &inTrash)) {
         if (!exists)
             return fail(message);
         if (m_folderDenied)
@@ -815,6 +815,8 @@ void ViewerSession::trash()
         return fail(message, tr("Try again"), [this] { trash(); });
     }
     m_timer.stop();
+    if (!inTrash.isEmpty())
+        m_trashed.append({m_photos.at(m_index), Photo(inTrash), m_index, rotation(), favorite()});
     m_angles.remove(m_photos.at(m_index).key());
     const bool starFailed = favorite() && !m_stars.setFavorite(current, false);
     auto items = m_photos;
@@ -826,7 +828,56 @@ void ViewerSession::trash()
     resetAlbum(std::move(items), next);
     ++m_scan;
     if (starFailed)
-        fail(tr("Moved to Trash, but still in favorites"));
+        return fail(tr("Moved to Trash, but still in favorites"));
+    if (!canUndoTrash())
+        return;
+    if (count())
+        emit trashed();
+    else // There is no filmstrip to say it.
+        fail(tr("Moved to Trash"), tr("Undo"), [this] { undoTrash(); });
+}
+
+void ViewerSession::undoTrash()
+{
+    if (m_trashed.isEmpty())
+        return;
+    const auto last = m_trashed.constLast();
+    const auto file = last.original.path;
+    if (QFileInfo::exists(file))
+        return fail(tr("Another file has taken this photo’s place"));
+    if (!last.inTrash.unchanged()) {
+        m_trashed.removeLast();
+        return fail(tr("That photo is no longer in the Trash"));
+    }
+    if (!restoreFromTrash(last.inTrash.path, file))
+        return fail(tr("Couldn’t put the photo back"), tr("Try again"), [this] { undoTrash(); });
+    m_trashed.removeLast();
+    clearError();
+    Photo photo(file);
+    photo.alternate = last.original.alternate;
+    if (last.angle)
+        m_angles.insert(photo.key(), last.angle);
+    const bool starFailed = last.favorite && !m_stars.setFavorite(file, true);
+    if (QFileInfo(file).absolutePath() != m_folder || (m_onlyStars && !last.favorite)) {
+        openPath(file);
+    } else {
+        // Its RAW, JPEG or HEIC may stand in its place.
+        auto items = m_photos;
+        const auto pair = std::ranges::find_if(items, [&](const Photo &item) {
+            return !photo.alternate.isEmpty() && item.path == photo.alternate;
+        });
+        int row = qMin(last.row, int(items.size()));
+        if (pair == items.end()) {
+            items.insert(row, photo);
+        } else {
+            row = int(pair - items.begin());
+            *pair = photo;
+        }
+        resetAlbum(std::move(items), row);
+        scan(); // The folder may have changed since.
+    }
+    if (starFailed)
+        fail(tr("Couldn’t update favorites"));
 }
 
 void ViewerSession::togglePlay()

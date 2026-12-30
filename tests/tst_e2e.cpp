@@ -2843,6 +2843,84 @@ private slots:
 #endif
     }
 
+#ifdef Q_OS_MACOS
+    void undoTrash()
+    {
+        if (qEnvironmentVariableIntValue("SHOTVIEW_TEST_TRASH") != 1)
+            QSKIP("Set SHOTVIEW_TEST_TRASH=1 to exercise the system Trash");
+        QTemporaryDir folder;
+        const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const auto file = [&](const char *name) { return folder.filePath(name + id + ".jpg"); };
+        for (const auto *name : {"a", "b", "c"})
+            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"), file(name)));
+        open(file("b"));
+        QTRY_COMPARE(session->count(), 3);
+        session->toggleFavorite();
+        session->rotate(90);
+        const auto before = contents(file("b"));
+        QVERIFY(!session->canUndoTrash());
+        auto *note = window->findChild<QQuickItem *>("trashedNote");
+        const auto settled = [&] { return note->isVisible() && note->width() > 300 && note->property("clarity") == 1; };
+        const auto trash = [&] {
+            QTRY_VERIFY(!session->busy() && !session->imageSource().isEmpty());
+            QTest::keyClick(window, Qt::Key_Delete);
+            QTRY_VERIFY(window->property("asking").toBool());
+            QTest::keyClick(window, Qt::Key_Return);
+        };
+
+        trash();
+        QVERIFY(!QFile::exists(file("b")));
+        QCOMPARE(session->path(), file("c"));
+        QTRY_VERIFY(settled());
+        if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
+            QTest::qWait(500);
+            QVERIFY(window->grabWindow().save("trashed.png"));
+        }
+        click("undoTrash");
+        QCOMPARE(contents(file("b")), before);
+        QCOMPARE(session->path(), file("b"));
+        QVERIFY(session->favorite() && !session->canUndoTrash() && !note->isVisible());
+        QCOMPARE(session->rotation(), 90);
+        QTRY_COMPARE(session->count(), 3);
+        QCOMPARE(session->index(), 1);
+
+        // Two photos come back in reverse order, also after the note has left.
+        trash();
+        trash();
+        QTRY_VERIFY(settled());
+        QTest::keyClick(window, Qt::Key_Escape); // Closes the note, not ShotView.
+        QVERIFY(!note->isVisible() && window->isVisible());
+        session->undoTrash();
+        QCOMPARE(session->path(), file("c"));
+        // It never replaces another file.
+        QVERIFY(replaceFile(file("b"), "other"));
+        session->undoTrash();
+        QCOMPARE(contents(file("b")), QByteArray("other"));
+        QVERIFY(!session->error().isEmpty() && session->canUndoTrash());
+        QVERIFY(QFile::remove(file("b")));
+        session->undoTrash();
+        QCOMPARE(contents(file("b")), before);
+        QVERIFY(session->error().isEmpty());
+
+        // The only photo of a folder.
+        QVERIFY(QFile::remove(file("a")) && QFile::remove(file("c")));
+        open(file("b"));
+        QTRY_VERIFY(!session->folderReading());
+        QCOMPARE(session->count(), 1);
+        trash();
+        QCOMPARE(session->count(), 0);
+        QCOMPARE(session->errorAction(), "Undo");
+        if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
+            QTest::qWait(800);
+            QVERIFY(window->grabWindow().save("trashed-last.png"));
+        }
+        session->resolveError();
+        QCOMPARE(session->path(), file("b"));
+        QCOMPARE(contents(file("b")), before);
+        session->toggleFavorite();
+    }
+#endif
+
     void tenThousandPhotos()
     {
         QTemporaryDir folder;

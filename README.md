@@ -120,6 +120,7 @@ To add a development build to the current user's Open With menu, run `.\src\plat
 | Show in Finder | ⇧⌘R |
 | Copy photo or file path | ⌘C or ⌥⌘C (Mac) |
 | Move to Trash or Recycle Bin | Delete, Backspace, or ⌘⌫ (Mac). The filmstrip asks first: Return or **YES** moves the photo, Esc keeps it |
+| Take a photo back from the Trash | **UNDO** in the filmstrip, or ⌘Z (Mac), until ShotView closes |
 | Minimize | ⌘M (Mac) |
 | Shortcuts | ?, or **SHORTCUTS** in Preferences |
 | Close | Esc, × in the top-right corner, or click the exposed backdrop |
