@@ -43,16 +43,28 @@ QImage renderCoreImage(CIImage *photo, QSize target, bool bright)
     return result;
 }
 
-// Scales the photo to fit the bounds, then draws it. The caller provides the autorelease pool.
-QImage fitCoreImage(CIImage *photo, QSize bounds, QSize *originalSize, bool bright)
+// Empty when there is no picture or it has too many pixels.
+QSize pixelSize(CIImage *photo)
 {
     if (!photo || CGRectIsInfinite(photo.extent))
         return {};
     const QSize size(qRound(photo.extent.size.width), qRound(photo.extent.size.height));
-    if (size.isEmpty() || qint64(size.width()) * size.height() > 128'000'000)
-        return {};
-    const auto target = bounds.isEmpty() ? size
+    return qint64(size.width()) * size.height() > 128'000'000 ? QSize() : size;
+}
+
+QSize fittedSize(QSize size, QSize bounds)
+{
+    return bounds.isEmpty() ? size
         : size.boundedTo(size.scaled(bounds, Qt::KeepAspectRatio)).expandedTo({1, 1});
+}
+
+// Scales the photo to fit the bounds, then draws it. The caller provides the autorelease pool.
+QImage fitCoreImage(CIImage *photo, QSize bounds, QSize *originalSize, bool bright)
+{
+    const auto size = pixelSize(photo);
+    if (size.isEmpty())
+        return {};
+    const auto target = fittedSize(size, bounds);
     if (bright) {
         // A MacBook at full brightness still shows light three times above white. Ease anything
         // brighter down to that, so clouds keep their shape. Midtones stay as they are.
@@ -109,6 +121,29 @@ QImage decodeCoreImage(const QByteArray &jpeg, QSize bounds)
         CIImage *photo = [CIImage imageWithData:jpeg.toNSData()
                                         options:@{kCIImageToneMapHDRtoSDR: @YES}];
         return fitCoreImage(photo, bounds, nullptr, false);
+    }
+}
+
+// Develops a RAW on the graphics chip. Null when Apple doesn't support the camera.
+QImage developCoreImage(const QString &path, QSize bounds, QSize *originalSize)
+{
+    @autoreleasepool {
+        CIRAWFilter *raw = [CIRAWFilter filterWithImageURL:[NSURL fileURLWithPath:path.toNSString()]];
+        // The filter also opens a JPEG that is only named like a RAW. That has no decoder version.
+        if (!raw.decoderVersion)
+            return {};
+        const auto size = pixelSize(raw.outputImage);
+        if (size.isEmpty())
+            return {};
+        const auto target = fittedSize(size, bounds);
+        // The other side may end in part of a pixel, which Apple mixes with black. The target
+        // rounds down, so that row or column isn't drawn.
+        raw.scaleFactor = qMax(double(target.width()) / size.width(),
+                               double(target.height()) / size.height());
+        const QImage result = renderCoreImage(raw.outputImage, target, false);
+        if (!result.isNull() && originalSize)
+            *originalSize = size;
+        return result;
     }
 }
 

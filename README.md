@@ -139,11 +139,13 @@ When you open a photo, ShotView prepares up to two photos on either side. As you
 
 For RAW files such as Canon CR3, ShotView shows the camera’s embedded preview while it develops the RAW image in the background. When you hold an arrow key, ShotView prioritizes previews and waits for a brief pause before developing the selected photo. Zooming requests detail immediately. Color and framing may shift slightly when the developed image appears. Files without a usable preview open directly through the RAW decoder.
 
-For large Bayer RAW photos, ShotView can develop at half width and height when that still covers the fit view. Zooming past fit requests the original resolution. The current image stays visible while the extra detail loads.
+On macOS, Core Image develops RAW photos on the graphics chip. LibRaw develops the ones Core Image doesn’t support, and GoPro GPR. Both use the camera’s white balance.
+
+For large Bayer RAW photos, LibRaw can develop at half width and height when that still covers the fit view. Zooming past fit requests the original resolution. The current image stays visible while the extra detail loads.
 
 For GoPro GPR stills, ShotView generates a preview at one quarter of the sensor width and height, then develops the full image in memory with the camera’s white balance. This works with single-tile VC-5 files up to 64 MiB and 64 megapixels. Samples from HERO5 through HERO11 Black and Fusion have been tested on macOS.
 
-Camera support depends on LibRaw and the camera's compression mode. The viewer recognizes 3FR, ARW, CR2, CR3, CRW, DCR, DNG, ERF, FFF, GPR, IIQ, KDC, MDC, MOS, MRW, NEF, NRW, ORF, ORI, PEF, RAF, RAW, RW2, RWL, SR2, SRF, SRW, STI and X3F. ARRI ARI is unsupported.
+Camera support depends on LibRaw, on Core Image on macOS, and on the camera's compression mode. The viewer recognizes 3FR, ARW, CR2, CR3, CRW, DCR, DNG, ERF, FFF, GPR, IIQ, KDC, MDC, MOS, MRW, NEF, NRW, ORF, ORI, PEF, RAF, RAW, RW2, RWL, SR2, SRF, SRW, STI and X3F. ARRI ARI is unsupported.
 
 The viewer also accepts HIF alongside HEIC and HEIF. On macOS, Image I/O adds JPEG 2000 (JP2), JPEG XL, OpenEXR and Radiance HDR. These are single-image previews rendered for SDR displays. ShotView does not expose individual layers or HDR display controls.
 

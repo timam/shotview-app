@@ -26,6 +26,7 @@ QImage decodeWic(const QString &path);
 QImage decodeImageIO(const QString &path, QSize bounds, QSize *originalSize, bool stored = false);
 QImage decodeCoreImage(const QString &path, QSize bounds, QSize *originalSize, bool hdr);
 QImage decodeCoreImage(const QByteArray &jpeg, QSize bounds);
+QImage developCoreImage(const QString &path, QSize bounds, QSize *originalSize);
 PhotoInfo readImageIO(const QString &path);
 #endif
 
@@ -57,6 +58,7 @@ std::unique_ptr<LibRaw> openRaw(const QString &path)
     // The decoder exceeds the stack available to some Qt worker threads.
     auto raw = std::make_unique<LibRaw>();
     raw->imgdata.params.output_color = 1; // sRGB
+    raw->imgdata.params.use_camera_wb = 1;
 #ifdef Q_OS_WIN
     const auto name = path.toStdWString();
 #else
@@ -68,6 +70,13 @@ std::unique_ptr<LibRaw> openRaw(const QString &path)
     if (qint64(sizes.raw_width) * sizes.raw_height > 128'000'000)
         return {};
     return raw;
+}
+
+QSize photoSize(const LibRaw &raw)
+{
+    const auto &sizes = raw.imgdata.sizes;
+    const QSize size(sizes.width, sizes.height);
+    return sizes.flip & 4 ? size.transposed() : size;
 }
 
 // Empty when the header is unreadable or claims too many pixels.
@@ -184,19 +193,31 @@ QImage develop(const QString &path, QSize bounds, QSize *originalSize)
 {
     QByteArray dng;
     auto raw = openRaw(path);
+    const bool goPro = path.endsWith(".gpr", Qt::CaseInsensitive);
+#ifdef Q_OS_MACOS
+    // Apple can't read GoPro's compression.
+    if (!goPro) {
+        QSize size;
+        const auto image = developCoreImage(path, bounds, &size);
+        // LibRaw keeps a few more pixels at the edges. The photo has one size, whoever develops it.
+        const auto original = raw ? photoSize(*raw) : size;
+        if (!image.isNull() && covers(size, original, original)) {
+            if (originalSize)
+                *originalSize = original;
+            return image;
+        }
+    }
+#endif
     if (!raw)
         return {};
-    if (path.endsWith(".gpr", Qt::CaseInsensitive)) {
+    if (goPro) {
         const auto &sizes = raw->imgdata.sizes;
         dng = decodeGoPro(path, {sizes.raw_width, sizes.raw_height}, GoProOutput::UncompressedDng);
         if (dng.isEmpty() || raw->open_buffer(dng.data(), dng.size()))
             return {};
-        raw->imgdata.params.use_camera_wb = 1;
     }
     const auto &sizes = raw->imgdata.sizes;
-    QSize original(sizes.width, sizes.height);
-    if (sizes.flip & 4)
-        original.transpose();
+    const auto original = photoSize(*raw);
     // A Bayer block already contains all three colors. Skip full demosaicing
     // only when one output pixel per block still covers the requested view.
     const bool half = !bounds.isEmpty() && raw->imgdata.idata.filters > 1000
@@ -229,9 +250,7 @@ QImage readRawPreview(const QString &path, QSize bounds, QSize *originalSize, bo
     if (!raw || bounds.isEmpty())
         return {};
     const auto &sizes = raw->imgdata.sizes;
-    QSize original(sizes.width, sizes.height);
-    if (sizes.flip & 4)
-        original.transpose();
+    const auto original = photoSize(*raw);
 
     int flip = sizes.flip;
     QImage image;

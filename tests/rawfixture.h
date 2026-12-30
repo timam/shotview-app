@@ -21,6 +21,56 @@ inline QByteArray patternDng()
         "j4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+PX9l/AmecCiM="));
 }
 
+// A gray scene, darker on the left, from a sensor that sees half the red and 0.7 of the blue.
+// Apple's decoder needs at least 256 × 256 pixels. It follows the crop, and LibRaw doesn't.
+inline QByteArray grayDng(QSize size, quint16 orientation, QSize crop = {})
+{
+    auto bytes = patternDng();
+    const auto pixels = 512;
+    const auto put = [&bytes](qsizetype at, quint32 value) {
+        qToLittleEndian(value, bytes.data() + at);
+    };
+    const auto length = 2 * size.width() * size.height();
+    bytes.resize(pixels + length);
+    const int entries = qFromLittleEndian<quint16>(bytes.constData() + 8);
+    for (int i = 0; i < entries; ++i) {
+        const auto tag = 10 + 12 * i;
+        switch (qFromLittleEndian<quint16>(bytes.constData() + tag)) {
+        case 256: put(tag + 8, size.width()); break;
+        case 257:
+        case 278: put(tag + 8, size.height()); break;
+        case 274: put(tag + 8, orientation); break;
+        case 279: put(tag + 8, length); break;
+        case 50717: // The white level, which is the default, makes room for DefaultCropSize.
+            if (crop.isEmpty())
+                break;
+            put(tag, 50720 | 4 << 16);
+            put(tag + 4, 2);
+            put(tag + 8, 480);
+            put(480, crop.width());
+            put(484, crop.height());
+            break;
+        case 50778: // The calibration light makes room for AsShotNeutral.
+            put(tag, 50728 | 5 << 16);
+            put(tag + 4, 3);
+            put(tag + 8, 456);
+            for (int at = 456; const quint32 part : {5, 10, 10, 10, 7, 10}) {
+                put(at, part);
+                at += 4;
+            }
+            break;
+        }
+    }
+    for (int y = 0; y < size.height(); ++y) {
+        for (int x = 0; x < size.width(); ++x) {
+            const int light = x < size.width() / 2 ? 1000 : 4000;
+            const int color = y % 2 != x % 2 ? 10 : y % 2 ? 7 : 5;
+            qToLittleEndian(quint16(light * color), bytes.data() + pixels + 2 * (y * size.width() + x));
+        }
+    }
+    return bytes;
+}
+
 struct Preview
 {
     QByteArray jpeg;

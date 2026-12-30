@@ -20,6 +20,7 @@
 #include <QTransform>
 #include <QtConcurrentRun>
 
+#include <algorithm>
 #include <utility>
 
 // 128 x 128, all red.
@@ -401,6 +402,48 @@ private slots:
         QCOMPARE(fit.size(), QSize(24, 24));
         QVERIFY(qGray(fit.pixel(18, 12)) > qGray(fit.pixel(6, 12)));
     }
+
+    void cameraWhite()
+    {
+        QTemporaryDir dir;
+        QFile file(dir.filePath("photo.dng"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QVERIFY(file.write(grayDng({512, 256}, 6)) > 0);
+        file.close();
+        const auto restore = keepProcessorSetting();
+        for (const bool processor : {false, true}) {
+            processor ? qputenv("SHOTVIEW_PROCESSOR", "1") : qunsetenv("SHOTVIEW_PROCESSOR");
+            for (const QSize bounds : {QSize(), QSize(100, 101)}) {
+                QSize original;
+                const auto photo = Imaging::load(file.fileName(), bounds, nullptr, &original);
+                QCOMPARE(original, QSize(256, 512));
+                QCOMPARE(photo.size(), bounds.isEmpty() ? original : QSize(50, 101));
+#ifdef Q_OS_MACOS
+                QCOMPARE(photo.colorSpace() == QColorSpace::DisplayP3, !processor);
+#endif
+                const auto srgb = photo.convertedToColorSpace(QColorSpace::SRgb);
+                const auto dark = srgb.pixelColor(srgb.width() / 2, srgb.height() / 4);
+                const auto light = srgb.pixelColor(srgb.width() / 2, srgb.height() * 3 / 4);
+                QVERIFY(light.green() > dark.green() + 40); // The stored left is above.
+                const auto [low, high] = std::minmax({dark.red(), dark.green(), dark.blue()});
+                QVERIFY2(low > 30 && high < 250 && high - low <= 6, qPrintable(dark.name()));
+            }
+        }
+    }
+
+#ifdef Q_OS_MACOS
+    void appleCropsMore()
+    {
+        QTemporaryDir dir;
+        QFile file(dir.filePath("photo.dng"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QVERIFY(file.write(grayDng({512, 512}, 1, {512, 256})) > 0);
+        file.close();
+        const auto photo = Imaging::load(file.fileName(), {}, nullptr);
+        QCOMPARE(photo.size(), QSize(512, 512));
+        QCOMPARE(photo.colorSpace(), QColorSpace(QColorSpace::SRgb));
+    }
+#endif
 
     void coversScreen()
     {
