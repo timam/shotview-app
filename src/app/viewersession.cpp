@@ -113,6 +113,7 @@ ViewerSession::ViewerSession()
     m_dim = qBound(0, m_settings.value("dim", 86).toInt(), 100);
     m_hideControlsAfter = validIdleSeconds(m_settings.value("hideControlsAfter", 2).toInt());
     m_filmstripOnOpen = m_settings.value("filmstripOnOpen", true).toBool();
+    m_photoOpened = m_settings.value("photoOpened", false).toBool();
     connect(&m_timer, &QTimer::timeout, this, &ViewerSession::advance);
     connect(&m_animation, &Imaging::Animation::frameReady, this, &ViewerSession::showFrame);
 }
@@ -535,6 +536,11 @@ void ViewerSession::display(const DecodedPhoto &result, bool full)
         m_digest = result.digest;
         showFrame(result.image);
         m_animation.start(path());
+        if (!m_photoOpened) {
+            m_photoOpened = true;
+            m_settings.setValue("photoOpened", true);
+            emit preferencesChanged();
+        }
         if (m_zoomed && !m_full)
             return zoomed(true);
     } else {

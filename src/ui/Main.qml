@@ -17,7 +17,9 @@ ApplicationWindow {
     // Play, share, star, × and the step arrows are drawn to one 20-unit box, so one size matches all.
     readonly property int cornerGlyph: 18
     readonly property string currentPath: session.path
-    readonly property bool hasPhoto: currentPath !== ""
+    // Help opened a lesson. The open photo, its controls and its keys wait behind it.
+    property bool learning: false
+    readonly property bool hasPhoto: currentPath !== "" && !learning
     readonly property bool zoomed: view.scale > view.fitScale
     property bool fitToScreen: false
     readonly property bool covering: zoomed || view.immersive || view.repositioned
@@ -38,7 +40,7 @@ ApplicationWindow {
     property string trashTarget
     // The app that waits until an unsaved rotation is settled.
     property string openTarget
-    readonly property bool tourReady: !!finderGuide && emptyViewer.visible
+    readonly property bool tourReady: !!finderGuide && !session.busy
     readonly property bool asking: trashTarget !== "" || openTarget !== ""
     property MacMenuBar nativeMenu
     readonly property bool stripOnOpen: session.filmstripOnOpen
@@ -51,6 +53,8 @@ ApplicationWindow {
     }
 
     function switchGrid() {
+        if (learning)
+            return;
         pause();
         if (asking)
             answerTrash(false);
@@ -82,8 +86,14 @@ ApplicationWindow {
         showSettings();
     }
 
-    function startTour() {
-        emptyViewer.startTour();
+    function startLesson(lesson: int) {
+        if (!tourReady)
+            return;
+        pause();
+        learning = true;
+        emptyViewer.go(lesson);
+        learning = emptyViewer.lesson > 0;
+        stage.forceActiveFocus();
     }
 
     function showAbout() {
@@ -241,7 +251,7 @@ ApplicationWindow {
     Binding {
         target: window.finderGuide
         property: "watching"
-        value: emptyViewer.visible && !window.modalOpen
+        value: emptyViewer.visible && !window.learning && !window.modalOpen
         when: !!window.finderGuide
     }
 
@@ -672,6 +682,7 @@ ApplicationWindow {
             }
             PinchHandler {
                 id: pinch
+                enabled: !window.learning
                 target: null
                 onScaleChanged: delta => view.zoomBy(delta, centroid.position)
             }
@@ -710,8 +721,10 @@ ApplicationWindow {
                 onTapped: (eventPoint, button) => {
                     if (window.asking)
                         return window.answerTrash(false);
-                    if (emptyViewer.leaveByClick())
+                    if (emptyViewer.leaveByClick()) {
+                        onPhoto = false; // Its second click doesn't zoom the photo that is back.
                         return;
+                    }
                     if (!onPhoto && !stage.overImage(eventPoint.position.x, eventPoint.position.y))
                         window.session.closeViewer();
                     else if (!window.zoomed || point.device.type === PointerDevice.TouchScreen)
@@ -738,7 +751,7 @@ ApplicationWindow {
 
         EmptyViewer {
             id: emptyViewer
-            visible: !window.session.busy && !window.hasPhoto && !window.session.favoritesOnly
+            visible: !window.session.busy && !window.hasPhoto && (window.learning || !window.session.favoritesOnly)
             anchors.fill: parent
             menuInset: view.nativeMenuInset
             row: dock.y + filmFrame.y + film.height / 2
@@ -749,11 +762,15 @@ ApplicationWindow {
             guide: window.finderGuide
             animate: !window.session.reducedMotion
             onOpenRequested: window.openPhoto()
+            onLessonChanged: {
+                if (!lesson)
+                    window.learning = false;
+            }
             onFocusLeft: stage.forceActiveFocus()
         }
 
         Column {
-            visible: !window.session.busy && (window.hasPhoto ? !window.grid && !window.session.imageSource && !window.session.error : window.session.favoritesOnly)
+            visible: !window.session.busy && !window.learning && (window.hasPhoto ? !window.grid && !window.session.imageSource && !window.session.error : window.session.favoritesOnly)
             anchors.centerIn: parent
             spacing: 18
             Caption {

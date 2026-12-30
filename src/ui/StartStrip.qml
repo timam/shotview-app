@@ -205,7 +205,7 @@ ViewerOverlay {
             Line {
                 objectName: "tourStep"
                 width: parent.width - next.width
-                text: qsTr("TOUR %1 OF %2").arg(strip.lesson).arg(strip.lessons)
+                text: qsTr("%1 OF %2").arg(strip.lesson).arg(strip.lessons)
             }
             OfferButton {
                 id: next

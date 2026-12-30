@@ -5,7 +5,7 @@ import QtQuick.Controls.Basic
 import ShotView
 import "rects.js" as Rects
 
-// ShotView opened without a photo. The landscape opens one.
+// ShotView opened without a photo. The landscape opens one. Its lessons also open over a photo.
 Item {
     id: empty
 
@@ -103,7 +103,7 @@ Item {
         doubleClick.restart();
     }
 
-    // Never with a photo open, or the Dock would stay hidden after it.
+    // Only while it is seen, or the Dock would stay hidden after it.
     function go(to: int) {
         if (visible && guide)
             lesson = Math.max(0, Math.min(lessons.length - 1, to));
@@ -201,7 +201,7 @@ Item {
         focusPolicy: Qt.TabFocus
         hoverEnabled: true
         clip: true
-        text: empty.lesson ? qsTr("Back to the start") : qsTr("Open a photo")
+        text: empty.lesson ? qsTr("Close the lessons") : qsTr("Open a photo")
         onPressed: empty.pressed()
         onClicked: {
             if (!empty.leaveByClick())
@@ -280,11 +280,11 @@ Item {
         }
     }
 
-    // Looks as the tour's bar, which it starts. Clear of a tall Dock.
+    // Until a first photo was open. Looks as the tour's bar, which it starts. Clear of a tall Dock.
     OfferButton {
         id: show
         objectName: "showMeHow"
-        readonly property bool shown: !!empty.guide && scene.ready && !empty.lesson && !empty.guiding && !empty.wordless && !empty.dropping
+        readonly property bool shown: !!empty.guide && !empty.session.photoOpened && scene.ready && !empty.lesson && !empty.guiding && !empty.wordless && !empty.dropping
         anchors.horizontalCenter: landscape.horizontalCenter
         y: Math.round(Math.min(empty.area.y + empty.area.height * .88 - height / 2, empty.room.bottom - 12 - height))
         width: 248
@@ -292,7 +292,7 @@ Item {
         enabled: shown
         opacity: shown ? 1 : 0
         visible: opacity > 0
-        text: qsTr("SHOW ME HOW")
+        text: qsTr("SEE HOW")
         font.pixelSize: 14
         font.letterSpacing: 1.5
         font.weight: Font.DemiBold
