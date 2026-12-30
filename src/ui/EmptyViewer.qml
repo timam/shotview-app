@@ -26,22 +26,8 @@ Item {
     readonly property rect free: guide?.area ?? Qt.rect(0, 0, 0, 0)
     // The window without the Dock and the menu bar.
     readonly property rect room: guide?.room ?? Qt.rect(0, 0, width, height)
-    // The landscape and the filmstrip stand where a photo and its own do. On the start screen a Dock can be in the way,
-    // so they stand clear of it. The tour hides it.
-    readonly property bool usual: !guide || lesson > 0 || area.x >= room.x && area.right <= room.right && row + strip.height / 2 <= room.bottom
-    readonly property real clearRow: room.bottom - 56
-    readonly property real stripCenter: usual ? row : clearRow
-    readonly property real stripTop: stripCenter - strip.barHeight / 2
-    readonly property rect stand: usual ? area : clear
-    property real settled: usual ? 1 : 0
-    Behavior on settled {
-        enabled: empty.animate
-        Glide {}
-    }
-    readonly property rect clear: {
-        const width = Math.max(0, Math.min(room.width - 48, (room.height - 100) * 1.5));
-        return Qt.rect(Math.round(room.x + (room.width - width) / 2), Math.round(room.y + 8 + (room.height - 100 - width / 1.5) / 2), width, width / 1.5);
-    }
+    // The filmstrip stands where a photo's own does. Without a lesson there is none: the Dock has that place.
+    readonly property real stripTop: row - strip.barHeight / 2
     // From 0 on the start screen to 1 behind Preferences.
     property real aside: wordless ? 1 : 0
     Behavior on aside {
@@ -58,7 +44,7 @@ Item {
     readonly property string photo: scenes[lesson]
     // For the frames of Preferences.
     readonly property var photos: ["jpeg", "heic", "png", "tiff", "webp"].map(name => "scenes/" + name + ".jpg")
-    // The landscape's place behind Preferences, where a photo of its shape would stand.
+    // The landscape's place, where a photo of its shape would stand. A tall Dock covers its lower edge.
     readonly property rect area: {
         const width = place.source.width * place.fitScale;
         return Qt.rect(Math.round((empty.width - width) / 2), Math.round((empty.height - width / 1.5) / 2), width, width / 1.5);
@@ -71,40 +57,39 @@ Item {
         {
             photo: 2849,
             words: [qsTr("OPEN A"), qsTr("PHOTO")],
-            sizes: [142, 206]
+            sizes: [120, 175]
         },
         {
-            photo: 2845,
+            photo: 2841,
             words: [qsTr("DRAG"), qsTr("ONE IN")],
-            sizes: [120, 200]
+            sizes: [102, 170]
         },
         {
             photo: 2853,
             words: [qsTr("OR"), qsTr("RIGHT-CLICK")],
-            sizes: [120, 140]
+            sizes: [102, 119]
         },
         {
             photo: 2844,
             words: [qsTr("FROM"), qsTr("THE MENU")],
-            sizes: [120, 172]
+            sizes: [102, 146]
         },
         {
             photo: 2842,
             words: [qsTr("USE THE"), qsTr("ARROWS")],
-            sizes: [120, 186]
+            sizes: [102, 158]
         },
         {
             photo: 2846,
             words: [qsTr("DOUBLE-CLICK"), qsTr("TO ZOOM")],
-            sizes: [112, 176]
+            sizes: [95, 150]
         },
         {
             photo: 2847,
             words: [qsTr("MAKE IT"), qsTr("DEFAULT")],
-            sizes: [120, 186]
+            sizes: [102, 158]
         }
     ]
-    readonly property bool stripShown: strip.shown
 
     signal openRequested
     // The button that had the keyboard is gone.
@@ -113,8 +98,9 @@ Item {
     function startTour() {
         if (!visible || !guide)
             return;
-        session.tourOffered = true;
         go(1);
+        // The second click of a double-click lands on the landscape.
+        doubleClick.restart();
     }
 
     // Never with a photo open, or the Dock would stay hidden after it.
@@ -134,14 +120,15 @@ Item {
     }
     // False when the click may do what it does on the start screen.
     function leaveByClick(): bool {
-        const second = repeated;
-        repeated = false;
-        if (lesson) {
-            endTour();
-            doubleClick.restart();
+        if (repeated) {
+            repeated = false;
             return true;
         }
-        return second;
+        if (!lesson)
+            return false;
+        endTour();
+        doubleClick.restart();
+        return true;
     }
     Timer {
         id: doubleClick
@@ -150,17 +137,12 @@ Item {
 
     onLessonChanged: {
         session.touring = lesson > 0;
-        // A strip that leaves with the tour fades out as it was.
-        if (!guiding && session.tourOffered)
-            follow();
-    }
-    onStripShownChanged: {
-        if (stripShown)
-            follow();
-    }
-    function follow() {
-        if (strip.lesson === lesson)
+        // The strip leaves with the tour, and fades out as it was.
+        if (!lesson) {
+            if (!landscape.activeFocus)
+                focusLeft();
             return;
+        }
         strip.lesson = lesson;
         strip.step = "";
         strip.lit = false;
@@ -209,7 +191,7 @@ Item {
     Button {
         id: landscape
         objectName: "openPhoto"
-        readonly property rect spot: Rects.between(Rects.between(empty.clear, empty.area, Math.max(empty.settled, empty.aside)), Qt.rect(0, 0, empty.width, empty.height), empty.grown)
+        readonly property rect spot: Rects.between(empty.area, Qt.rect(0, 0, empty.width, empty.height), empty.grown)
         x: spot.x
         y: spot.y
         width: spot.width
@@ -242,7 +224,7 @@ Item {
                 sourceComponent: Landscape {
                     photos: empty.scenes
                     lesson: empty.lesson
-                    ahead: strip.offered
+                    ahead: !!empty.guide
                     words: empty.lessons[empty.lesson].words
                     sizes: empty.lessons[empty.lesson].sizes
                     high: empty.lesson > 0
@@ -298,38 +280,79 @@ Item {
         }
     }
 
+    // Looks as the tour's bar, which it starts. Clear of a tall Dock.
+    OfferButton {
+        id: show
+        objectName: "showMeHow"
+        readonly property bool shown: !!empty.guide && scene.ready && !empty.lesson && !empty.guiding && !empty.wordless && !empty.dropping
+        anchors.horizontalCenter: landscape.horizontalCenter
+        y: Math.round(Math.min(empty.area.y + empty.area.height * .88 - height / 2, empty.room.bottom - 12 - height))
+        width: 248
+        height: 42
+        enabled: shown
+        opacity: shown ? 1 : 0
+        visible: opacity > 0
+        text: qsTr("SHOW ME HOW")
+        font.pixelSize: 14
+        font.letterSpacing: 1.5
+        font.weight: Font.DemiBold
+        Behavior on opacity {
+            enabled: empty.animate
+            NumberAnimation {
+                duration: 250
+            }
+        }
+        onPressed: empty.pressed()
+        onClicked: {
+            // The second click of a double-click that ended the tour.
+            if (empty.leaveByClick())
+                return;
+            empty.startTour();
+            empty.focusLeft();
+        }
+        background: PhotoBack {
+            photo: empty.visible && empty.guide ? "scenes/tour/" + empty.lessons[0].photo + ".jpg" : ""
+            // The middle of the sky.
+            stride: 700
+            slot: .21
+            slots: 1
+            framed: false
+            shade: "#4010304b"
+            Rectangle {
+                anchors.fill: parent
+                color: show.down ? "#33ffffff" : show.hovered || show.visualFocus ? "#24ffffff" : "transparent"
+                border.color: show.visualFocus ? "white" : "#73ffffff"
+            }
+        }
+    }
+
     StartStrip {
         id: strip
-        readonly property real clearX: empty.room.x + empty.room.width / 2
-        x: Math.round(clearX + (empty.width / 2 - clearX) * empty.settled - width / 2)
-        y: empty.clearRow + (empty.row - empty.clearRow) * empty.settled - height / 2
-        offered: empty.visible && !!empty.guide && empty.session.tourOffered
-        shown: offered && scene.ready && !empty.guiding && !empty.wordless && ready
+        x: Math.round((empty.width - width) / 2)
+        y: empty.row - height / 2
+        offered: empty.visible && !!empty.guide
+        shown: offered && empty.lesson > 0 && scene.ready && !empty.guiding && !empty.wordless && ready
         animate: empty.animate
         photos: empty.lessons.map(lesson => lesson.photo)
-        lesson: 0
+        lesson: 1
         lessons: empty.lessons.length - 1
-        room: empty.usual ? empty.width : empty.room.width
+        room: empty.width
         Accessible.role: Accessible.Grouping
         Accessible.name: empty.lessons[empty.lesson].words.join(" ")
         onPressed: empty.pressed()
         onLessonRequested: lesson => {
-            // The second click of a double-click on NEXT lands on DONE.
-            if (!lesson && empty.lesson === strip.lessons && empty.repeated) {
-                empty.repeated = false;
-                return;
-            }
-            if (lesson && empty.lesson || !empty.leaveByClick())
+            if (lesson)
                 empty.go(lesson);
+            else
+                empty.leaveByClick();
+            // The second click of a double-click on NEXT lands on DONE.
             if (lesson === strip.lessons)
                 doubleClick.restart();
         }
         onFocusLeft: empty.focusLeft()
         onClosed: {
-            empty.session.tourOffered = false;
             empty.endTour();
             doubleClick.restart();
-            empty.focusLeft();
         }
     }
 
@@ -338,7 +361,7 @@ Item {
     component Open: LessonOpen {
         animate: empty.animate
         paused: empty.unseen
-        stand: empty.stand
+        stand: empty.area
         room: empty.room
     }
     Loader {
@@ -370,7 +393,7 @@ Item {
             LessonBrowse {
                 animate: empty.animate
                 paused: empty.unseen
-                stand: empty.stand
+                stand: empty.area
                 room: empty.room
             }
         }
@@ -379,7 +402,7 @@ Item {
             LessonZoom {
                 animate: empty.animate
                 paused: empty.unseen
-                stand: empty.stand
+                stand: empty.area
                 room: empty.room
             }
         }
@@ -388,7 +411,7 @@ Item {
             LessonDefault {
                 animate: empty.animate
                 paused: empty.unseen
-                stand: empty.stand
+                stand: empty.area
                 room: empty.room
                 yes: Qt.point(strip.x + strip.yes.x, strip.y + strip.yes.y)
                 // Not while it is on its way out.

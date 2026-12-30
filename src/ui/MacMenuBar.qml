@@ -342,7 +342,7 @@ MenuBar {
             onTriggered: bar.viewer.showShortcuts()
         }
         Action {
-            text: qsTr("Start the Tour")
+            text: qsTr("Show Me How")
             enabled: bar.available && bar.viewer.tourReady
             onTriggered: bar.viewer.startTour()
         }

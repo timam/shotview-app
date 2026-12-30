@@ -456,7 +456,7 @@ ApplicationWindow {
             case Qt.Key_Right:
                 {
                     const direction = event.key === Qt.Key_Right ? 1 : -1;
-                    if (emptyViewer.stripShown)
+                    if (emptyViewer.lesson)
                         emptyViewer.go(emptyViewer.lesson + direction);
                     else if (window.zoomed)
                         view.panBy(Qt.point(-40 * direction, 0));
@@ -1373,7 +1373,7 @@ ApplicationWindow {
             action: window.session.errorAction
             animate: !window.session.reducedMotion
             anchors.horizontalCenter: parent.horizontalCenter
-            y: Math.max(10, (emptyViewer.stripShown ? emptyViewer.stripTop : stage.height - view.dockHeight) - 24 - height)
+            y: Math.max(10, (emptyViewer.lesson ? emptyViewer.stripTop : Math.min(stage.height - view.dockHeight, emptyViewer.visible ? emptyViewer.room.bottom : stage.height)) - 24 - height)
             onActed: window.session.resolveError()
             onDismissed: window.session.clearError()
 

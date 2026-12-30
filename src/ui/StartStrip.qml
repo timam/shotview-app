@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "formats.js" as Formats
 
-// The start screen's filmstrip, parted around the tour. It holds the tour's photos only. The photo on show is behind
+// The tour's filmstrip, parted around its bar. It holds the tour's photos only. The photo on show is behind
 // the bar and lights it, the earlier ones are left of it and the later ones right.
 ViewerOverlay {
     id: strip
@@ -22,7 +22,7 @@ ViewerOverlay {
         }
         return true;
     }
-    // From 1 to lessons, or 0 at the start.
+    // From 1 to lessons.
     required property int lesson
     required property int lessons
     // The width there is for the bar, the photos beside it and the arrows.
@@ -77,7 +77,7 @@ ViewerOverlay {
     component Arrow: PhotoButton {
         id: arrow
         required property int direction
-        readonly property bool possible: direction > 0 ? strip.lesson < strip.lessons : strip.lesson > 0
+        readonly property bool possible: direction < 0 || strip.lesson < strip.lessons
         objectName: direction < 0 ? "tourPrevious" : "tourNext"
         width: strip.arrowWidth
         height: strip.height
@@ -204,7 +204,6 @@ ViewerOverlay {
             }
             Line {
                 objectName: "tourStep"
-                visible: strip.lesson > 0
                 width: parent.width - next.width
                 text: qsTr("TOUR %1 OF %2").arg(strip.lesson).arg(strip.lessons)
             }
@@ -213,15 +212,13 @@ ViewerOverlay {
                 objectName: "tourBar"
                 opacity: 1 // As the arrows, not dimmed by the fade. So is ×.
                 anchors.right: parent.right
-                width: strip.lesson ? 72 : parent.width
-                text: !strip.lesson ? qsTr("START THE TOUR") : strip.lesson < strip.lessons ? qsTr("NEXT") : qsTr("DONE")
+                width: 72
+                text: strip.lesson < strip.lessons ? qsTr("NEXT") : qsTr("DONE")
                 font.letterSpacing: 1
                 font.weight: Font.DemiBold
                 onPressed: strip.pressed()
                 onClicked: strip.lessonRequested((strip.lesson + 1) % (strip.lessons + 1))
-                Edge {
-                    visible: strip.lesson > 0
-                }
+                Edge {}
             }
         }
         OfferButton {
