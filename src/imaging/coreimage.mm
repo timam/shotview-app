@@ -16,8 +16,10 @@ QImage renderCoreImage(CIImage *photo, QSize target, bool bright)
     if (qEnvironmentVariableIsSet("SHOTVIEW_PROCESSOR"))
         return {};
     // One context serves every decode thread.
+    // Without the limit, developing 100 megapixels takes over 4 GB, and longer.
     static CIContext *context =
-        [[CIContext contextWithOptions:@{kCIContextCacheIntermediates: @NO}] retain];
+        [[CIContext contextWithOptions:@{kCIContextCacheIntermediates: @NO,
+                                         kCIContextMemoryLimit: @512}] retain];
     static const auto sdrSpace = CGColorSpaceCreateWithName(kCGColorSpaceDisplayP3);
     static const auto hdrSpace = CGColorSpaceCreateWithName(kCGColorSpaceExtendedDisplayP3);
 

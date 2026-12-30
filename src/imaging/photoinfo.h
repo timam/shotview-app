@@ -59,4 +59,11 @@ inline bool covers(QSize picture, QSize bounds, QSize original)
         && qAbs(qint64(picture.width()) * original.height() - expected) * 50 <= expected;
 }
 
+// False when the sensor's data runs past the end of a RAW file, or its length is unknown.
+// Whole Fujifilm files claim 16 bytes too many.
+inline bool holdsData(qint64 offset, qint64 length, qint64 fileSize)
+{
+    return length > 0 && offset <= fileSize + 1024 - length;
+}
+
 } // namespace Imaging

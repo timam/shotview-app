@@ -59,6 +59,8 @@ std::unique_ptr<LibRaw> openRaw(const QString &path)
     auto raw = std::make_unique<LibRaw>();
     raw->imgdata.params.output_color = 1; // sRGB
     raw->imgdata.params.use_camera_wb = 1;
+    // Without one, LibRaw would guess from the average color, which takes the red out of a sunset.
+    raw->imgdata.rawparams.options |= LIBRAW_RAWOPTIONS_CAMERAWB_FALLBACK_TO_DAYLIGHT;
 #ifdef Q_OS_WIN
     const auto name = path.toStdWString();
 #else
@@ -195,8 +197,14 @@ QImage develop(const QString &path, QSize bounds, QSize *originalSize)
     auto raw = openRaw(path);
     const bool goPro = path.endsWith(".gpr", Qt::CaseInsensitive);
 #ifdef Q_OS_MACOS
-    // Apple can't read GoPro's compression.
-    if (!goPro) {
+    // Apple can't read GoPro's compression, and draws what is missing from a cut-off file in black.
+    // shortcut: only a DNG's first tile or strip is checked, and a hole filled with zeros goes
+    // unnoticed. Read the whole tile list if cut-off DNGs turn up.
+    const auto complete = [&] {
+        const auto &data = raw->get_internal_data_pointer()->unpacker_data;
+        return holdsData(data.data_offset, data.data_size, QFileInfo(path).size());
+    };
+    if (!goPro && (!raw || complete())) {
         QSize size;
         const auto image = developCoreImage(path, bounds, &size);
         // LibRaw keeps a few more pixels at the edges. The photo has one size, whoever develops it.

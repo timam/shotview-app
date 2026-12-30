@@ -602,6 +602,30 @@ private slots:
     }
 
 #ifdef Q_OS_MACOS
+    void copyDevelopedRaw()
+    {
+        // Apple's full picture is two rows shorter than the size LibRaw reports.
+        QTemporaryDir dir;
+        QFile file(dir.filePath("photo.dng"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QVERIFY(file.write(grayDng({512, 512}, 1, {512, 510})) > 0);
+        file.close();
+        ViewerSession session;
+        std::unique_ptr<QQuickImageProvider> provider(session.imageProvider());
+        session.openPath(file.fileName());
+        QTRY_VERIFY(!session.busy() && !session.imageSource().isEmpty());
+        session.zoomed(true);
+        QTRY_VERIFY(!session.busy());
+        QCOMPARE(session.imageSize(), QSize(512, 512));
+        if (!qEnvironmentVariableIsSet("SHOTVIEW_PROCESSOR"))
+            QCOMPARE(provider->requestImage("current/test", nullptr, {}).size(), QSize(512, 510));
+        QSignalSpy changed(QGuiApplication::clipboard(), &QClipboard::dataChanged);
+        session.copyPhoto();
+        QThreadPool::globalInstance()->waitForDone();
+        QCoreApplication::processEvents();
+        QCOMPARE(changed.size(), 1); // It isn't developed again.
+    }
+
     void brightPhotoFollowsDisplay()
     {
         if (QOperatingSystemVersion::current() < QOperatingSystemVersion(QOperatingSystemVersion::MacOS, 15))

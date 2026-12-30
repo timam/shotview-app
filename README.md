@@ -139,7 +139,7 @@ When you open a photo, ShotView prepares up to two photos on either side. As you
 
 For RAW files such as Canon CR3, ShotView shows the camera’s embedded preview while it develops the RAW image in the background. When you hold an arrow key, ShotView prioritizes previews and waits for a brief pause before developing the selected photo. Zooming requests detail immediately. Color and framing may shift slightly when the developed image appears. Files without a usable preview open directly through the RAW decoder.
 
-On macOS, Core Image develops RAW photos on the graphics chip. LibRaw develops the ones Core Image doesn’t support, and GoPro GPR. Both use the camera’s white balance.
+On macOS, Core Image develops RAW photos on the graphics chip. LibRaw develops the ones Core Image doesn’t support, and GoPro GPR. Both use the camera’s white balance when the file has one.
 
 For large Bayer RAW photos, LibRaw can develop at half width and height when that still covers the fit view. Zooming past fit requests the original resolution. The current image stays visible while the extra detail loads.
 

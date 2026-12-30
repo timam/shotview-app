@@ -167,6 +167,8 @@ private slots:
     {
         if (QOperatingSystemVersion::current() < QOperatingSystemVersion(QOperatingSystemVersion::MacOS, 15))
             QSKIP("HDR photos need macOS 15");
+        if (qEnvironmentVariableIsSet("SHOTVIEW_PROCESSOR"))
+            QSKIP("HDR photos need the graphics chip");
         // 32 x 16, drawn by Core Image: gray on the left and, on the right, white with a gain map
         // that makes it six times brighter.
         const QString path = BRIGHT_PHOTO;
@@ -431,6 +433,22 @@ private slots:
         }
     }
 
+    void withoutCameraWhite()
+    {
+        // Daylight leaves the green of this scene. A guess from its average color would remove it.
+        auto bytes = grayDng({64, 64}, 1);
+        const auto lastTag = 10 + 12 * (qFromLittleEndian<quint16>(bytes.constData() + 8) - 1);
+        qToLittleEndian(quint16(65000), bytes.data() + lastTag); // Unknown, in place of AsShotNeutral.
+        QTemporaryDir dir;
+        QFile file(dir.filePath("photo.dng"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QCOMPARE(file.write(bytes), bytes.size());
+        file.close();
+        const auto color = Imaging::load(file.fileName(), {}, nullptr).pixelColor(16, 32);
+        QVERIFY2(color.green() > color.red() + 20 && color.green() > color.blue() + 20,
+                 qPrintable(color.name()));
+    }
+
 #ifdef Q_OS_MACOS
     void appleCropsMore()
     {
@@ -452,6 +470,16 @@ private slots:
         QVERIFY(!Imaging::covers({1620, 1080}, {3456, 3456}, {5472, 3648}));
         QVERIFY(!Imaging::covers({1920, 1080}, {3456, 3456}, {1920, 1280}));
         QVERIFY(!Imaging::covers({}, {3456, 3456}, {5472, 3648}));
+    }
+
+    void sensorDataComplete()
+    {
+        QVERIFY(Imaging::holdsData(1000, 9000, 10'000));
+        QVERIFY(Imaging::holdsData(1000, 9016, 10'000)); // Fujifilm counts 16 bytes too many.
+        QVERIFY(!Imaging::holdsData(1000, 9000, 6000));
+        QVERIFY(!Imaging::holdsData(8000, 9000, 6000));
+        QVERIFY(!Imaging::holdsData(1000, 0, 10'000));
+        QVERIFY(!Imaging::holdsData(1000, 5'000'000'000, 4'000'000'000));
     }
 
     void rawJpegInside_data()
