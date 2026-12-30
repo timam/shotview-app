@@ -74,10 +74,10 @@ DecodedPhoto decodePreview(const Photo &photo, const QColorSpace &target)
     return result;
 }
 
-DecodedPhoto decode(const Photo &photo, QSize bounds, const QColorSpace &target)
+DecodedPhoto decode(const Photo &photo, QSize bounds, const QColorSpace &target, bool hdr)
 {
     DecodedPhoto result;
-    result.image = Imaging::load(photo.path, bounds, nullptr, &result.original);
+    result.image = Imaging::load(photo.path, bounds, nullptr, &result.original, hdr);
     if (!result.image.isNull()) {
         result.digest = fileDigest(photo.path);
     }
@@ -410,6 +410,25 @@ void ViewerSession::setDisplayProfile(const QColorSpace &target)
         QMutexLocker lock(&m_frame->mutex);
         m_frame->target = target;
     }
+    displayChanged();
+}
+
+void ViewerSession::setDisplayHdr(bool hdr)
+{
+    if (hdr == m_hdr)
+        return;
+    m_hdr = hdr;
+    displayChanged();
+}
+
+bool ViewerSession::showsHdr() const
+{
+    QMutexLocker lock(&m_frame->mutex);
+    return Imaging::isHdr(m_frame->image);
+}
+
+void ViewerSession::displayChanged()
+{
     ++m_profile;
     m_cache.clear();
     if (count()) {
@@ -423,6 +442,7 @@ void ViewerSession::showFrame(const QImage &image)
     {
         QMutexLocker lock(&m_frame->mutex);
         m_frame->image = image;
+        m_frame->path = path();
     }
     m_source = image.isNull() ? QString() : QString("image://photos/current/%1").arg(++m_sequence);
     emit frameChanged();
@@ -487,7 +507,7 @@ void ViewerSession::load(bool full)
 
 void ViewerSession::startDecode(const Photo &photo, bool full)
 {
-    (void)QtConcurrent::run(&m_pool, decode, photo, full ? QSize() : previewSize(), m_frame->target)
+    (void)QtConcurrent::run(&m_pool, decode, photo, full ? QSize() : previewSize(), m_frame->target, m_hdr)
         .then(this, [this, revision = m_revision, full, key = photo.key()](const DecodedPhoto &result) {
             if (revision != m_revision)
                 return;
@@ -596,11 +616,11 @@ void ViewerSession::preloadNext()
         if (m_cache.contains(key) || m_preloading.contains(key))
             continue;
         m_preloading.insert(key);
-        (void)QtConcurrent::run([item, bounds = previewSize(), target = m_frame->target] {
+        (void)QtConcurrent::run([item, bounds = previewSize(), target = m_frame->target, hdr = m_hdr] {
             if (Imaging::isRaw(item.path))
                 return decodePreview(item, target);
             const auto size = bounds.boundedTo({2048, 2048});
-            auto result = decode(item, size, target);
+            auto result = decode(item, size, target, hdr);
             result.preview = size != bounds && result.image.size() != result.original;
             return result;
         }).then(this, [this, profile = m_profile, row, key](const DecodedPhoto &photo) {
@@ -762,10 +782,10 @@ void ViewerSession::copyPhoto()
     const auto request = ++m_copy;
     put(image);
     emit copied();
-    if (image.size() == m_size)
+    if (image.size() == m_size && !Imaging::isHdr(image))
         return;
-    // The screen has a smaller version. All of the photo takes its place, unless something else was copied since.
-    (void)QtConcurrent::run(decode, m_photos.at(m_index), QSize(), m_frame->target)
+    // The screen has a smaller or brighter version. All of the photo takes its place, unless something else was copied since.
+    (void)QtConcurrent::run(decode, m_photos.at(m_index), QSize(), m_frame->target, false)
         .then(this, [this, request, file, put](const DecodedPhoto &full) {
             const auto *copied = QGuiApplication::clipboard()->mimeData();
             if (request == m_copy && !full.image.isNull() && copied && copied->urls().value(0) == file)

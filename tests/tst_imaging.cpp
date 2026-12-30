@@ -10,6 +10,8 @@
 #include <QFile>
 #include <QImageReader>
 #include <QImageWriter>
+#include <QOperatingSystemVersion>
+#include <qfloat16.h>
 #include <QTemporaryDir>
 #include <QSignalSpy>
 #include <QTest>
@@ -140,6 +142,34 @@ private slots:
         QCOMPARE(image.size(), QSize(1, 1));
         QVERIFY(image.colorSpace().isValid());
         QVERIFY(Imaging::details(file.fileName()).contains("test.hdr"));
+    }
+
+    void lightAboveWhite()
+    {
+        if (QOperatingSystemVersion::current() < QOperatingSystemVersion(QOperatingSystemVersion::MacOS, 15))
+            QSKIP("HDR photos need macOS 15");
+        // 32 x 16, drawn by Core Image: gray on the left and, on the right, white with a gain map
+        // that makes it six times brighter.
+        const QString path = BRIGHT_PHOTO;
+        for (const QSize bounds : {QSize(), QSize(16, 16)}) {
+            QSize original;
+            const auto bright = Imaging::load(path, bounds, nullptr, &original, true);
+            QVERIFY(Imaging::isHdr(bright));
+            QCOMPARE(original, QSize(32, 16));
+            QCOMPARE(bright.size(), bounds.isEmpty() ? QSize(32, 16) : QSize(16, 8));
+            const auto light = [&bright](int x) {
+                return float(reinterpret_cast<const qfloat16 *>(bright.constScanLine(4))[4 * x + 1]);
+            };
+            // Six times white eases to three, which Display P3 stores as 1.62.
+            QVERIFY2(qAbs(light(bright.width() - 2) - 1.62f) < .06f, qPrintable(QString::number(light(bright.width() - 2))));
+            const auto normal = Imaging::load(path, bounds, nullptr);
+            QVERIFY(!Imaging::isHdr(normal));
+            QCOMPARE(normal.pixelColor(normal.width() - 2, 4), QColor(Qt::white));
+            QVERIFY(qAbs(light(1) - normal.pixelColor(1, 4).greenF()) < .02f);
+        }
+        // A photo without extra light stays small in memory, also on an HDR display.
+        const auto plain = QDir(SAMPLE_DIR).filePath(QDir(SAMPLE_DIR).entryList({"*.jpg"}).first());
+        QVERIFY(!Imaging::isHdr(Imaging::load(plain, {128, 128}, nullptr, nullptr, true)));
     }
 #endif
 

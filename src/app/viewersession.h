@@ -75,6 +75,10 @@ public:
     void openPath(const QString &file);
     void setActive(bool active);
     void setDisplayProfile(const QColorSpace &target);
+    // Whether the display can go brighter than white.
+    void setDisplayHdr(bool hdr);
+    // Safe to call from the render thread.
+    bool showsHdr() const;
     QQuickImageProvider *imageProvider() { return new PhotoProvider(m_frame); }
     QQuickAsyncImageProvider *thumbnailProvider() { return new ThumbnailProvider(m_frame); }
     QObject *photos() { return this; }
@@ -197,6 +201,7 @@ private:
     void startDecode(const Photo &photo, bool full);
     void display(const DecodedPhoto &result, bool full);
     void showFrame(const QImage &image);
+    void displayChanged();
     void preload();
     void preloadNext();
     void advance();
@@ -244,6 +249,7 @@ private:
     QList<Trashed> m_trashed;
     quint64 m_profile = 0;
     quint64 m_scan = 0, m_revision = 0, m_sequence = 0, m_copy = 0;
+    bool m_hdr = false;
     std::shared_ptr<DisplayFrame> m_frame = std::make_shared<DisplayFrame>();
     Imaging::Animation m_animation;
     QTimer m_timer;

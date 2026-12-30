@@ -24,6 +24,7 @@ namespace Imaging {
 QImage decodeWic(const QString &path);
 #elif defined(Q_OS_MACOS)
 QImage decodeImageIO(const QString &path, QSize bounds, QSize *originalSize, bool stored = false);
+QImage decodeCoreImage(const QString &path, QSize bounds, QSize *originalSize, bool hdr);
 PhotoInfo readImageIO(const QString &path);
 #endif
 
@@ -35,6 +36,7 @@ const QStringList rawTypes{"arw", "cr2", "cr3", "dng", "nef", "nrw", "orf", "pef
 const QStringList heifTypes{"avif", "heic", "heif", "hif"};
 #ifdef Q_OS_MACOS
 const QStringList imageIOTypes{"jxl", "exr", "hdr", "jp2"};
+const QStringList jpegTypes{"jpg", "jpeg", "jpe", "jfif"};
 #endif
 
 void fail(QString *error, const QString &message)
@@ -330,7 +332,12 @@ QImage storedThumbnail(const QString &path)
     return image.copy(photo);
 }
 
-QImage load(const QString &path, QSize maxSize, QString *error, QSize *originalSize)
+bool isHdr(const QImage &image)
+{
+    return image.format() == QImage::Format_RGBA16FPx4_Premultiplied;
+}
+
+QImage load(const QString &path, QSize maxSize, QString *error, QSize *originalSize, bool hdr)
 {
     if (error)
         error->clear();
@@ -338,6 +345,16 @@ QImage load(const QString &path, QSize maxSize, QString *error, QSize *originalS
         *originalSize = {};
     const auto type = QFileInfo(path).suffix().toLower();
     QImage image;
+#ifdef Q_OS_MACOS
+    // The other formats load no faster this way.
+    if (jpegTypes.contains(type) || heifTypes.contains(type)) {
+        image = decodeCoreImage(path, maxSize, originalSize, hdr);
+        if (!image.isNull())
+            return image;
+    }
+#else
+    Q_UNUSED(hdr) // shortcut: HDR shows on macOS only, until the Windows decoders and window support it
+#endif
     if (rawTypes.contains(type)) {
         image = develop(path, maxSize, originalSize);
         if (image.isNull())

@@ -8,6 +8,7 @@
 #include <QSettings>
 #include <QClipboard>
 #include <QMimeData>
+#include <QOperatingSystemVersion>
 #include <atomic>
 #include <thread>
 #include <vector>
@@ -569,6 +570,26 @@ private slots:
         QVERIFY(file.open(QFile::ReadOnly));
         QCOMPARE(file.readAll(), bytes);
     }
+
+#ifdef Q_OS_MACOS
+    void brightPhotoFollowsDisplay()
+    {
+        if (QOperatingSystemVersion::current() < QOperatingSystemVersion(QOperatingSystemVersion::MacOS, 15))
+            QSKIP("HDR photos need macOS 15");
+        ViewerSession session;
+        session.openPath(BRIGHT_PHOTO);
+        QTRY_VERIFY(!session.busy());
+        QVERIFY(!session.showsHdr());
+        session.setDisplayHdr(true);
+        QTRY_VERIFY(session.showsHdr());
+        QTRY_VERIFY(!session.busy());
+        // Other apps get the normal photo.
+        session.copyPhoto();
+        QTRY_VERIFY(!Imaging::isHdr(QGuiApplication::clipboard()->image()));
+        session.setDisplayHdr(false);
+        QTRY_VERIFY(!session.imageSource().isEmpty() && !session.showsHdr());
+    }
+#endif
 
     void largeImage()
     {

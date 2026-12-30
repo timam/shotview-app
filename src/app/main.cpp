@@ -5,6 +5,7 @@
 #ifdef Q_OS_MACOS
 #include "platform/macos/defaultviewer.h"
 #include "platform/macos/finderguide.h"
+#include "platform/macos/hdr.h"
 #include "platform/macos/openin.h"
 #include "platform/macos/preferencesname.h"
 #endif
@@ -40,6 +41,7 @@ int main(int argc, char **argv)
 #ifdef Q_OS_MACOS
     PreferencesName preferencesName;
     app.installTranslator(&preferencesName);
+    allowHdr();
 #else
     // On macOS this would replace the bundle icon in the Dock.
     app.setWindowIcon(QIcon(":/qt/qml/ShotView/icons/mark.svg"));
@@ -118,6 +120,15 @@ int main(int argc, char **argv)
     // A photo given at launch opens in ready(), so say so now and the Dock never shows first.
     desktop.setDockHidden(QFileInfo(path).isFile());
     desktop.show();
+#ifdef Q_OS_MACOS
+    if (showsHdr(window->screen())) {
+        // shortcut: a window opened on an SDR display stays SDR on every display until ShotView restarts.
+        prepareHdr(*window, [&session] { return session.showsHdr(); });
+        const auto updateHdr = [&session](QScreen *screen) { session.setDisplayHdr(showsHdr(screen)); };
+        QObject::connect(window, &QWindow::screenChanged, &session, updateHdr);
+        updateHdr(window->screen());
+    }
+#endif
 #ifdef Q_OS_WIN
     const auto updateProfile = [&session](QScreen *screen) {
         if (screen)

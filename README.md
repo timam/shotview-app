@@ -147,6 +147,8 @@ Camera support depends on LibRaw and the camera's compression mode. The viewer r
 
 The viewer also accepts HIF alongside HEIC and HEIF. On macOS, Image I/O adds JPEG 2000 (JP2), JPEG XL, OpenEXR and Radiance HDR. These are single-image previews rendered for SDR displays. ShotView does not expose individual layers or HDR display controls.
 
+On macOS 15 or later, JPEG and HEIC photos with extra HDR brightness, such as those from recent phones, show it when the display supports HDR. Text, the filmstrip and other photos keep their normal colors. On other displays, and on Windows, these photos show their normal version.
+
 Viewing leaves files unchanged. Rotation stays in memory until you explicitly save. ShotView updates JPEG orientation without recompressing the photo. It declines unsupported metadata layouts, symlinks, files over 256 MiB and non-JPEG saves. Check the exact target before confirming deletion, especially for grouped photos. Favorites are stored by absolute path in a local SQLite database. Thumbnails persist separately in the application cache.
 
 After a display move or resize, the overlay fills the destination screen. Photo scaling still follows the current fit or zoom setting. If a photo’s contents change on disk, ShotView shows the new version when you zoom in. It won’t save or delete a version you haven’t seen: choose **Reload** first. Tags and other details don’t count as changes. A replacement starts with its own orientation.
