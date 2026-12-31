@@ -1203,3 +1203,27 @@ Outcome: Canon EOS R3, 90D, 70D and 60D, Nikon D610 and D600, Fujifilm X-Pro1 an
 - Colouring the areas where drawing and photo differ, with the photo grid on top, showed each fix at once: missing levers, gaps under dials, and a mask that had cut into the camera itself.
 - Loose straps hide the strap rings on the D610 and K-1 photos; the rings are left out. The D610 cut-out was partly traced by hand because of the wooden table, so its score is weaker evidence.
 - Full-size contact sheets with ImageMagick took over two minutes. Shrink the photos first, in parallel.
+
+## 2026-12-31 — Catalog batch 2: ten popular cameras
+
+Outcome: Canon EOS R6, R6 Mark II, RP, 5D Mark IV and 6D Mark II, Nikon Z8 and D750, and Sony A7 III, a6000 and a6400 pass the outline limits. The user approved the sheet and asked for later batches to go ahead without waiting for approval.
+
+| Drawing | Whole | Top third | Edge |
+|---|---|---|---|
+| EOS R6 | 96.87 | 94.59 | 0.76 |
+| EOS R6 Mark II | 96.82 | 94.46 | 0.89 |
+| EOS RP | 97.14 | 95.28 | 0.70 |
+| EOS 5D Mark IV | 96.98 | 94.23 | 0.85 |
+| EOS 6D Mark II | 97.15 | 94.47 | 0.77 |
+| Z8 | 97.18 | 94.98 | 0.92 |
+| D750 | 97.08 | 94.61 | 0.88 |
+| A7 III | 97.23 | 94.54 | 0.64 |
+| a6000 | 96.27 | 94.62 | 0.75 |
+| a6400 | 96.64 | 95.82 | 0.76 |
+
+- Six of ten passed on the first run. Ask the image search for photos of at least 1000 by 700; the first, unfiltered lists returned mostly small shop pictures.
+- The score compares the middle of the body line with the photo edge, so a line inset too far costs points all the way along. About 3 photo pixels at 1200 wide is enough on long straight edges.
+- Two parts almost touching in the photo (A7 III dial and eyecup, 3 px apart) cannot be drawn as two outlines. Tuck the rear part behind the front one.
+- Cutting out a photo with a 5 px closing step bridges narrow real gaps. Apply hand removals after that step.
+- A pale viewfinder top against a grey background needs a higher threshold (205 for the D750), and the table shadow then has to be cut along the visible edge by hand.
+- Straps hide the strap rings on the Z8 and D750; the rings are left out.

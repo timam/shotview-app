@@ -41,11 +41,16 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 |---|---|
 | benq/dc-c40.svg | Etsy listing |
 | canon/eos-5d-mark-iii.svg | Amazon |
+| canon/eos-5d-mark-iv.svg | eBay listing |
 | canon/eos-60d.svg | KindPNG |
+| canon/eos-6d-mark-ii.svg | Best Buy |
 | canon/eos-70d.svg | S.C.V. Photography Ideas |
 | canon/eos-90d.svg | Best Buy |
 | canon/eos-m3.svg | Crutchfield |
 | canon/eos-r3.svg | Walmart |
+| canon/eos-r6-mark-ii.svg | Amazon |
+| canon/eos-r6.svg | Wall Street Photo |
+| canon/eos-rp.svg | Backscatter |
 | canon/powershot-a720-is.svg | Mercari Japan listing |
 | canon/powershot-sx240-hs.svg | Photography Blog |
 | casio/exilim-ex-z5.svg | Etsy UK listing |
@@ -60,7 +65,9 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | leica/d-lux-8.svg | Leica Store Indonesia |
 | nikon/coolpix-l28.svg | Crutchfield |
 | nikon/d600.svg | Camera Club |
+| nikon/d750.svg | Grays of Westminster |
 | nikon/z-fc.svg | Digital Camera Warehouse |
+| nikon/z8.svg | IndiaMART listing (photo by Ken Rockwell) |
 | olympus/fe-3010.svg | Green Mountain Camera |
 | olympus/om-d-e-m1.svg | Anh Duc Digital |
 | olympus/stylus-400.svg | Crutchfield |
@@ -69,6 +76,9 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | panasonic/lumix-dmc-fs15.svg | Crutchfield |
 | pentax/k-1.svg | Imaging Resource |
 | samsung/nx300.svg | Crutchfield |
+| sony/alpha-a6000.svg | ePrice |
+| sony/alpha-a6400.svg | Best Buy |
+| sony/alpha-a7-iii.svg | TecArt |
 | sony/cyber-shot-dsc-tf1.svg | PC Press |
 
 ## Basic drawings
