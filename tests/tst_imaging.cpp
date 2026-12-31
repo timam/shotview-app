@@ -22,6 +22,11 @@
 
 #include <algorithm>
 #include <utility>
+#ifdef Q_OS_UNIX
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 // 128 x 128, all red.
 static QByteArray heicPhoto()
@@ -608,6 +613,47 @@ private slots:
         QTRY_VERIFY(job.isFinished());
         QVERIFY(job.result());
     }
+
+#ifdef Q_OS_UNIX
+    void downloadingPhotoLeavesOthersReadable_data()
+    {
+        QTest::addColumn<bool>("details");
+        QTest::newRow("details") << true;
+        QTest::newRow("load") << false;
+    }
+
+    void downloadingPhotoLeavesOthersReadable()
+    {
+        QFETCH(bool, details);
+        QTemporaryDir dir;
+        // A pipe without data stands in for a photo that iCloud is still downloading.
+        const auto path = dir.filePath("cloud.jpg");
+        const auto name = QFile::encodeName(path);
+        QCOMPARE(mkfifo(name.constData(), 0600), 0);
+        const int pipe = ::open(name.constData(), O_RDWR);
+        QVERIFY(pipe >= 0);
+        auto waiting = QtConcurrent::run([path, details] {
+            if (details)
+                Imaging::details(path);
+            else
+                Imaging::load(path, {}, nullptr);
+        });
+        QTest::qWait(300);
+        const bool blocked = !waiting.isFinished();
+        // The interface reads its icons the same way.
+        auto other = QtConcurrent::run([] { return QImageReader(SAMPLE_DIR "/IMG_2845.jpg").size(); });
+        const bool readable = QTest::qWaitFor([&] { return other.isFinished(); }, 3000);
+        // Let the waiting read end, and keep later ones from waiting on the pipe again.
+        QFile::remove(path);
+        const bool sent = ::write(pipe, "x", 1) == 1;
+        ::close(pipe);
+        waiting.waitForFinished();
+        QVERIFY(sent);
+        QVERIFY(blocked);
+        QVERIFY(readable);
+        QVERIFY(!other.result().isEmpty());
+    }
+#endif
 
     void goPro_data()
     {
