@@ -1264,3 +1264,12 @@ Outcome: Nikon Z9, Z5, Z50, D500, D7500 and D3500, Fujifilm X-T2, X-T30 and X100
 - The Z6 III strap lug was open where it met the body, so it was not counted. Run lug lines into the body line.
 - The Nikon D810 has only blurred or angled front photos within reach. It waits for a better photo.
 - Many shops share one maker's picture. For the R1, X-Pro3 and a6700 the second photo was that same picture, so it does not confirm the shape independently.
+
+## 2027-01-01: Ten more popular bodies (Sony A7S III, A1, Canon EOS M6 Mark II, Nikon D7100, Fujifilm X-T20, X-H1, Panasonic GH5, S5, Leica M11, Olympus PEN-F)
+
+- Two search results showed the wrong camera: an A7S II sold as an A7S III, and the 1960s film PEN-F for the digital one. Read the name on the body and compare the dials before using a photo, even as the second photo.
+- Automatic cropping at a dark threshold cut off pale strap lugs. Leave more margin when a lug reaches the picture edge, and look at both ends before measuring.
+- Both Sonys missed the top third until the rear dial outline met the shutter button and the mode dial. Close that gap on the first draft.
+- The D7100 cut-out included the floor shadow. That was a cut-out fault: the edge distance fell from 2.5 to 0.7 once the shadow was removed by hand along the visible base.
+- The M11 source is the glossy black version. It shares the body but has a screw where the standard version has the red badge. Both are drawn as the same plain circle.
+- The A1 and PEN-F second photos are taken at an angle. They confirm the model and parts, not the outline.

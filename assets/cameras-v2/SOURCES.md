@@ -50,6 +50,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | canon/eos-90d.svg | Best Buy |
 | canon/eos-m3.svg | Crutchfield |
 | canon/eos-m50.svg | NShot |
+| canon/eos-m6-mark-ii.svg | dslr.pk |
 | canon/eos-r1.svg | PetaPixel |
 | canon/eos-r3.svg | Walmart |
 | canon/eos-r5-mark-ii.svg | AC-Foto |
@@ -62,6 +63,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | fujifilm/finepix-av105.svg | PicClick listing |
 | fujifilm/finepix-z20fd.svg | Imaging Resource |
 | fujifilm/x-e4.svg | Zshop |
+| fujifilm/x-h1.svg | Shopee listing |
 | fujifilm/x-h2.svg | Foto Wolf |
 | fujifilm/x-pro1.svg | Amazon |
 | fujifilm/x-pro3.svg | Jumpseller shop |
@@ -69,6 +71,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | fujifilm/x-s20.svg | Fujifilm X India |
 | fujifilm/x-t1.svg | Adorama |
 | fujifilm/x-t2.svg | Komehyo |
+| fujifilm/x-t20.svg | DPReview |
 | fujifilm/x-t30.svg | Shopee listing |
 | fujifilm/x-t4.svg | Clifton Cameras |
 | fujifilm/x100v.svg | Best Buy |
@@ -76,11 +79,13 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | hp/photosmart-mz67.svg | Adorama |
 | kodak/easyshare-m532.svg | Cashify |
 | leica/d-lux-8.svg | Leica Store Indonesia |
+| leica/m11.svg | Red Dot Cameras |
 | nikon/coolpix-l28.svg | Crutchfield |
 | nikon/d3500.svg | Blumaple |
 | nikon/d500.svg | Nikon Middle East |
 | nikon/d5600.svg | Auction listing |
 | nikon/d600.svg | Camera Club |
+| nikon/d7100.svg | Thanh Mai Store |
 | nikon/d750.svg | Grays of Westminster |
 | nikon/d7500.svg | FA-BT |
 | nikon/d780.svg | My Nikon Life |
@@ -94,16 +99,21 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | nikon/zf.svg | Digital Camera World |
 | olympus/fe-3010.svg | Green Mountain Camera |
 | olympus/om-d-e-m1.svg | Anh Duc Digital |
+| olympus/pen-f.svg | DPReview |
 | olympus/stylus-400.svg | Crutchfield |
 | olympus/tough-tg-6.svg | Imaging Resource |
+| panasonic/lumix-dc-gh5.svg | Panasonic |
+| panasonic/lumix-dc-s5.svg | Best Buy |
 | panasonic/lumix-dc-zs200.svg | Broadway Camera |
 | panasonic/lumix-dmc-fs15.svg | Crutchfield |
 | pentax/k-1.svg | Imaging Resource |
 | samsung/nx300.svg | Crutchfield |
+| sony/a1.svg | Techbros |
 | sony/a6600.svg | Bolha listing |
 | sony/a6700.svg | Sony |
 | sony/a7c.svg | Amazon |
 | sony/a7r-v.svg | Mtunda |
+| sony/a7s-iii.svg | TK Foto |
 | sony/alpha-a6000.svg | ePrice |
 | sony/alpha-a6400.svg | Best Buy |
 | sony/alpha-a7-iii.svg | TecArt |
