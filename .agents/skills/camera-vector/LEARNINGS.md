@@ -1281,3 +1281,12 @@ Outcome: Nikon Z9, Z5, Z50, D500, D7500 and D3500, Fujifilm X-T2, X-T30 and X100
 - The G9 photo showed strap rings and clips on the lugs. They were cut away and the lugs left out, because the lug shape is hidden.
 - The A7R IV and G9 bodies are only about 700 and 820 px wide in their source photos, so small parts are less certain than on the others.
 - The second photos of the A7R IV, a6100, G9 and K-3 are taken at an angle or from above. They confirm the model and parts, not the outline. The Q2 second photo is the Q2 Monochrom, which shares the body. The D5300 and E-M5 Mark III second photos look like the maker's own picture in another finish.
+
+## 2027-01-01: Ten more popular bodies (Canon EOS 800D, M6, 5DS, 200D, Nikon Z7 II, Z30, D5, D3300, Leica Q3, Olympus E-M10 Mark IV)
+
+- All ten passed on the first run. The later edits were for looks: overlapping buttons, specks from hot shoe feet and top buttons under 1.5 units, and lines that stopped just short of their neighbour. A passing score does not show any of these, so still inspect both enlarged halves.
+- The Z7 II has the same body as the Z6 II. The Z6 II drawing was scored against the Z7 II's own photo (98.4 whole, 96.6 top) before it was reused. Check shared bodies this way instead of assuming they match.
+- The 5DS source photo shows the 5DS R, which differs in the badge. The second photo is a real 5DS.
+- The D3300 flash housing was almost white in the photo. The cut-out needed a threshold of 238 to keep it, with the floor shadow removed by hand.
+- The D5 body is only about 650 px wide in its source, the smallest accepted so far. Its small parts are less certain.
+- The Q3 and E-M10 Mark IV second photos are the maker's own pictures in another finish, so they are not fully independent.

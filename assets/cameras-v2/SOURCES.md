@@ -43,6 +43,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | canon/eos-1300d.svg | Foto de Vakman |
 | canon/eos-5d-mark-iii.svg | Amazon |
 | canon/eos-5d-mark-iv.svg | eBay listing |
+| canon/eos-5ds.svg | EOS magazine |
 | canon/eos-60d.svg | KindPNG |
 | canon/eos-6d-mark-ii.svg | Best Buy |
 | canon/eos-70d.svg | S.C.V. Photography Ideas |
@@ -51,11 +52,14 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | canon/eos-m3.svg | Crutchfield |
 | canon/eos-m50.svg | NShot |
 | canon/eos-m6-mark-ii.svg | dslr.pk |
+| canon/eos-m6.svg | Amazon |
 | canon/eos-r1.svg | PetaPixel |
 | canon/eos-r3.svg | Walmart |
 | canon/eos-r5-mark-ii.svg | AC-Foto |
 | canon/eos-r6-mark-ii.svg | Amazon |
 | canon/eos-r6.svg | Wall Street Photo |
+| canon/eos-rebel-sl2.svg | Shop.by |
+| canon/eos-rebel-t7i.svg | Atehno |
 | canon/eos-rp.svg | Backscatter |
 | canon/powershot-a720-is.svg | Mercari Japan listing |
 | canon/powershot-sx240-hs.svg | Photography Blog |
@@ -83,8 +87,11 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | leica/d-lux-8.svg | Leica Store Indonesia |
 | leica/m11.svg | Red Dot Cameras |
 | leica/q2.svg | Honey |
+| leica/q3.svg | Leica Store Malaysia |
 | nikon/coolpix-l28.svg | Crutchfield |
+| nikon/d3300.svg | Thanh Mai |
 | nikon/d3500.svg | Blumaple |
+| nikon/d5.svg | Giang Nam Camera |
 | nikon/d500.svg | Nikon Middle East |
 | nikon/d5300.svg | Telemart |
 | nikon/d5600.svg | Auction listing |
@@ -95,15 +102,18 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | nikon/d780.svg | My Nikon Life |
 | nikon/df.svg | NShot |
 | nikon/z-fc.svg | Digital Camera Warehouse |
+| nikon/z30.svg | Specialist |
 | nikon/z5.svg | Smilecraft |
 | nikon/z50.svg | IndiaMART listing |
 | nikon/z6-ii.svg | VJShop |
 | nikon/z6-iii.svg | Photocreative |
+| nikon/z7-ii.svg | Officina Fotografica Modena |
 | nikon/z8.svg | IndiaMART listing (photo by Ken Rockwell) |
 | nikon/z9.svg | Vistek |
 | nikon/zf.svg | Digital Camera World |
 | olympus/fe-3010.svg | Green Mountain Camera |
 | olympus/om-d-e-m1.svg | Anh Duc Digital |
+| olympus/om-d-e-m10-mark-iv.svg | Backscatter |
 | olympus/om-d-e-m5-mark-iii.svg | Croma |
 | olympus/pen-f.svg | DPReview |
 | olympus/stylus-400.svg | Crutchfield |
