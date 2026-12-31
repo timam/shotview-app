@@ -62,10 +62,12 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | casio/exilim-ex-z5.svg | Etsy UK listing |
 | fujifilm/finepix-av105.svg | PicClick listing |
 | fujifilm/finepix-z20fd.svg | Imaging Resource |
+| fujifilm/x-e3.svg | Canosa |
 | fujifilm/x-e4.svg | Zshop |
 | fujifilm/x-h1.svg | Shopee listing |
 | fujifilm/x-h2.svg | Foto Wolf |
 | fujifilm/x-pro1.svg | Amazon |
+| fujifilm/x-pro2.svg | Amazon |
 | fujifilm/x-pro3.svg | Jumpseller shop |
 | fujifilm/x-s10.svg | PetaPixel |
 | fujifilm/x-s20.svg | Fujifilm X India |
@@ -80,9 +82,11 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | kodak/easyshare-m532.svg | Cashify |
 | leica/d-lux-8.svg | Leica Store Indonesia |
 | leica/m11.svg | Red Dot Cameras |
+| leica/q2.svg | Honey |
 | nikon/coolpix-l28.svg | Crutchfield |
 | nikon/d3500.svg | Blumaple |
 | nikon/d500.svg | Nikon Middle East |
+| nikon/d5300.svg | Telemart |
 | nikon/d5600.svg | Auction listing |
 | nikon/d600.svg | Camera Club |
 | nikon/d7100.svg | Thanh Mai Store |
@@ -93,25 +97,31 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | nikon/z-fc.svg | Digital Camera Warehouse |
 | nikon/z5.svg | Smilecraft |
 | nikon/z50.svg | IndiaMART listing |
+| nikon/z6-ii.svg | VJShop |
 | nikon/z6-iii.svg | Photocreative |
 | nikon/z8.svg | IndiaMART listing (photo by Ken Rockwell) |
 | nikon/z9.svg | Vistek |
 | nikon/zf.svg | Digital Camera World |
 | olympus/fe-3010.svg | Green Mountain Camera |
 | olympus/om-d-e-m1.svg | Anh Duc Digital |
+| olympus/om-d-e-m5-mark-iii.svg | Croma |
 | olympus/pen-f.svg | DPReview |
 | olympus/stylus-400.svg | Crutchfield |
 | olympus/tough-tg-6.svg | Imaging Resource |
+| panasonic/lumix-dc-g9.svg | Shopee listing |
 | panasonic/lumix-dc-gh5.svg | Panasonic |
 | panasonic/lumix-dc-s5.svg | Best Buy |
 | panasonic/lumix-dc-zs200.svg | Broadway Camera |
 | panasonic/lumix-dmc-fs15.svg | Crutchfield |
 | pentax/k-1.svg | Imaging Resource |
+| pentax/k-3.svg | Camera Exchange |
 | samsung/nx300.svg | Crutchfield |
 | sony/a1.svg | Techbros |
+| sony/a6100.svg | Sony |
 | sony/a6600.svg | Bolha listing |
 | sony/a6700.svg | Sony |
 | sony/a7c.svg | Amazon |
+| sony/a7r-iv.svg | Keysers |
 | sony/a7r-v.svg | Mtunda |
 | sony/a7s-iii.svg | TK Foto |
 | sony/alpha-a6000.svg | ePrice |

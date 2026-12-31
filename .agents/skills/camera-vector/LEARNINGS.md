@@ -1273,3 +1273,11 @@ Outcome: Nikon Z9, Z5, Z50, D500, D7500 and D3500, Fujifilm X-T2, X-T30 and X100
 - The D7100 cut-out included the floor shadow. That was a cut-out fault: the edge distance fell from 2.5 to 0.7 once the shadow was removed by hand along the visible base.
 - The M11 source is the glossy black version. It shares the body but has a screw where the standard version has the red badge. Both are drawn as the same plain circle.
 - The A1 and PEN-F second photos are taken at an angle. They confirm the model and parts, not the outline.
+
+## 2027-01-01: Ten more popular bodies (Sony A7R IV, a6100, Nikon Z6 II, D5300, Fujifilm X-E3, X-Pro2, Leica Q2, Panasonic G9, Olympus E-M5 Mark III, Pentax K-3)
+
+- Seven of ten passed on the first run. The X-Pro2 top third rose from 90.8 to 95.7 once the shutter dial outline ran down into the body line. Until then the scorer counted the whole dial as missing.
+- The G9 edge distance fell from 1.34 to 0.57 after a strip of floor shadow was removed from the cut-out. A long, even difference along the base usually means shadow. Check it against the photo before touching the drawing.
+- The G9 photo showed strap rings and clips on the lugs. They were cut away and the lugs left out, because the lug shape is hidden.
+- The A7R IV and G9 bodies are only about 700 and 820 px wide in their source photos, so small parts are less certain than on the others.
+- The second photos of the A7R IV, a6100, G9 and K-3 are taken at an angle or from above. They confirm the model and parts, not the outline. The Q2 second photo is the Q2 Monochrom, which shares the body. The D5300 and E-M5 Mark III second photos look like the maker's own picture in another finish.
