@@ -1160,3 +1160,22 @@ Outcome: at the user's request EOS 5D Mark III, D850, X-T4, Z fc, Tough TG-6, Po
 - In the browser, a zoomed capture came out about 24 px lower than the area asked for and cut off camera tops. Check that the whole camera is in the saved picture.
 - Left out: lettering, logos, straps, mount details, screws on the lens ring and the AF button beside the D850's viewfinder. The lenses on the 5D Mark III, D850, X-T4 and Z fc are generic.
 - Minox DD1 Diamond is the only drawing still made from a small database photo.
+
+## 2026-12-31 — Five popular cameras at low effort
+
+Outcome: Ricoh GR III, Leica M10, Fujifilm X-S10, Fujifilm X100F and Sony A7 were drawn as a test at low model effort. All pass the outline limits after 1 to 3 correction rounds, and the user accepted them.
+
+| Drawing | Whole | Top third | Edge |
+|---|---|---|---|
+| GR III | 97.34 | 96.30 | 0.64 |
+| M10 | 97.50 | 96.16 | 0.64 |
+| X-S10 | 96.94 | 94.70 | 0.71 |
+| X100F | 96.86 | 95.17 | 0.62 |
+| A7 | 96.54 | 94.45 | 1.14 |
+
+- Two of five passed on the first run. A stray tick, a missing mount ring, an open lens tab, a seam past the edge and a corner step were not caught by the score; they were found in the enlarged render. Keep that check at every effort level.
+- The Commons photos picked earlier for the A7 and X-S10 showed the base or the top plate. Open the chosen photo at full size before drawing; a contact sheet hides a small tilt.
+- Bing found a straight A7 photo on Commons that the Commons search had missed.
+- Take a cut-out at the brightness halfway between camera and background. A paler level includes the blurred edge. Bright metal, highlights and light seams then drop out, so fill them from the visible edge and look at the cut-out again.
+- `score_likeness.py` trims half a line width off the drawing. Cameras with many small steps on top, such as the A7, lose more in the top third. Colour the areas where drawing and photo differ to find the real errors; do not change the limits.
+- The X100F cut-out was traced by hand. The second photos for the M10 (a white M10-P), GR III and X100F were angled, so that comparison was weak.

@@ -18,6 +18,8 @@ The photos themselves are not in the repository. Clear the rights before shippin
 | canon/eos-r8.svg | [Canon EOS R8 27 may 2023c.jpg](https://commons.wikimedia.org/wiki/File:Canon_EOS_R8_27_may_2023c.jpg) | 昼落ち | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | fujifilm/x-t3.svg | [2019 02 Fuji X-T3 plan view front.jpg](https://commons.wikimedia.org/wiki/File:2019_02_Fuji_X-T3_plan_view_front.jpg) | Takeaway | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | fujifilm/x-t5.svg | [Fujifilm-X-T5.jpg](https://commons.wikimedia.org/wiki/File:Fujifilm-X-T5.jpg) | Aps1729 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| fujifilm/x100f.svg | [Fujifilm X100F.jpg](https://commons.wikimedia.org/wiki/File:Fujifilm_X100F.jpg) | Ishootyoudotcom | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
+| leica/m10-typ-3656.svg | [Leica M10 black.jpg](https://commons.wikimedia.org/wiki/File:Leica_M10_black.jpg) | Decltype | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | nikon/d7200.svg | [Nikon D7200 01-2016 img2 body front.jpg](https://commons.wikimedia.org/wiki/File:Nikon_D7200_01-2016_img2_body_front.jpg) | A.Savin | [FAL](http://artlibre.org/licence/lal/en) |
 | nikon/d850.svg | [Nikon D850 sensor.jpg](https://commons.wikimedia.org/wiki/File:Nikon_D850_sensor.jpg) | Gdonpadlan | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | nikon/z6.svg | [Nikon Z6 Front with Z-Mount and Sensor.jpg](https://commons.wikimedia.org/wiki/File:Nikon_Z6_Front_with_Z-Mount_and_Sensor.jpg) | Phiarc | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
@@ -25,7 +27,9 @@ The photos themselves are not in the repository. Clear the rights before shippin
 | olympus/om-1.svg | [OM System OM-1 front.jpg](https://commons.wikimedia.org/wiki/File:OM_System_OM-1_front.jpg) | Eric Gaba (Sting – fr:Sting) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | olympus/om-d-e-m1-mark-iii.svg | [Olympus E-M1 Mark III Body front](https://commons.wikimedia.org/wiki/File:Olympus_E-M1_Mark_III_Body_front-20220126-RM-164755.jpg) | Ermell | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | pentax/k10d.svg | [Pentax K10D front.jpg](https://commons.wikimedia.org/wiki/File:Pentax_K10D_front.jpg) | Bill Bertram | [CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5) |
+| ricoh/gr-iii.svg | [Ricoh GR III (5).jpg](https://commons.wikimedia.org/wiki/File:Ricoh_GR_III_%285%29.jpg) | Stephan van Helden | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | sony/a7-iv.svg | [Sony product photo, Alpha Universe](https://alphauniverse.com/stories/sony-announces-33-megapixel-alpha-7-iv-fullframe-camera/) | Sony | None stated |
+| sony/alpha-7.svg | [Sony Alpha ILCE-7 (A7) full-frame camera no body cap.jpg](https://commons.wikimedia.org/wiki/File:Sony_Alpha_ILCE-7_%28A7%29_full-frame_camera_no_body_cap.jpg) | Jürgen Matern | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) |
 | sony/cyber-shot-dsc-p200.svg | [Sony Cyber-shot DSC-P200.jpg](https://commons.wikimedia.org/wiki/File:Sony_Cyber-shot_DSC-P200.jpg) | Chopin599 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 
 ## Drawings from shop and review photos
@@ -42,6 +46,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | casio/exilim-ex-z5.svg | Etsy UK listing |
 | fujifilm/finepix-av105.svg | PicClick listing |
 | fujifilm/finepix-z20fd.svg | Imaging Resource |
+| fujifilm/x-s10.svg | PetaPixel |
 | fujifilm/x-t4.svg | Clifton Cameras |
 | hp/photosmart-mz67.svg | Adorama |
 | kodak/easyshare-m532.svg | Cashify |
