@@ -20,6 +20,7 @@ The photos themselves are not in the repository. Clear the rights before shippin
 | fujifilm/x-t5.svg | [Fujifilm-X-T5.jpg](https://commons.wikimedia.org/wiki/File:Fujifilm-X-T5.jpg) | Aps1729 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | fujifilm/x100f.svg | [Fujifilm X100F.jpg](https://commons.wikimedia.org/wiki/File:Fujifilm_X100F.jpg) | Ishootyoudotcom | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | leica/m10-typ-3656.svg | [Leica M10 black.jpg](https://commons.wikimedia.org/wiki/File:Leica_M10_black.jpg) | Decltype | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
+| nikon/d610.svg | [Nikon D610 Body.jpg](https://commons.wikimedia.org/wiki/File:Nikon_D610_Body.jpg) | Johntorcasio | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | nikon/d7200.svg | [Nikon D7200 01-2016 img2 body front.jpg](https://commons.wikimedia.org/wiki/File:Nikon_D7200_01-2016_img2_body_front.jpg) | A.Savin | [FAL](http://artlibre.org/licence/lal/en) |
 | nikon/d850.svg | [Nikon D850 sensor.jpg](https://commons.wikimedia.org/wiki/File:Nikon_D850_sensor.jpg) | Gdonpadlan | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | nikon/z6.svg | [Nikon Z6 Front with Z-Mount and Sensor.jpg](https://commons.wikimedia.org/wiki/File:Nikon_Z6_Front_with_Z-Mount_and_Sensor.jpg) | Phiarc | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
@@ -40,24 +41,33 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 |---|---|
 | benq/dc-c40.svg | Etsy listing |
 | canon/eos-5d-mark-iii.svg | Amazon |
+| canon/eos-60d.svg | KindPNG |
+| canon/eos-70d.svg | S.C.V. Photography Ideas |
+| canon/eos-90d.svg | Best Buy |
 | canon/eos-m3.svg | Crutchfield |
+| canon/eos-r3.svg | Walmart |
 | canon/powershot-a720-is.svg | Mercari Japan listing |
 | canon/powershot-sx240-hs.svg | Photography Blog |
 | casio/exilim-ex-z5.svg | Etsy UK listing |
 | fujifilm/finepix-av105.svg | PicClick listing |
 | fujifilm/finepix-z20fd.svg | Imaging Resource |
+| fujifilm/x-pro1.svg | Amazon |
 | fujifilm/x-s10.svg | PetaPixel |
+| fujifilm/x-t1.svg | Adorama |
 | fujifilm/x-t4.svg | Clifton Cameras |
 | hp/photosmart-mz67.svg | Adorama |
 | kodak/easyshare-m532.svg | Cashify |
 | leica/d-lux-8.svg | Leica Store Indonesia |
 | nikon/coolpix-l28.svg | Crutchfield |
+| nikon/d600.svg | Camera Club |
 | nikon/z-fc.svg | Digital Camera Warehouse |
 | olympus/fe-3010.svg | Green Mountain Camera |
+| olympus/om-d-e-m1.svg | Anh Duc Digital |
 | olympus/stylus-400.svg | Crutchfield |
 | olympus/tough-tg-6.svg | Imaging Resource |
 | panasonic/lumix-dc-zs200.svg | Broadway Camera |
 | panasonic/lumix-dmc-fs15.svg | Crutchfield |
+| pentax/k-1.svg | Imaging Resource |
 | samsung/nx300.svg | Crutchfield |
 | sony/cyber-shot-dsc-tf1.svg | PC Press |
 

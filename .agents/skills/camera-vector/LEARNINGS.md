@@ -1179,3 +1179,27 @@ Outcome: Ricoh GR III, Leica M10, Fujifilm X-S10, Fujifilm X100F and Sony A7 wer
 - Take a cut-out at the brightness halfway between camera and background. A paler level includes the blurred edge. Bright metal, highlights and light seams then drop out, so fill them from the visible edge and look at the cut-out again.
 - `score_likeness.py` trims half a line width off the drawing. Cameras with many small steps on top, such as the A7, lose more in the top third. Colour the areas where drawing and photo differ to find the real errors; do not change the limits.
 - The X100F cut-out was traced by hand. The second photos for the M10 (a white M10-P), GR III and X100F were angled, so that comparison was weak.
+
+## 2026-12-31 — Catalog batch 1: ten popular cameras
+
+Outcome: Canon EOS R3, 90D, 70D and 60D, Nikon D610 and D600, Fujifilm X-Pro1 and X-T1, Olympus E-M1 and Pentax K-1 pass the outline limits. The user approved the sheet. From this batch on, the user approves each sheet before it is committed.
+
+| Drawing | Whole | Top third | Edge |
+|---|---|---|---|
+| EOS R3 | 97.28 | 95.26 | 1.01 |
+| EOS 90D | 97.57 | 96.05 | 0.70 |
+| EOS 70D | 97.07 | 95.02 | 0.78 |
+| EOS 60D | 97.36 | 96.32 | 0.85 |
+| D610 | 97.49 | 96.83 | 0.84 |
+| D600 | 97.21 | 95.71 | 0.80 |
+| X-Pro1 | 97.15 | 95.19 | 0.61 |
+| X-T1 | 96.86 | 94.53 | 0.89 |
+| E-M1 | 97.06 | 94.01 | 0.70 |
+| K-1 | 97.48 | 94.93 | 0.86 |
+
+- Five of ten passed on the first run. The 60D and X-Pro1 needed only a better cut-out: a cast shadow, and pale strap rings and plate edge that dropped out.
+- Nine of the ten Commons photos planned from small previews were replaced with straighter product photos found through Bing. Search for straight product photos first.
+- A guessed larger image address returned an "Image Unavailable" placeholder with a normal size and status. Look at every download before measuring it.
+- Colouring the areas where drawing and photo differ, with the photo grid on top, showed each fix at once: missing levers, gaps under dials, and a mask that had cut into the camera itself.
+- Loose straps hide the strap rings on the D610 and K-1 photos; the rings are left out. The D610 cut-out was partly traced by hand because of the wooden table, so its score is weaker evidence.
+- Full-size contact sheets with ImageMagick took over two minutes. Shrink the photos first, in parallel.
