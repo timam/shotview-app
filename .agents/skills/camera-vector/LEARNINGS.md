@@ -1131,3 +1131,32 @@ Outcome: the user compared the FE-3010 with a real photo and said it "is not a m
 - Small parts were misplaced on three first drafts (flash, lamps, badge) with a passing score. The overlay on the photo showed all of them.
 - The Commons Z30 photo is taken from above and was not used.
 - Make check sheets with `render_svg.py`. ImageMagick put tilted ovals in the wrong place, although the SVG files were correct.
+
+## 2026-12-31 — Eight older drawings redone from straighter photos
+
+Outcome: at the user's request EOS 5D Mark III, D850, X-T4, Z fc, Tough TG-6, PowerShot A720 IS, DSC-TF1 and DC C40 were redrawn and replaced. All pass the outline limits. I accepted them; the user has not seen them yet.
+
+| Drawing | Whole | Top third | Edge |
+|---|---|---|---|
+| EOS 5D Mark III | 96.64 | 94.64 | 0.91 |
+| D850 | 97.67 | 96.24 | 0.65 |
+| X-T4 | 96.68 | 94.63 | 0.77 |
+| Z fc | 96.57 | 94.13 | 0.70 |
+| Tough TG-6 | 97.06 | 95.73 | 0.76 |
+| PowerShot A720 IS | 97.69 | 97.49 | 0.70 |
+| DSC-TF1 | 97.07 | 95.71 | 1.02 |
+| DC C40 | 97.23 | 96.21 | 0.70 |
+
+- Cause: the old photos showed the camera turned to one side or seen from above, and the drawings copied that. The 5D Mark III and D850 had scored 98% or more, higher than the new ones. A score only says the drawing matches its photo, so judge the photo first.
+- After tightening the photo rules, the 21 older drawings were looked at again beside their photos. Eight needed redoing; 13 were fine.
+- Bing image search showed straight front photos for seven of the eight; the D850 came from Commons. Titles can still be wrong: a picture labelled as the C40 manual showed an S40.
+- The TF1 really narrows at its left end. Three other photos show it, so it was kept. Check other photos before straightening an odd shape.
+- Every C40 photo large enough was taken from below. Its front face was mapped to a rectangle first; the result has nearly the same proportions as the small database photo (1.51 against 1.48). The lens rings were centred on the lens base, because the barrel still leaned.
+- The cut-outs for the A720 IS (wooden table) and C40 were traced by hand, so their scores are weaker evidence than the other six.
+- The Z fc and X-T4 first failed on the top third with every line about 1 to 3 photo px too far in. The Z fc also lacked a small plate beside the right dial. Drawing the photo's edge over the drawing showed both.
+- An on-screen button over a preview corner and a ground shadow counted as camera or background. Mask them in the cut-out from the photo's visible edge.
+- A built-in lens must replace the kit's generic lens, not be added to it; the TG-6 first draft had both.
+- Lines that run almost together at a narrow angle (TG-6 grip and lens surround, TF1 front edge) become a blob. End one of them early.
+- In the browser, a zoomed capture came out about 24 px lower than the area asked for and cut off camera tops. Check that the whole camera is in the saved picture.
+- Left out: lettering, logos, straps, mount details, screws on the lens ring and the AF button beside the D850's viewfinder. The lenses on the 5D Mark III, D850, X-T4 and Z fc are generic.
+- Minox DD1 Diamond is the only drawing still made from a small database photo.

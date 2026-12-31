@@ -45,9 +45,10 @@ The user rejected the Olympus FE-3010 because it was drawn from one small photo 
 
 1. Look at every photo you can find of the model: the camera database, Commons, then a web image search for the exact name in quotes. Do not stop at the first match.
 2. Confirm the model by its name on the page and by comparing it with at least one other photo. Results pages mix in other models.
-3. Choose the straightest front view, with a built-in lens closed. Reject a photo if the top plate or a side shows, or if the lens rings are not concentric. A small straight photo beats a large tilted one.
-4. Compare the finished drawing with a second photo, not only with the one it was measured from. The score cannot notice a tilt that was copied from the photo.
-5. If an image search asks for a robot check, stop using it and say so. Do not try to get past it.
+3. Choose the straightest front view, with a built-in lens closed. Reject a photo if the top plate or a side shows, or if the lens rings are not concentric. A camera turned slightly to one side is easy to miss: look for one side wall showing, a grip that looks too wide, or a viewfinder off the lens centre. A small straight photo beats a large tilted one.
+4. If every photo is taken from slightly above or below, straighten the front face before measuring: map its four corners to a rectangle with OpenCV `getPerspectiveTransform`. Take the rectangle's proportions from a second photo or the published size. This does not fix parts that stick out, such as the lens, so centre those rings on the lens base. Say in the learnings that the photo was straightened.
+5. Compare the finished drawing with a second photo, not only with the one it was measured from. The score cannot notice a tilt that was copied from the photo. An odd shape, such as a body that narrows at one end, stays only if other photos show it too.
+6. If an image search asks for a robot check, stop using it and say so. Do not try to get past it.
 
 ### Basic level, from a small database photo
 
@@ -63,13 +64,13 @@ On 2026-12-31 the user approved this level after a trial of 20. Use it only when
 The minimum quality is `assets/cameras-v2/canon/eos-1d-x.svg`. The user approved it and then the first batch: EOS 5D Mark III, D850, A7 IV, X-T5, E-M1 Mark III and Tough TG-6. Save accepted drawings as `assets/cameras-v2/<manufacturer>/<model>.svg`, using the catalog ID for the path. A drawing is accepted only when all of these hold:
 
 1. **Right camera.** A front-on photo is confirmed as the exact model, and its source is recorded. If it is under about 600 pixels wide, mark the drawing "basic" until a better photo is found.
-2. **Right shape.** `scripts/score_likeness.py photo.png render.png --place SCALE X Y` passes: whole outline 96% or more, top third 94% or more, 95% of the edge within 1.25% of body width. The seven approved drawings score 97.9–99.0%, 95.2–98.1% and 0.45–0.97%. If the background, a shadow or a loose strap counts as camera, score against a black-on-white cut-out made from the photo, never from the drawing, and look at the cut-out first. The marks only reject: smudged, crowded and wrongly angled parts have all passed them.
+2. **Right shape.** `scripts/score_likeness.py photo.png render.png --place SCALE X Y` passes: whole outline 96% or more, top third 94% or more, 95% of the edge within 1.25% of body width. The seven approved drawings score 97.9–99.0%, 95.2–98.1% and 0.45–0.97%. If the background, a shadow or a loose strap counts as camera, score against a black-on-white cut-out made from the photo, never from the drawing, and look at the cut-out first. A hand-traced cut-out is weaker evidence than one taken from a plain background; rely on the overlay then. The marks only reject: smudged, crowded and wrongly angled parts have all passed them.
 3. **Right parts.** List the visible parts. Each is drawn in its place or named as left out, and nothing is invented. A generic lens is named as generic.
 4. **Clean lines.** At 8x zoom on every edge and corner there are no kinks, blobs, touching lines or loose ends.
 5. **Its own drawing.** The model has its own file, drawn from its own photo. If two drawings look nearly the same, check that the real cameras do too.
 6. **Same style.** Front-on, lens in front, the line weights above, no logos or lettering, and readable at 144 pixels wide.
 
-The user has handed over the judging: accept or reject each drawing against this list without waiting for them, as strictly as they would. Record in the learnings who accepted it. Redraw anything they later reject. Do not replace an accepted drawing without the user's go-ahead.
+The user has handed over the judging: accept or reject each drawing against this list without waiting for them, as strictly as they would. Record in the learnings who accepted it. Redraw anything they later reject. Do not replace an accepted drawing without the user's go-ahead. When a rule here gets stricter, look at the older drawings again beside their photos and tell the user which ones no longer meet it.
 
 ## Capture learnings after every run
 
