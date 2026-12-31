@@ -603,6 +603,61 @@ private slots:
         QCOMPARE(file.readAll(), bytes);
     }
 
+    void zoomedRawThatCannotBeDeveloped_data()
+    {
+        QTest::addColumn<bool>("early");
+        QTest::newRow("loaded") << false;
+        QTest::newRow("loading") << true;
+    }
+
+    void zoomedRawThatCannotBeDeveloped()
+    {
+        QFETCH(bool, early);
+        // The JPEG inside is whole, but the sensor data starts just before the end of the file.
+        auto bytes = dngWith({{plainJpeg({64, 64}, Qt::red), {64, 64}}});
+        const int entries = qFromLittleEndian<quint16>(bytes.constData() + 8);
+        for (int i = 0; i < entries; ++i) {
+            if (qFromLittleEndian<quint16>(bytes.constData() + 10 + 12 * i) == 273)
+                qToLittleEndian(quint32(bytes.size() - 100), bytes.data() + 18 + 12 * i);
+        }
+        QTemporaryDir dir;
+        QFile file(dir.filePath("cut.dng"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QCOMPARE(file.write(bytes), bytes.size());
+        file.close();
+        ViewerSession session;
+        std::unique_ptr<QQuickImageProvider> provider(session.imageProvider());
+        session.openPath(file.fileName());
+        if (!early)
+            QTRY_VERIFY(!session.busy() && !session.imageSource().isEmpty());
+        session.zoomed(true);
+        QTRY_VERIFY(!session.busy() && !session.error().isEmpty());
+        QVERIFY(!session.imageSource().isEmpty());
+        const auto color = provider->requestImage("current/test", nullptr, {})
+                               .convertedToColorSpace(QColorSpace::SRgb).pixelColor(32, 32);
+        QVERIFY(color.red() > 240 && color.green() < 20);
+    }
+
+    void zoomedBrokenPhotoWhileLoading()
+    {
+        QTemporaryDir dir;
+        QFile file(dir.filePath("broken.dng"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QVERIFY(file.write("broken") > 0);
+        file.close();
+        ViewerSession session;
+        QSignalSpy failed(&session, &ViewerSession::failed);
+        session.openPath(file.fileName());
+        session.zoomed(true);
+        QTRY_VERIFY(!session.busy() && !session.error().isEmpty());
+        QVERIFY(session.imageSource().isEmpty());
+        // It gives up after one more try.
+        const auto failures = failed.size();
+        QTest::qWait(500);
+        QCOMPARE(failed.size(), failures);
+        QVERIFY(!session.busy());
+    }
+
     void fullSizeJpegInsideRaw()
     {
         // The JPEG inside has as many pixels as the RAW, which is still developed to zoom or copy.
@@ -661,6 +716,8 @@ private slots:
     {
         if (QOperatingSystemVersion::current() < QOperatingSystemVersion(QOperatingSystemVersion::MacOS, 15))
             QSKIP("HDR photos need macOS 15");
+        if (qEnvironmentVariableIsSet("SHOTVIEW_PROCESSOR"))
+            QSKIP("HDR photos need the graphics chip");
         ViewerSession session;
         session.openPath(BRIGHT_PHOTO);
         QTRY_VERIFY(!session.busy());

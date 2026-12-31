@@ -199,7 +199,8 @@ QImage develop(const QString &path, QSize bounds, QSize *originalSize)
 #ifdef Q_OS_MACOS
     // Apple can't read GoPro's compression, and draws what is missing from a cut-off file in black.
     // shortcut: only a DNG's first tile or strip is checked, and a hole filled with zeros goes
-    // unnoticed. Read the whole tile list if cut-off DNGs turn up.
+    // unnoticed. Read the whole tile list if cut-off DNGs turn up. A file LibRaw refuses isn't
+    // checked at all, so a cut-off one from a camera only Apple knows could come out black.
     const auto complete = [&] {
         const auto &data = raw->get_internal_data_pointer()->unpacker_data;
         return holdsData(data.data_offset, data.data_size, QFileInfo(path).size());

@@ -77,15 +77,15 @@ DecodedPhoto decodePreview(const Photo &photo, const QColorSpace &target)
 DecodedPhoto decode(const Photo &photo, QSize bounds, const QColorSpace &target, bool hdr)
 {
     DecodedPhoto result;
-    // The digest reads the whole file, so it does that while the photo loads. Waiting runs a job
-    // that no thread has taken yet on this one, so a busy pool can't block it for good.
+    // The digest reads the whole file, so it does that while the photo loads. Waiting for it runs a
+    // job that no thread has taken yet on this one, so a busy pool can't block it for good. A photo
+    // that fails to load doesn't wait for its digest.
     auto digest = QtConcurrent::run(fileDigest, photo.path);
     result.image = Imaging::load(photo.path, bounds, nullptr, &result.original, hdr);
     if (!result.image.isNull())
         result.digest = digest.result();
     else
         digest.cancel();
-    digest.waitForFinished();
     if (!photo.version.isEmpty() && !photo.unchanged()) {
         result = {};
         result.changed = true;
@@ -570,8 +570,11 @@ void ViewerSession::display(const DecodedPhoto &result, bool full)
         if (m_zoomed && !m_full)
             return zoomed(true);
     } else {
-        // Without a digest, the frame on screen may belong to a replaced file.
-        if (!full || m_digest.isEmpty())
+        // Without a digest, the frame on screen may belong to a replaced file. Zoomed this early,
+        // the photo hasn't had its fit view yet, so load that: a JPEG inside a RAW may still show.
+        if (full && m_digest.isEmpty())
+            load();
+        else if (!full)
             showFrame({});
         return fail(tr("Couldn’t open this photo"), tr("Try again"), [this] { retry(); });
     }
