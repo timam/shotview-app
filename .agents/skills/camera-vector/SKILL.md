@@ -1,6 +1,6 @@
 ---
 name: camera-vector
-description: Create or refine a camera SVG against the model's displayed Flickr illustration, using pixel-level comparison and smooth editable vector shapes.
+description: Create or refine a camera SVG as smooth editable vector shapes, either matched to the model's displayed Flickr illustration by pixel-level comparison or drawn as a real likeness of a camera photo.
 ---
 
 # Camera vector
@@ -8,6 +8,10 @@ description: Create or refine a camera SVG against the model's displayed Flickr 
 Create the requested camera illustration for ShotView. Use a transparent background and smooth, editable vector shapes. Follow the user's requested fidelity; an existing project icon is not proof of an exact match. Save each newly drawn and accepted SVG under `assets/cameras/<manufacturer>/<model>.svg` (for example, `assets/cameras/canon/eos-1d-x-mark-ii.svg`), using lowercase names and hyphens. For Sony models matched to an existing asset, use the reuse mapping below instead of duplicating the SVG. Create the manufacturer folder if needed. Keep drafts, comparison studies and vectors below the requested acceptance threshold outside `assets/cameras/`, for example under `work/camera-vector-studies/<manufacturer>/`. After a vector passes the applicable acceptance threshold and the checks below, place it in the manufacturer folder. Record any unresolved usage-rights questions and check them before distribution. Preserve existing files; do not overwrite an asset without an explicit request.
 
 A physical-camera result without a verified Flickr match may be accepted only for a specific model the user has identified as new or explicitly exempted. Do not infer this exception from a database year: the user specifically requires PowerShot models to be matched against Flickr. For an explicitly exempted model, refine the actual camera illustration from its database photo, verify SVG parsing and inspect native and enlarged renders, then save it under `assets/cameras/<manufacturer>/`. Record the user-directed criterion and source-image limitations; do not invent a Flickr score.
+
+When the user supplies a camera photo or asks for a drawing of the real camera, follow **Draw a real camera from a photo** below. Its own acceptance standard replaces the Flickr reference and the 80% threshold.
+
+The user's rule for ShotView is that every camera gets its own body vector. Do not hand in a shared or generic icon as a camera's drawing; the reuse steps below only apply when the user asks for Flickr matching.
 
 Aim for **100% foreground-line overlap** with the reference. Unless the user requests a different threshold, **80% or higher is accepted** for visual matching using `scripts/mark_match.py` with its default threshold of 200 and consistently prepared, aligned images. Once it passes that threshold and the remaining verification checks, save the vector under `assets/cameras/<manufacturer>/`; continue improving it when practical. A user-requested exact match still requires pixel identity, not an 80% score or even a 100% thresholded overlap score. The overlap score is a diagnostic for the specified reference and preparation conditions, not a guarantee of perceptual or pixel-level identity. Inspect visible features and report any remaining differences and alignment uncertainty even when the numerical threshold is reached.
 
@@ -60,7 +64,40 @@ Run `python .agents/skills/camera-vector/scripts/test_find_camera_icon.py` to ch
 
 Use `scripts/mark_match.py` to report foreground-line intersection over union as a percentage for each iteration. It accepts aligned, equal-size 8-bit images composited onto the same opaque light background; its default grayscale ink threshold is 200 and can be changed with `--threshold`. Keep the threshold and preparation conditions fixed when comparing iterations. This diagnostic ignores the empty background; it depends on alignment, antialiasing and threshold and is not a perceptual score or proof of pixel identity. Use `compare_images.py` separately for exact RGBA differences.
 
+## Draw a real camera from a photo
+
+Measure before drawing. Black cameras hide their controls at normal brightness, and an outline that lines up can still carry invented dials, viewfinders and grips.
+
+1. Find a front-on photo of the exact model before anything else: the camera database, Wikimedia Commons, then the maker's launch articles and press pages. Compare the candidates on one contact sheet. Reject a photo that shows the top plate or a side of the body, has a lens cap or strap over the front, or carries an accessory grip. If none is left, skip the camera and say so; do not guess a front view from an angled one. Keep the photo in `work/`, out of git and the app, and add its page, author and licence to `assets/cameras-v2/SOURCES.md`.
+2. Make close-ups that cover the whole camera: each side of the top plate, the viewfinder, the grip, the lens and the front controls. View every one.
+
+   ```sh
+   python .agents/skills/camera-vector/scripts/photo_closeups.py photo.png work/camera-vector-studies/<manufacturer>/<model>-closeups --region top-left 40 85 300 165 --region grip 40 200 270 290
+   ```
+
+3. List the parts you can see in each close-up and read their edge positions from the grid; each number sits just above its horizontal line or just right of its vertical line. Draw what is there: the tiers of a dial, the slope of a top plate, the cut of a grip. If a part is unclear, raise `--zoom` or `--gamma`; if it stays unclear, leave it out and say so rather than filling in a typical camera part.
+4. Write a small drawing script on `scripts/draw_kit.py`. It takes paths in photo pixels, converts them to the `0 0 202 153` canvas with one scale and offset, adds the approved lens and stops lines at the lens edge. Keep the script beside the photo in `work/` so a rejected part can be corrected. Draw the body as one smooth line. Draw buttons, dials and the hot shoe as their own shapes on top of it, never as bumps in the outline; set the body line up to one stroke-half inside the photo's edge under them so a clear gap remains. Leave out parts that would be under about 1.5 canvas units high or wide; they fill in.
+   For a camera with interchangeable lenses, add the approved front-on lens (`lens()` in `draw_kit.py`) at about the size of the mount, so no control is hidden. With outer radius R: outer rim R and glass edge .68R at width 2; inner rim .89R, elements .36R and .18R, and reflection arcs at .555R and .47R at width 1.1; one ring at .27R and an arc at .105R at width 0.7. Draw a built-in lens from its own photo.
+5. Use `#111827` lines with round caps and joins: width 2 for main shapes, 1.1 for details, 0.7 for dial ridges and teeth. Ridges may be evenly spaced; describe them as texture, not as counted from the photo.
+6. Render the draft, then run `photo_closeups.py` again on the same regions with `--draft render.png --place SCALE X Y`. Fix every edge that is off the photo, open gap, overshoot and crowded pair of lines. Checking only the full outline is not enough: go round every edge and corner at `--zoom 8`. After each fix, check that spot again at the same zoom, since a fix can push two other lines together.
+7. Render it at about 288 and 144 pixels wide and check that it still reads clearly. At the end of a batch, show the user one sheet of the saved drawings beside an approved one, with what was left out, such as logos, special-edition badges and surface shading, and any limit set by the photo's size.
+
+### Accept a real-camera drawing
+
+The minimum quality is `assets/cameras-v2/canon/eos-1d-x.svg`. The user approved it and then the first batch: EOS 5D Mark III, D850, A7 IV, X-T5, E-M1 Mark III and Tough TG-6. Save accepted drawings as `assets/cameras-v2/<manufacturer>/<model>.svg`, using the catalog ID for the path. Leave the earlier Flickr-style set in `assets/cameras/` as it is. A drawing is accepted only when all of these hold:
+
+1. **Right camera.** A front-on photo is confirmed as the exact model, and its source is recorded. If it is under about 600 pixels wide, mark the drawing "basic" until a better photo is found.
+2. **Right shape.** `scripts/score_likeness.py photo.png render.png --place SCALE X Y` passes: whole outline 96% or more, top third 94% or more, 95% of the edge within 1.25% of body width. The seven approved drawings score 97.9–99.0%, 95.2–98.1% and 0.45–0.97%. If the background, a shadow or a loose strap counts as camera, score against a black-on-white cut-out made from the photo, never from the drawing, and look at the cut-out first. The marks only reject: smudged, crowded and wrongly angled parts have all passed them.
+3. **Right parts.** List the visible parts. Each is drawn in its place or named as left out, and nothing is invented. A generic lens is named as generic.
+4. **Clean lines.** At 8x zoom on every edge and corner there are no kinks, blobs, touching lines or loose ends.
+5. **Its own drawing.** The model has its own file, drawn from its own photo. If two drawings look nearly the same, check that the real cameras do too.
+6. **Same style.** Front-on, lens in front, the line weights above, no logos or lettering, and readable at 144 pixels wide.
+
+The user has handed over the judging: accept or reject each drawing against this list without waiting for them, as strictly as they would. Record in the learnings who accepted it. Redraw anything they later reject. Do not replace an accepted drawing without the user's go-ahead.
+
 ## Find the reference
+
+Flickr can show different icons on different photos from the same camera, and its generic icon can be a fallback for that photo. Accept a specific icon from one verified card. Before accepting the generic icon, check at least three more photos whose cards name the same model; if any shows a specific icon, check further and use the specific one. If fewer photos are available, record how many were checked.
 
 Always compare with Flickr's illustration for the requested model. Use the user's screenshot or inspect a public Flickr photo page that displays the camera model. A camera name in a caption or search snippet alone does not confirm the metadata displayed on the page. Flickr Camera Finder can help locate candidate photos; verify the displayed camera field on the chosen photo after its content loads.
 
