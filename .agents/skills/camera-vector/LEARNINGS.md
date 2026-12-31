@@ -1095,3 +1095,39 @@ Outcome: at the user's request the Flickr-style drawings and mappings for Canon,
 
 - `work/camera-vector-studies/` now holds only the photo, drawing script and final file for each approved camera, and the Flickr card lists for Nikon, Fujifilm and Olympus.
 - Studies kept every render and close-up of every version. Delete those once a drawing is accepted and keep the photo, script and final file.
+
+## 2026-12-31 — Trial of 20 basic drawings from the database photos
+
+Outcome: 20 cameras from 14 brands drawn from photos 125–160 px wide. All pass the outline limits after the blur correction below. I accepted each one; the user then saw the sheet and approved the basic level.
+
+- Enlarging a tiny photo 8× and laying a grid labelled in photo pixels over it is enough to read the outline, lens rings, flash, viewfinder, lamps, grip and shutter button. Mode dial marks, screws and texture are not readable; leave them out.
+- The first pass had lenses 1–3 photo px too small or off-centre and two flashes misplaced, and no score showed it. Always look at the drawing laid over the photo.
+- Blur widens the traced silhouette by about 0.7 photo px (half-brightness edge measured on six dark cameras). Shrink the traced mask by that much before scoring; keep the pass limits unchanged.
+- An interchangeable lens that sticks out past the body must be cut from the mask, because the drawing uses a mount-size lens.
+- Draw rounded rectangles with cubic corners. Quadratic corners make pill-shaped flashes look lumpy.
+- End a line that meets the lens on the centre of the ring's stroke; a line stopped at the ring's outer edge leaves a small nub.
+- Where the real lens touches the body edge, draw it slightly smaller so the two lines stay apart at icon size.
+
+## 2026-12-31 — Ten popular cameras at full level
+
+Outcome: EOS R5, EOS R, 7D Mark II, 80D, X-T3, X-T4, D7200, Z6, Z7 and Z fc drawn from Commons photos 1920 px wide. All pass the outline limits. I accepted them; the user then saw the sheet and said to go ahead with the rest.
+
+- Of 24 popular models searched on Commons, only these ten had a straight front photo. Finding the photo is still the limit.
+- GrabCut gave a usable cut-out for four of the eight photos it was tried on. It kept the EOS R's ground shadow, lost the R5's dark right side and dropped pale parts of the Z6 and Z7. Look at the cut-out laid over the photo before trusting a score, and correct it from the brightened photo.
+- Black cameras on dark backgrounds and the silver Z fc needed a hand-traced cut-out. That trace comes from the same reading of the photo as the drawing, so its score is weaker evidence; rely on the overlay.
+- Failing scores on the X-T4 and Z fc found real faults: a dial and a dial base that did not close against the body, and a slanted top plate. Fix the drawing before touching the cut-out.
+- Start the thick grip line about 3 px below a thin seam, or its round end pokes through.
+- Left out on purpose: lettering, strap rings and straps, mount screws, speaker holes and hot shoe rails (except the D7200). The Z7's peeling rubber is wear, not shape.
+
+## 2026-12-31 — FE-3010 rejected; photos rechecked for all 20 basic drawings
+
+Outcome: the user compared the FE-3010 with a real photo and said it "is not a match". It was redrawn from a front-on photo, and 15 more of the 20 basic drawings were redrawn from better photos. EOS R7, R8, R10, R50, R100, 7D, 50D and OM-1 were added from Commons photos. All 24 pass the outline limits. I accepted them; the user has not seen them yet.
+
+- Cause: the database photo is 136 px wide and taken from above with the lens extended. The drawing copied that: off-centre lens rings, a thick top, round corners and a line that is only a colour change. It passed the score because the score compares against the same tilted photo.
+- Commons had a usable photo for 2 of the 20 (K10D, DSC-P200). Web image search showed a straight front view for most of the others.
+- Image results mix models: a C30 and a C640 appeared for the BenQ C40, other Exilims for the EX-Z5. Read the page title every time.
+- A preview seen in the browser is large enough (480 to 1070 px across the camera) to measure from. Google showed a robot check after about 40 page loads in half an hour; the search was stopped there.
+- Still from the small database photo: BenQ DC C40, PowerShot A720 IS, Minox DD1 Diamond and DSC-TF1.
+- Small parts were misplaced on three first drafts (flash, lamps, badge) with a passing score. The overlay on the photo showed all of them.
+- The Commons Z30 photo is taken from above and was not used.
+- Make check sheets with `render_svg.py`. ImageMagick put tilted ovals in the wrong place, although the SVG files were correct.

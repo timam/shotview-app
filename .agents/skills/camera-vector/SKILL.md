@@ -39,6 +39,25 @@ Measure before drawing. Black cameras hide their controls at normal brightness, 
 6. Render the draft at 1616 x 1224, then run `photo_closeups.py` again on the same regions with `--draft render.png --place SCALE X Y`. `write()` in `draw_kit.py` prints the placement for that size. Fix every edge that is off the photo, open gap, overshoot and crowded pair of lines. Checking only the full outline is not enough: go round every edge and corner at `--zoom 8`. After each fix, check that spot again at the same zoom, since a fix can push two other lines together.
 7. Render it at about 288 and 144 pixels wide and check that it still reads clearly. At the end of a batch, show the user one sheet of the saved drawings beside an approved one, with what was left out, such as logos, special-edition badges and surface shading, and any limit set by the photo's size.
 
+### Choose the photo
+
+The user rejected the Olympus FE-3010 because it was drawn from one small photo taken from above, and asked for care: go through all the pictures before choosing.
+
+1. Look at every photo you can find of the model: the camera database, Commons, then a web image search for the exact name in quotes. Do not stop at the first match.
+2. Confirm the model by its name on the page and by comparing it with at least one other photo. Results pages mix in other models.
+3. Choose the straightest front view, with a built-in lens closed. Reject a photo if the top plate or a side shows, or if the lens rings are not concentric. A small straight photo beats a large tilted one.
+4. Compare the finished drawing with a second photo, not only with the one it was measured from. The score cannot notice a tilt that was copied from the photo.
+5. If an image search asks for a robot check, stop using it and say so. Do not try to get past it.
+
+### Basic level, from a small database photo
+
+On 2026-12-31 the user approved this level after a trial of 20. Use it only when no larger front-on photo can be found after the steps above. It was first used for compact cameras, and for DSLRs and mirrorless cameras only when no bigger front-on photo can be found. The drawing still needs its own measured outline, lens rings, flash, viewfinder, grip and main controls; only details too small to see in the photo are left out.
+
+1. Enlarge the database photo 8 times and lay a grid labelled in photo pixels over it. Read the edges from that.
+2. Shrink the traced silhouette by 0.7 photo pixel before scoring, because blur widens it by that much. Keep the pass marks unchanged. If a removable lens sticks out past the body, cut it from the silhouette.
+3. Lay every drawing over its photo and correct each part that is off. The score does not notice a lens or flash in the wrong place.
+4. Accept it against the list below, and add it to the basic table in `assets/cameras-v2/SOURCES.md`.
+
 ### Accept a real-camera drawing
 
 The minimum quality is `assets/cameras-v2/canon/eos-1d-x.svg`. The user approved it and then the first batch: EOS 5D Mark III, D850, A7 IV, X-T5, E-M1 Mark III and Tough TG-6. Save accepted drawings as `assets/cameras-v2/<manufacturer>/<model>.svg`, using the catalog ID for the path. A drawing is accepted only when all of these hold:
