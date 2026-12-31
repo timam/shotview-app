@@ -59,15 +59,24 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | fujifilm/x-pro1.svg | Amazon |
 | fujifilm/x-s10.svg | PetaPixel |
 | fujifilm/x-t1.svg | Adorama |
+| fujifilm/x-t2.svg | Komehyo |
+| fujifilm/x-t30.svg | Shopee listing |
 | fujifilm/x-t4.svg | Clifton Cameras |
+| fujifilm/x100v.svg | Best Buy |
 | hp/photosmart-mz67.svg | Adorama |
 | kodak/easyshare-m532.svg | Cashify |
 | leica/d-lux-8.svg | Leica Store Indonesia |
 | nikon/coolpix-l28.svg | Crutchfield |
+| nikon/d3500.svg | Blumaple |
+| nikon/d500.svg | Nikon Middle East |
 | nikon/d600.svg | Camera Club |
 | nikon/d750.svg | Grays of Westminster |
+| nikon/d7500.svg | FA-BT |
 | nikon/z-fc.svg | Digital Camera Warehouse |
+| nikon/z5.svg | Smilecraft |
+| nikon/z50.svg | IndiaMART listing |
 | nikon/z8.svg | IndiaMART listing (photo by Ken Rockwell) |
+| nikon/z9.svg | Vistek |
 | olympus/fe-3010.svg | Green Mountain Camera |
 | olympus/om-d-e-m1.svg | Anh Duc Digital |
 | olympus/stylus-400.svg | Crutchfield |
@@ -76,6 +85,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | panasonic/lumix-dmc-fs15.svg | Crutchfield |
 | pentax/k-1.svg | Imaging Resource |
 | samsung/nx300.svg | Crutchfield |
+| sony/a7c.svg | Amazon |
 | sony/alpha-a6000.svg | ePrice |
 | sony/alpha-a6400.svg | Best Buy |
 | sony/alpha-a7-iii.svg | TecArt |

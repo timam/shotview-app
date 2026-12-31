@@ -1227,3 +1227,26 @@ Outcome: Canon EOS R6, R6 Mark II, RP, 5D Mark IV and 6D Mark II, Nikon Z8 and D
 - Cutting out a photo with a 5 px closing step bridges narrow real gaps. Apply hand removals after that step.
 - A pale viewfinder top against a grey background needs a higher threshold (205 for the D750), and the table shadow then has to be cut along the visible edge by hand.
 - Straps hide the strap rings on the Z8 and D750; the rings are left out.
+
+## 2027-01-01 — Catalog batch 3: ten popular cameras
+
+Outcome: Nikon Z9, Z5, Z50, D500, D7500 and D3500, Fujifilm X-T2, X-T30 and X100V, and Sony A7C pass the outline limits, all on the first run. The user did not review this batch; they had asked for batches to continue without approval.
+
+| Drawing | Whole | Top third | Edge |
+|---|---|---|---|
+| Z9 | 98.38 | 97.45 | 0.57 |
+| Z5 | 98.24 | 95.69 | 0.6 |
+| Z50 | 97.7 | 94.18 | 0.64 |
+| D500 | 98.1 | 96.89 | 0.65 |
+| D7500 | 98.54 | 97.69 | 0.51 |
+| D3500 | 97.93 | 96.28 | 0.78 |
+| X-T2 | 98.11 | 95.59 | 0.7 |
+| X-T30 | 97.72 | 96.63 | 0.57 |
+| X100V | 97.9 | 97.08 | 0.51 |
+| A7C | 98.84 | 98.12 | 0.34 |
+
+- Insetting the body line about 3 photo pixels at 1200 wide from the start gave ten first-run passes.
+- When a strap hides the lugs, look for another straight photo before leaving them out. The second Z50 photo showed both lugs.
+- Pad a cropped photo by more than the margin added later. A 60 px pad gave the 3837 px wide X100V photo an empty working copy.
+- Silver tops, pale strap lugs and some flash-shoe parts vanish against white. They were filled in by hand on the X100V, Z9, Z5, Z50, D500, D7500, X-T2, X-T30 and A7C cut-outs, so the score is weaker proof there.
+- Keep a shutter button at least one unit below the body line, and stop dial ridges before the body edge. Both faults passed the score and only showed when enlarged.
