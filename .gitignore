@@ -99,3 +99,6 @@ Desktop.ini
 /work/
 /docs/superpowers/
 __pycache__/
+
+# Local clone of the camera database, see assets/cameras/database/SOURCE.md
+assets/cameras/database/CameraDatabase/
