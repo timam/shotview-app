@@ -1290,3 +1290,13 @@ Outcome: Nikon Z9, Z5, Z50, D500, D7500 and D3500, Fujifilm X-T2, X-T30 and X100
 - The D3300 flash housing was almost white in the photo. The cut-out needed a threshold of 238 to keep it, with the floor shadow removed by hand.
 - The D5 body is only about 650 px wide in its source, the smallest accepted so far. Its small parts are less certain.
 - The Q3 and E-M10 Mark IV second photos are the maker's own pictures in another finish, so they are not fully independent.
+
+## 2027-01-01: Ten more popular bodies (Nikon D7000, D800, Sony A9, a6300, a6500, a5100, Panasonic GX9, GH4, Pentax K-70, KP)
+
+- Nine passed on the first run. The a5100 failed on edge distance (1.41) because a strip of floor under the lens ring counted as camera. Removing the shadow from the cut-out and moving the body line in brought it to 0.83.
+- The a5100 mount hangs below the base, so its lens ring crosses the body line. End the outer ring at the base line instead of drawing it in full.
+- The first GH4 photo had a lens fitted, which hid the mount. The maker's photo without a lens has the same framing and gives the true mount size. Prefer the photo without a lens even when it is smaller.
+- `V()` returns path data, not an element. Wrap it in `P()`, or the dial ridges silently go missing while the score stays the same.
+- Strap rings and clips hang over the lugs on the GX9 and GH4, so their lugs are drawn as a plain ring and are less certain. The a5100 lugs are left out for the same reason.
+- The second photos of the D800, a6300, a6500, GX9 and GH4 are taken at an angle or from above. They confirm the model and parts, not the outline.
+- The GX85 is postponed: the sites with a straight front photo refused the download.

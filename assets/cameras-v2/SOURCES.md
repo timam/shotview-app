@@ -96,10 +96,12 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | nikon/d5300.svg | Telemart |
 | nikon/d5600.svg | Auction listing |
 | nikon/d600.svg | Camera Club |
+| nikon/d7000.svg | Crutchfield |
 | nikon/d7100.svg | Thanh Mai Store |
 | nikon/d750.svg | Grays of Westminster |
 | nikon/d7500.svg | FA-BT |
 | nikon/d780.svg | My Nikon Life |
+| nikon/d800.svg | Crutchfield |
 | nikon/df.svg | NShot |
 | nikon/z-fc.svg | Digital Camera Warehouse |
 | nikon/z30.svg | Specialist |
@@ -120,11 +122,15 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | olympus/tough-tg-6.svg | Imaging Resource |
 | panasonic/lumix-dc-g9.svg | Shopee listing |
 | panasonic/lumix-dc-gh5.svg | Panasonic |
+| panasonic/lumix-dc-gx9.svg | Canon Rumors |
 | panasonic/lumix-dc-s5.svg | Best Buy |
 | panasonic/lumix-dc-zs200.svg | Broadway Camera |
 | panasonic/lumix-dmc-fs15.svg | Crutchfield |
+| panasonic/lumix-dmc-gh4.svg | Panasonic |
 | pentax/k-1.svg | Imaging Resource |
 | pentax/k-3.svg | Camera Exchange |
+| pentax/k-70.svg | Foto de Vakman |
+| pentax/kp.svg | Media Expert |
 | samsung/nx300.svg | Crutchfield |
 | sony/a1.svg | Techbros |
 | sony/a6100.svg | Sony |
@@ -134,9 +140,13 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | sony/a7r-iv.svg | Keysers |
 | sony/a7r-v.svg | Mtunda |
 | sony/a7s-iii.svg | TK Foto |
+| sony/alpha-a5100.svg | Thanh Mai |
 | sony/alpha-a6000.svg | ePrice |
+| sony/alpha-a6300.svg | Dslr.pk |
 | sony/alpha-a6400.svg | Best Buy |
+| sony/alpha-a6500.svg | Crutchfield |
 | sony/alpha-a7-iii.svg | TecArt |
+| sony/alpha-a9.svg | PClub |
 | sony/cyber-shot-dsc-tf1.svg | PC Press |
 | sony/zv-e10.svg | digiDirect |
 
