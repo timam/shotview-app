@@ -1250,3 +1250,10 @@ Outcome: Nikon Z9, Z5, Z50, D500, D7500 and D3500, Fujifilm X-T2, X-T30 and X100
 - Pad a cropped photo by more than the margin added later. A 60 px pad gave the 3837 px wide X100V photo an empty working copy.
 - Silver tops, pale strap lugs and some flash-shoe parts vanish against white. They were filled in by hand on the X100V, Z9, Z5, Z50, D500, D7500, X-T2, X-T30 and A7C cut-outs, so the score is weaker proof there.
 - Keep a shutter button at least one unit below the body line, and stop dial ridges before the body edge. Both faults passed the score and only showed when enlarged.
+
+## 2027-01-01: Ten more popular bodies (EOS M50, 77D, R5 Mark II, 1300D, Nikon Zf, D780, Sony A7R V, a6600, Fujifilm X-H2, X-S20)
+
+- Nine of ten passed on the first run. The A7R V top third stayed at 92.8 until its rear dial met the shutter button and mode dial on both sides. An open outline is not counted as filled, so small gaps cost the whole part. Join every part on the top edge to its neighbour before moving any line.
+- When a score fails, draw the difference between the filled drawing and the cut-out first. It showed the open dial at once, after an edit made by eye had missed it.
+- The second photo must be a different picture from the source. The check sheet accepts the source photo again, which proves nothing.
+- Leave out caps on dials and small feet under about 1.5 units. They close up into a dark spot.
