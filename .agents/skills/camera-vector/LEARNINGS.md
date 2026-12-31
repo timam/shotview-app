@@ -1088,3 +1088,10 @@ Outcome: Canon EOS 5D Mark III, Nikon D850, Sony A7 IV, Fujifilm X-T5, Olympus E
 - Thin shapes under about 1.5 canvas units high fill in. Leave them out.
 - Buttons and dials overlapping the lens area are easiest as full shapes when the lens rim only grazes them; cutting them at the rim left visible gaps on the X-T5.
 - The drawing helpers used for all six are now `scripts/draw_kit.py`, with a test. Before that they existed only in the ignored `work/` folder.
+
+## 2026-12-31 — Flickr matching retired
+
+Outcome: at the user's request the Flickr-style drawings and mappings for Canon, Sony, Nikon, Fujifilm and Olympus, their matching scripts and about 5.3 GB of study files were removed. The committed ones are in git history. The unfinished Olympus mapping and the study files are not recoverable.
+
+- `work/camera-vector-studies/` now holds only the photo, drawing script and final file for each approved camera, and the Flickr card lists for Nikon, Fujifilm and Olympus.
+- Studies kept every render and close-up of every version. Delete those once a drawing is accepted and keep the photo, script and final file.

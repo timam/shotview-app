@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 134">
-<title>Canon PowerShot G9</title>
-<g fill="none" stroke="#121826" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
-<path d="M4 126 L4 21 L10 12 L91 12 L101 4 L154 4 L164 10 L185 10 L196 20 L196 130 L10 130 Z"/>
-<path d="M34 10 L34 7 Q34 5 37 5 L52 5 Q55 5 55 10 M58 10 L58 5 Q58 4 61 4 L89 4 Q92 4 92 8 M157 4 L179 4 Q182 4 182 7 L182 10"/>
-<g transform="matrix(.99135 0 0 .99608 .511 .704)"><path d="M4 33 H35 L35 117 H4"/><rect x="45" y="42" width="10" height="74" rx="5"/></g>
-<circle cx="84.5" cy="33" r="6.4"/><rect x="144" y="15" width="40" height="10" rx="1.4"/>
-<ellipse cx="127.79" cy="77.86" rx="46.59" ry="45.49" stroke-width="2.15"/><ellipse cx="127.79" cy="77.86" rx="37.89" ry="37.02"/><circle cx="127.79" cy="77.86" r="28.7"/><circle cx="127.79" cy="77.86" r="25.5"/><circle cx="127.79" cy="77.86" r="12.99"/>
-</g></svg>
