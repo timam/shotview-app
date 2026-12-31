@@ -1257,3 +1257,10 @@ Outcome: Nikon Z9, Z5, Z50, D500, D7500 and D3500, Fujifilm X-T2, X-T30 and X100
 - When a score fails, draw the difference between the filled drawing and the cut-out first. It showed the open dial at once, after an edit made by eye had missed it.
 - The second photo must be a different picture from the source. The check sheet accepts the source photo again, which proves nothing.
 - Leave out caps on dials and small feet under about 1.5 units. They close up into a dark spot.
+
+## 2027-01-01: Nine more popular bodies (EOS R1, Nikon Z6 III, D5600, Df, Fujifilm X-Pro3, X-E4, X100VI, Sony a6700, ZV-E10)
+
+- Seven of nine passed on the first run. The Z6 III and Df missed the top third. Part of that was the cut-out: one square fill over the hot shoe also filled the empty space between its feet. Fill the shoe and each foot separately, and compare every hand fill with the photo.
+- The Z6 III strap lug was open where it met the body, so it was not counted. Run lug lines into the body line.
+- The Nikon D810 has only blurred or angled front photos within reach. It waits for a better photo.
+- Many shops share one maker's picture. For the R1, X-Pro3 and a6700 the second photo was that same picture, so it does not confirm the shape independently.

@@ -50,6 +50,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | canon/eos-90d.svg | Best Buy |
 | canon/eos-m3.svg | Crutchfield |
 | canon/eos-m50.svg | NShot |
+| canon/eos-r1.svg | PetaPixel |
 | canon/eos-r3.svg | Walmart |
 | canon/eos-r5-mark-ii.svg | AC-Foto |
 | canon/eos-r6-mark-ii.svg | Amazon |
@@ -60,8 +61,10 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | casio/exilim-ex-z5.svg | Etsy UK listing |
 | fujifilm/finepix-av105.svg | PicClick listing |
 | fujifilm/finepix-z20fd.svg | Imaging Resource |
+| fujifilm/x-e4.svg | Zshop |
 | fujifilm/x-h2.svg | Foto Wolf |
 | fujifilm/x-pro1.svg | Amazon |
+| fujifilm/x-pro3.svg | Jumpseller shop |
 | fujifilm/x-s10.svg | PetaPixel |
 | fujifilm/x-s20.svg | Fujifilm X India |
 | fujifilm/x-t1.svg | Adorama |
@@ -69,19 +72,23 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | fujifilm/x-t30.svg | Shopee listing |
 | fujifilm/x-t4.svg | Clifton Cameras |
 | fujifilm/x100v.svg | Best Buy |
+| fujifilm/x100vi.svg | digiDirect |
 | hp/photosmart-mz67.svg | Adorama |
 | kodak/easyshare-m532.svg | Cashify |
 | leica/d-lux-8.svg | Leica Store Indonesia |
 | nikon/coolpix-l28.svg | Crutchfield |
 | nikon/d3500.svg | Blumaple |
 | nikon/d500.svg | Nikon Middle East |
+| nikon/d5600.svg | Auction listing |
 | nikon/d600.svg | Camera Club |
 | nikon/d750.svg | Grays of Westminster |
 | nikon/d7500.svg | FA-BT |
 | nikon/d780.svg | My Nikon Life |
+| nikon/df.svg | NShot |
 | nikon/z-fc.svg | Digital Camera Warehouse |
 | nikon/z5.svg | Smilecraft |
 | nikon/z50.svg | IndiaMART listing |
+| nikon/z6-iii.svg | Photocreative |
 | nikon/z8.svg | IndiaMART listing (photo by Ken Rockwell) |
 | nikon/z9.svg | Vistek |
 | nikon/zf.svg | Digital Camera World |
@@ -94,12 +101,14 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | pentax/k-1.svg | Imaging Resource |
 | samsung/nx300.svg | Crutchfield |
 | sony/a6600.svg | Bolha listing |
+| sony/a6700.svg | Sony |
 | sony/a7c.svg | Amazon |
 | sony/a7r-v.svg | Mtunda |
 | sony/alpha-a6000.svg | ePrice |
 | sony/alpha-a6400.svg | Best Buy |
 | sony/alpha-a7-iii.svg | TecArt |
 | sony/cyber-shot-dsc-tf1.svg | PC Press |
+| sony/zv-e10.svg | digiDirect |
 
 ## Basic drawings
 
