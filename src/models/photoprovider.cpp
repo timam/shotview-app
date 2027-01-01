@@ -8,6 +8,7 @@
 #include <QStandardPaths>
 #include <QPainter>
 #include <QThread>
+#include <QTransform>
 #include <QUrl>
 #include <QtConcurrentRun>
 #include <algorithm>
@@ -128,6 +129,48 @@ QImage calmPhoto(QImage photo)
     return photo;
 }
 
+QImage softImage(const QImage &photo)
+{
+    if (photo.isNull())
+        return {};
+    const QSize size(144, 98);
+    const auto filled = photo.scaled(size, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+    QImage image(size, QImage::Format_RGB32);
+    image.fill(QColor("#0d0e13"));
+    QPainter(&image).drawImage((size.width() - filled.width()) / 2, (size.height() - filled.height()) / 2, filled);
+    // Three box blurs across and three down, turning the picture over after each.
+    constexpr int radius = 10;
+    constexpr int span = 2 * radius + 1;
+    for (int pass = 0; pass < 6; ++pass) {
+        for (int y = 0; y < image.height(); ++y) {
+            auto *line = reinterpret_cast<QRgb *>(image.scanLine(y));
+            const std::vector<QRgb> sharp(line, line + image.width());
+            for (int x = 0; x < image.width(); ++x) {
+                int red = radius, green = radius, blue = radius;
+                for (int at = x - radius; at <= x + radius; ++at) {
+                    const auto pixel = sharp[std::clamp(at, 0, image.width() - 1)];
+                    red += qRed(pixel);
+                    green += qGreen(pixel);
+                    blue += qBlue(pixel);
+                }
+                line[x] = qRgb(red / span, green / span, blue / span);
+            }
+        }
+        image = image.transformed(QTransform(0, 1, 1, 0, 0, 0));
+    }
+    for (int y = 0; y < image.height(); ++y) {
+        auto *line = reinterpret_cast<QRgb *>(image.scanLine(y));
+        for (int x = 0; x < image.width(); ++x) {
+            const double gray = .213 * qRed(line[x]) + .715 * qGreen(line[x]) + .072 * qBlue(line[x]);
+            // Saturation 1.15. Above 226, white text under the dark layer drops below a contrast of 4.5 to 1.
+            const auto richer = [gray](int value) { return std::clamp(qRound(gray + 1.15 * (value - gray)), 0, 226); };
+            line[x] = qRgb(richer(qRed(line[x])), richer(qGreen(line[x])), richer(qBlue(line[x])));
+        }
+    }
+    image.setColorSpace(photo.colorSpace());
+    return image;
+}
+
 namespace {
 QImage calmCopy(QImage photo, const QUrl &shipped, const QSize &wanted, const QColorSpace &target)
 {
@@ -149,7 +192,8 @@ QImage calmCopy(QImage photo, const QUrl &shipped, const QSize &wanted, const QC
 
 QImage thumbnail(const QString &id, const QSize &wanted, const QString &cachePath, const QColorSpace &target)
 {
-    const auto key = QByteArray::fromBase64(id.section('/', 1).toLatin1(), QByteArray::Base64UrlEncoding);
+    const bool soft = id.startsWith("soft/");
+    const auto key = QByteArray::fromBase64(id.section('/', soft ? 2 : 1).toLatin1(), QByteArray::Base64UrlEncoding);
     const auto name = QCryptographicHash::hash(key, QCryptographicHash::Sha256).toHex() + ".png";
     const auto file = QDir(cachePath).filePath(QString::fromLatin1(name));
     const auto path = QString::fromUtf8(key).section('/', 2);
@@ -187,6 +231,15 @@ QImage thumbnail(const QString &id, const QSize &wanted, const QString &cachePat
                 }
             }
         }
+    }
+    if (soft) {
+        if (image.isNull()) {
+            // The backdrop stays flat, which is not an error either.
+            image = QImage(1, 1, QImage::Format_ARGB32);
+            image.fill(Qt::transparent);
+            return image;
+        }
+        return displayImage(softImage(image), target);
     }
     if (image.isNull()) {
         image = QImage(64, 64, QImage::Format_RGB32);
@@ -272,6 +325,7 @@ QQuickImageResponse *ThumbnailProvider::requestImageResponse(const QString &id, 
     auto *response = new ThumbnailResponse([id, wanted, path = cachePath, target = current->target] {
         return thumbnail(id, wanted, path, target);
     });
-    (id.startsWith("quick-") ? quickPool : pool).start(response);
+    // Soft colors cover the window, so they don't wait behind the filmstrip.
+    (id.startsWith("quick-") ? quickPool : pool).start(response, id.startsWith("soft/"));
     return response;
 }

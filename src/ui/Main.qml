@@ -12,6 +12,7 @@ ApplicationWindow {
     property var defaultViewer: null
     property var openIn: null
     property var finderGuide: null
+    property var placeMap: null
     readonly property string offerStep: photo.visible && !session.playing ? defaultViewer?.offer ?? "" : ""
     readonly property bool nativeMenus: Qt.platform.os === "osx"
     // Play, share, star, × and the step arrows are drawn to one 20-unit box, so one size matches all.
@@ -27,7 +28,7 @@ ApplicationWindow {
     readonly property bool narrow: width <= 740
     readonly property bool shortWindow: height <= 530
     readonly property int edge: narrow ? 14 : Math.max(18, Math.min(46, width * .0235))
-    readonly property bool modalOpen: collections.visible || options.visible || asking || files.visible || folders.visible || settings.visible || about.visible || appList.visible
+    readonly property bool modalOpen: collections.visible || options.visible || asking || files.visible || folders.visible || settings.visible || appList.visible
     readonly property string trashLabel: Qt.platform.os === "windows" ? qsTr("Move to Recycle Bin") : qsTr("Move to Trash")
     property bool grid: false
     // The photo's details stand beside it. A small window has room for them only below.
@@ -86,7 +87,7 @@ ApplicationWindow {
     }
 
     function showShortcuts() {
-        settings.go(settings.all.length - 1);
+        settings.go(settings.all.length - 2);
         showSettings();
     }
 
@@ -101,8 +102,8 @@ ApplicationWindow {
     }
 
     function showAbout() {
-        pause();
-        about.open();
+        settings.go(settings.all.length - 1);
+        showSettings();
     }
 
     function toggleFit() {
@@ -247,12 +248,6 @@ ApplicationWindow {
         function onCopied() {
             copiedTimer.restart();
         }
-        function onFolderRevealed() {
-            if (film.visible) {
-                reveal.restart();
-                film.forceLayout(); // Puts the open photo in its place before the first frame.
-            }
-        }
     }
 
     Timer {
@@ -333,7 +328,7 @@ ApplicationWindow {
         turn: emptyViewer.visible ? 0 : view.rotation
         top: window.nativeMenus ? Math.max(view.nativeMenuInset, 28) : 0
         row: dock.y + filmFrame.y + film.height / 2
-        photos: emptyViewer.visible ? emptyViewer.photos : [-5, -3, 0, 3, 5].map(away => {
+        photos: emptyViewer.visible ? emptyViewer.photos : [-5, -3, 0, 3, 5, 8].map(away => {
             const count = window.session.count;
             return count ? window.session.thumbnailAt((window.session.index + away + 5 * count) % count) : "";
         })
@@ -359,13 +354,6 @@ ApplicationWindow {
             const height = Math.min(stage.height, turned ? photo.width : photo.height);
             return Qt.rect(photo.centerX - width / 2, photo.centerY - height / 2, width, height);
         }
-    }
-
-    Dialogs.MessageDialog {
-        id: about
-        title: qsTr("About ShotView")
-        text: "ShotView"
-        informativeText: qsTr("A desktop viewer for local photos.")
     }
 
     Shortcut {
@@ -566,6 +554,86 @@ ApplicationWindow {
             }
         }
 
+        // The open photo's soft colors, behind it and its details. The next photo's cross over them.
+        Item {
+            id: colors
+            objectName: "infoColors"
+            readonly property string picture: window.infoShown && !window.session.playing ? window.session.thumbnail.replace("thumbnails/", "thumbnails/soft/") : ""
+            // False in a rush and with reduced motion: the colors change at once.
+            property bool cross: false
+            function show() {
+                if (!picture || picture === soft.source.toString())
+                    return;
+                fade.stop();
+                const crosses = cross && soft.status === Image.Ready;
+                softLast.source = crosses ? soft.source : "";
+                soft.opacity = crosses ? 0 : 1;
+                soft.source = picture;
+                if (crosses && soft.status === Image.Ready)
+                    fade.start();
+            }
+            // Later, when leaving the last photo has said whether this is a rush.
+            onPictureChanged: Qt.callLater(show)
+            onVisibleChanged: {
+                if (!visible) {
+                    cross = false;
+                    soft.source = softLast.source = "";
+                }
+            }
+            anchors.fill: parent
+            visible: opacity > 0
+            opacity: picture ? 1 : 0
+            Behavior on opacity {
+                enabled: !window.session.reducedMotion
+                NumberAnimation {
+                    duration: 220
+                }
+            }
+            Image {
+                id: softLast
+                objectName: "softLast"
+                anchors.fill: parent
+                visible: soft.opacity < 1
+            }
+            Image {
+                id: soft
+                objectName: "softPhoto"
+                anchors.fill: parent
+                retainWhileLoading: true
+                onStatusChanged: {
+                    if (status === Image.Ready && opacity === 0)
+                        fade.start();
+                }
+                NumberAnimation on opacity {
+                    id: fade
+                    running: false
+                    from: 0
+                    to: 1
+                    duration: 240
+                }
+            }
+            // Darkens the colors for the white text. A photo without colors leaves the flat backdrop.
+            Rectangle {
+                anchors.fill: parent
+                visible: soft.implicitWidth > 1 || (softLast.visible && softLast.implicitWidth > 1)
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop {
+                        position: 0
+                        color: "#80090a0d"
+                    }
+                    GradientStop {
+                        position: .6
+                        color: "#85090a0d"
+                    }
+                    GradientStop {
+                        position: 1
+                        color: "#8a090a0d"
+                    }
+                }
+            }
+        }
+
         // The last photo stays under the next one while its details are open. If one stands and the other lies,
         // the next one is laid on top from the side the browsing goes to. Otherwise it takes over at once.
         Image {
@@ -599,6 +667,9 @@ ApplicationWindow {
             readonly property bool sized: view.source.width > 0
             function leave() {
                 lay.stop();
+                window.placeMap?.rest();
+                details.calm = !pace.running;
+                colors.cross = details.calm && !window.session.reducedMotion;
                 last.holding = window.infoShown && !pace.running && !window.session.reducedMotion && width > 0;
                 pace.restart();
                 laid = last.holding ? 0 : 1;
@@ -1108,69 +1179,26 @@ ApplicationWindow {
                 }
             }
 
-            // Uncovers the filmstrip while the button's frame widens over it.
+            // The filmstrip and the arrows at its ends fade in once the folder is read.
             Item {
                 id: filmFrame
-                // Milliseconds since macOS let ShotView see the folder.
-                property real time: length
-                readonly property int length: window.session.reducedMotion ? 160 : 560
-                readonly property bool opening: reveal.running && !window.session.reducedMotion
-                // From 0 to 1 while the frame grows from the button to the whole filmstrip.
-                property real spread: 1
-                // The button's two edges, on their way to the outermost photos. Near the start or end of a
-                // long folder there are fewer on one side, and the frame doesn't open over the empty places.
-                readonly property real leftEdge: edge(-1, film.currentIndex)
-                readonly property real rightEdge: edge(1, film.count - 1 - film.currentIndex)
-                function edge(side: int, photos: int): real {
-                    const empty = film.scrolls ? Math.max(0, film.neighbors - photos) * film.stride : 0;
-                    const button = 1.5 * film.stride - 4;
-                    return dock.center + side * (button + (film.width / 2 - 4 - empty - button) * spread);
-                }
-                function part(from: real, duration: real): real {
-                    return Math.max(0, Math.min(1, (time - from) / duration));
-                }
-                SequentialAnimation {
-                    id: reveal
-                    onStarted: arrivals.restart()
-                    PropertyAction {
-                        target: filmFrame
-                        property: "spread"
-                        value: window.session.reducedMotion ? 1 : 0
-                    }
-                    ParallelAnimation {
-                        NumberAnimation {
-                            target: filmFrame
-                            property: "time"
-                            from: 0
-                            to: filmFrame.length
-                            duration: filmFrame.length
-                        }
-                        SequentialAnimation {
-                            PauseAnimation {
-                                duration: window.session.reducedMotion ? 0 : 60
-                            }
-                            NumberAnimation {
-                                target: filmFrame
-                                property: "spread"
-                                to: 1
-                                duration: window.session.reducedMotion ? 0 : 500
-                                easing.type: Easing.BezierSpline
-                                easing.bezierCurve: [.35, 0, .25, 1, 1, 1]
-                            }
-                        }
+                states: State {
+                    name: "pending"
+                    when: window.session.folderPending
+                    PropertyChanges {
+                        filmFrame.opacity: 0
                     }
                 }
-                // Photos that load a little later fade in where they stand.
-                Timer {
-                    id: arrivals
-                    interval: 2000
+                transitions: Transition {
+                    from: "pending"
+                    NumberAnimation {
+                        property: "opacity"
+                        duration: 160
+                    }
                 }
-                clip: opening
-                opacity: opening ? part(0, 80) : part(0, 160)
-                // The open photo is wider than its place, so the edge moves past it as the frame fades.
-                width: opening ? rightEdge - leftEdge + 12 * part(400, 160) : film.width
+                width: film.width
                 height: film.height
-                x: opening ? leftEdge - 6 * part(400, 160) : Math.round(dock.center - width / 2)
+                x: Math.round(dock.center - width / 2)
                 y: (dock.stacked ? 40 : dock.rowCenter) - height / 2
 
                 ListView {
@@ -1195,10 +1223,7 @@ ApplicationWindow {
                         interval: 250
                         onTriggered: film.glow = film.latest
                     }
-                    // The open photo grows out of the button to its own size.
-                    readonly property real grown: filmFrame.opening ? 1 - Math.pow(1 - filmFrame.part(60, 200), 3) : 1
-                    visible: window.strip && !window.shortWindow && !window.session.folderPending && !window.session.folderDenied && window.offerStep !== "waiting"
-                    x: Math.round(dock.center - width / 2) - filmFrame.x
+                    visible: window.strip && !window.shortWindow && !window.session.folderPending && window.offerStep !== "waiting"
                     width: stride * Math.max(1, Math.min(count, 2 * neighbors + 1))
                     height: 42
                     // Keep the selection centered across grid and filmstrip visibility changes.
@@ -1213,7 +1238,7 @@ ApplicationWindow {
                     preferredHighlightBegin: scrolls ? (width - stride) / 2 : currentIndex * stride
                     preferredHighlightEnd: preferredHighlightBegin + stride
                     highlightRangeMode: ListView.StrictlyEnforceRange
-                    highlightMoveDuration: window.session.reducedMotion || filmFrame.time === 0 ? 0 : 180
+                    highlightMoveDuration: window.session.reducedMotion || filmFrame.opacity === 0 ? 0 : 180
                     highlightMoveVelocity: -1
                     Accessible.name: qsTr("Filmstrip")
                     delegate: Thumbnail {
@@ -1223,12 +1248,11 @@ ApplicationWindow {
                         readonly property real place: x - film.contentX + aside
                         readonly property real outside: Math.max(-place, place + width - film.width) / film.stride - film.growth
                         readonly property real room: dock.parted > 0 ? Math.max(0, Math.min(1, 1 - outside)) : 1
-                        arriving: arrivals.running && !window.session.reducedMotion
                         transform: Translate {
                             x: tile.selected ? 0 : tile.aside
                         }
                         PhotoBack {
-                            visible: tile.arrived < 1
+                            visible: !tile.ready
                             photo: visible ? film.glow.replace("thumbnails/", "thumbnails/quick-") : ""
                             framed: false
                             stride: film.stride
@@ -1255,10 +1279,10 @@ ApplicationWindow {
                         width: film.stride
                         height: film.height
                         z: lift > 0 ? 2 : selected ? 1 : 0
-                        leftInset: (selected ? 4 - 6 * film.grown : 4) - 9 * lift
+                        leftInset: (selected ? -2 : 4) - 9 * lift
                         rightInset: leftInset
-                        topInset: (selected ? 5 - 5 * film.grown : 5) - 18 * lift
-                        bottomInset: (selected ? 5 - 5 * film.grown : 5) + 6 * lift
+                        topInset: (selected ? 0 : 5) - 18 * lift
+                        bottomInset: (selected ? 0 : 5) + 6 * lift
                         small: true
                         hoverEnabled: true
                         opacity: selected ? Math.max(0, 1 - dock.parted) : room * (.76 + .24 * lift)
@@ -1299,28 +1323,6 @@ ApplicationWindow {
                             cooldown.start();
                         }
                     }
-                }
-            }
-
-            FolderOffer {
-                id: folderOffer
-                objectName: "seeTheRest"
-                visible: !window.asking && !window.copied && !window.justTrashed && (filmFrame.opening || (window.session.folderDenied && !window.session.folderPending))
-                enabled: !filmFrame.opening
-                x: filmFrame.opening ? filmFrame.leftEdge : dock.center - width / 2
-                width: filmFrame.opening ? filmFrame.rightEdge - filmFrame.leftEdge : implicitWidth
-                y: (window.narrow && window.strip && !window.shortWindow ? 40 : dock.height / 2) - height / 2
-                photo: visible ? window.session.thumbnail : ""
-                stride: film.stride
-                sides: Math.max(0, film.neighbors - 1)
-                animate: !window.session.reducedMotion
-                opening: filmFrame.opening
-                opacity: opening ? filmFrame.part(0, 80) * (1 - filmFrame.part(400, 160)) : 1
-                glass: opening ? 1 - filmFrame.part(60, 200) : 1
-                rim: opening ? .2 + .3 * filmFrame.part(60, 160) : .2
-                onClicked: {
-                    window.session.askForFolder();
-                    stage.forceActiveFocus();
                 }
             }
 
@@ -1407,12 +1409,12 @@ ApplicationWindow {
 
             Row {
                 id: toolbar
-                visible: !window.session.folderPending && !window.session.folderDenied && window.offerStep !== "waiting"
-                opacity: filmFrame.part(0, filmFrame.opening ? 100 : 160)
+                visible: !window.session.folderPending && window.offerStep !== "waiting"
+                opacity: filmFrame.opacity
                 // Previous and next sit at the filmstrip's ends, or side by side when it is hidden or above.
                 x: dock.center - width / 2
                 y: dock.rowCenter - height / 2
-                spacing: film.visible && !dock.stacked ? 3 * film.stride + (film.width - 3 * film.stride) * filmFrame.spread + 2 * film.growth * film.stride + 16 : (defaultOffer.visible || copiedNote.visible || trashedNote.visible || trashOffer.visible || rotationOffer.visible) && !dock.stacked ? (trashOffer.visible ? trashOffer : rotationOffer.visible ? rotationOffer : defaultOffer).width + 16 : 4
+                spacing: film.visible && !dock.stacked ? film.width + 2 * film.growth * film.stride + 16 : (defaultOffer.visible || copiedNote.visible || trashedNote.visible || trashOffer.visible || rotationOffer.visible) && !dock.stacked ? (trashOffer.visible ? trashOffer : rotationOffer.visible ? rotationOffer : defaultOffer).width + 16 : 4
                 StepButton {
                     direction: -1
                 }
@@ -1426,12 +1428,22 @@ ApplicationWindow {
             objectName: "photoInfo"
             shown: window.infoShown
             details: window.session.details
+            camera: window.session.camera
+            place: window.session.place
+            region: window.session.region
+            map: window.placeMap
+            maps: window.session.maps
+            gap: window.infoGap
+            tone: window.infoShown ? window.session.thumbnail.replace("thumbnails/", "thumbnails/frame-") : ""
             animate: !window.session.reducedMotion
-            compact: window.infoBelow || window.height < 620
-            maxHeight: window.infoBelow ? stage.height * .45 : stage.height - 2 * (view.dockHeight + 10)
-            width: window.infoBelow ? Math.min(stage.width - 48, 560) : Math.min(360, stage.width * (window.narrow ? .45 : .36))
-            x: window.infoBelow ? (stage.width - width) / 2 : stage.width - view.sideMargin - width
-            y: window.infoBelow ? stage.height - view.dockHeight - 10 - height : (stage.height - height) / 2
+            compact: window.height < 860
+            below: window.infoBelow
+            header: window.nativeMenus || below ? 0 : view.headerHeight
+            width: below ? Math.min(stage.width - 48, 560) : Math.min(360, stage.width * (window.narrow ? .45 : .36))
+            height: below ? Math.min(340, stage.height * .45) : stage.height
+            x: below ? (stage.width - width) / 2 : stage.width - view.sideMargin - width
+            y: below ? stage.height - view.dockHeight - 10 - height : 0
+            onFocusLeft: stage.forceActiveFocus()
             onClosed: {
                 window.info = false;
                 stage.forceActiveFocus();
@@ -1460,7 +1472,7 @@ ApplicationWindow {
         Timer {
             id: offerDelay
             interval: 2000
-            running: !!window.defaultViewer && photo.visible && photo.status === Image.Ready && !window.zoomed && !window.session.playing && !window.modalOpen && !window.session.error && !window.session.folderReading && !window.session.folderDenied && !window.session.folderAccessAsked
+            running: !!window.defaultViewer && photo.visible && photo.status === Image.Ready && !window.zoomed && !window.session.playing && !window.modalOpen && !window.session.error && !window.session.folderReading && !window.session.folderAccessAsked
             onTriggered: window.defaultViewer.offerFor(window.currentPath)
         }
         DropArea {

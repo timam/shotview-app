@@ -4,11 +4,13 @@
 
 #include <QBuffer>
 #include <QColorSpace>
+#include <QDataStream>
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
 #include <QLocale>
+#include <QRegularExpression>
 #include <QTransform>
 
 #include <libraw/libraw.h>
@@ -18,6 +20,7 @@
 #endif
 
 #include <memory>
+#include <tuple>
 
 namespace Imaging {
 #ifdef Q_OS_WIN
@@ -88,6 +91,21 @@ QSize photoSize(const LibRaw &raw)
     const auto &sizes = raw.imgdata.sizes;
     const QSize size(sizes.width, sizes.height);
     return sizes.flip & 4 ? size.transposed() : size;
+}
+
+// What the camera calls the photo's size. The decoders keep some pixels of border.
+QSize cameraSize(const LibRaw &raw, QSize written)
+{
+    const auto whole = photoSize(raw);
+    const auto &sizes = raw.imgdata.sizes;
+    QSize inner(sizes.raw_inset_crops[0].cwidth, sizes.raw_inset_crops[0].cheight);
+    if (sizes.flip & 4)
+        inner.transpose();
+    for (const auto size : {written, inner}) {
+        if (isWhole(size, whole))
+            return size;
+    }
+    return whole;
 }
 
 // Empty when the header is unreadable or claims too many pixels.
@@ -318,6 +336,39 @@ QImage readRawPreview(const QString &path, QSize bounds, QSize *originalSize, bo
 }
 
 #ifndef Q_OS_MACOS
+// Reads only what the header needs.
+struct HeifReader final : heif::Context::Reader
+{
+    explicit HeifReader(const QString &path) : file(path) {}
+    int64_t get_position() const override { return file.pos(); }
+    int read(void *data, size_t size) override
+    {
+        return file.read(static_cast<char *>(data), qint64(size)) == qint64(size) ? 0 : 1;
+    }
+    int seek(int64_t position) override { return file.seek(position) ? 0 : 1; }
+    heif_reader_grow_status wait_for_file_size(int64_t size) override
+    {
+        return size <= file.size() ? heif_reader_grow_status_size_reached
+                                   : heif_reader_grow_status_size_beyond_eof;
+    }
+    QFile file;
+};
+
+QSize heifSize(const QString &path)
+{
+    HeifReader reader(path);
+    if (!reader.file.open(QFile::ReadOnly))
+        return {};
+    try {
+        heif::Context context;
+        context.read_from_reader(reader);
+        const auto handle = context.get_primary_image_handle();
+        return {handle.get_width(), handle.get_height()};
+    } catch (const heif::Error &) {
+        return {};
+    }
+}
+
 QImage decodeHeif(const QString &path)
 {
     QFile file(path);
@@ -347,18 +398,101 @@ QImage decodeHeif(const QString &path)
 }
 #endif
 
-PhotoInfo readPhotoInfo(const QString &path)
+#ifdef Q_OS_MACOS
+// Image I/O reads a zero denominator as 0 and cuts 181 degrees down to 180, so look at the
+// fractions themselves. True when the file writes a latitude or longitude that is not sound.
+bool brokenPlace(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QFile::ReadOnly))
+        return false;
+    // shortcut: checks TIFF files, and EXIF marked "Exif" in the first MiB, as in JPEG and HEIC. Later
+    // EXIF and unmarked EXIF (CR3, JXL, PNG, most WebP) are trusted to Image I/O.
+    auto tiff = file.read(1 << 20);
+    if (!tiff.startsWith("II") && !tiff.startsWith("MM")) {
+        // HEIC also says "Exif" in its table of items, so the marker counts only before a TIFF header.
+        const QByteArrayView marker("Exif\0\0", 6), little("II*\0", 4), big("MM\0*", 4);
+        qsizetype at = -1;
+        QByteArrayView next;
+        do {
+            at = tiff.indexOf(marker, at + 1);
+            if (at < 0)
+                return false;
+            next = QByteArrayView(tiff).sliced(at + marker.size());
+        } while (!next.startsWith(little) && !next.startsWith(big));
+        tiff.remove(0, at + marker.size());
+    }
+    QBuffer buffer(&tiff);
+    buffer.open(QIODevice::ReadOnly);
+    QDataStream in(&buffer);
+    in.setByteOrder(tiff.startsWith("II") ? QDataStream::LittleEndian : QDataStream::BigEndian);
+    // The type, count and value of a tag in the directory at the offset, all 0 without one.
+    const auto find = [&](quint32 directory, quint16 wanted) {
+        quint16 entries = 0, tag = 0, type = 0;
+        quint32 count = 0, value = 0;
+        if (buffer.seek(directory))
+            in >> entries;
+        for (; entries; --entries) {
+            in >> tag >> type >> count >> value;
+            if (tag == wanted)
+                return std::tuple(type, count, value);
+        }
+        return std::tuple(quint16(0), quint32(0), quint32(0));
+    };
+    quint32 first = 0;
+    if (buffer.seek(4))
+        in >> first;
+    const auto position = std::get<2>(find(first, 0x8825));
+    if (!position)
+        return false;
+    for (const auto [tag, limit] : {std::pair(2, 90), std::pair(4, 180)}) {
+        const auto [type, count, offset] = find(position, tag);
+        if (!type)
+            continue;
+        if (type != 5 || count != 3 || !buffer.seek(offset))
+            return true;
+        double degrees = 0;
+        for (const int unit : {1, 60, 3600}) {
+            quint32 numerator = 0, denominator = 0; // Both stay 0 past the end.
+            in >> numerator >> denominator;
+            if (!denominator)
+                return true;
+            degrees += double(numerator) / denominator / unit;
+        }
+        if (degrees > limit)
+            return true;
+    }
+    return false;
+}
+#endif
+
+PhotoInfo readPhotoInfo(const QString &path, const LibRaw *raw)
 {
     PhotoInfo info;
 #ifdef Q_OS_MACOS
     info = readImageIO(path);
+    if (!info.place.isNull() && brokenPlace(path))
+        info.place = {};
     // Image I/O does not recognize a few older RAW containers.
-    if (!info.camera.trimmed().isEmpty() || !Imaging::isRaw(path))
-        return info;
-    if (const auto raw = openRaw(path)) {
+    if (raw && info.make.isEmpty() && info.model.isEmpty()) {
         const auto &id = raw->imgdata.idata;
         const auto &shot = raw->imgdata.other;
-        info.camera = cameraText(id.make, id.model);
+        // LibRaw tidies these, so they can differ from the camera's own spelling.
+        info.make = QString(id.make).trimmed();
+        info.model = QString(id.model).trimmed();
+        if (info.lens.isEmpty()) {
+            const auto &lens = raw->imgdata.lens.Lens;
+            info.lens = QString::fromUtf8(lens, qstrnlen(lens, sizeof lens)).trimmed();
+        }
+        const auto &gps = shot.parsed_gps;
+        // Not one that was just found broken.
+        if (info.place.isNull() && gps.gpsparsed && !brokenPlace(path)) {
+            const auto degrees = [](const float (&angle)[3]) {
+                return angle[0] + angle[1] / 60. + angle[2] / 3600.;
+            };
+            info.place = placeAt(degrees(gps.latitude), QString(QChar(gps.latref)),
+                                 degrees(gps.longitude), QString(QChar(gps.longref)));
+        }
         if (info.taken.isEmpty() && shot.timestamp > 0)
             info.taken = dateText(QDateTime::fromSecsSinceEpoch(shot.timestamp));
         if (shot.iso_speed > 0)
@@ -386,23 +520,61 @@ PhotoInfo readPhotoInfo(const QString &path)
             const auto item = exif.findKey(Exiv2::ExifKey(key));
             return item == exif.end() ? QString() : QString::fromStdString(item->print(&exif));
         };
-        info.camera = cameraText(value("Exif.Image.Make"), value("Exif.Image.Model"));
+        info.make = value("Exif.Image.Make").trimmed();
+        info.model = value("Exif.Image.Model").trimmed();
         info.lens = value("Exif.Photo.LensModel");
         info.taken = exifDateText(value("Exif.Photo.DateTimeOriginal"));
         info.iso = value("Exif.Photo.ISOSpeedRatings");
         info.aperture = value("Exif.Photo.FNumber");
         info.shutter = value("Exif.Photo.ExposureTime");
-        const auto latitude = value("Exif.GPSInfo.GPSLatitude");
-        const auto longitude = value("Exif.GPSInfo.GPSLongitude");
-        if (!latitude.isEmpty() && !longitude.isEmpty()) {
-            info.gps = latitude + " " + value("Exif.GPSInfo.GPSLatitudeRef") + ", " +
-                       longitude + " " + value("Exif.GPSInfo.GPSLongitudeRef");
-        }
+        info.size = {value("Exif.Photo.PixelXDimension").toInt(), value("Exif.Photo.PixelYDimension").toInt()};
+        if (raw && raw->imgdata.sizes.flip & 4)
+            info.size.transpose();
+        // Degrees, minutes and seconds as fractions. NaN when missing or broken.
+        auto degrees = [&exif](const char *key) {
+            const auto item = exif.findKey(Exiv2::ExifKey(key));
+            if (item == exif.end() || item->typeId() != Exiv2::unsignedRational || item->count() != 3)
+                return qQNaN();
+            double total = 0;
+            for (int i = 0; i < 3; ++i) {
+                const auto [numerator, denominator] = item->toRational(i);
+                if (numerator < 0 || denominator <= 0)
+                    return qQNaN();
+                total += double(numerator) / denominator / (i == 0 ? 1 : i == 1 ? 60 : 3600);
+            }
+            return total;
+        };
+        info.place = placeAt(degrees("Exif.GPSInfo.GPSLatitude"), value("Exif.GPSInfo.GPSLatitudeRef"),
+                             degrees("Exif.GPSInfo.GPSLongitude"), value("Exif.GPSInfo.GPSLongitudeRef"));
     } catch (const Exiv2::Error &) {
         // Basic file information remains useful even with malformed or missing EXIF.
     }
 #endif
     return info;
+}
+
+// As the photo stands on screen, from its header. Empty when that doesn't tell.
+QSize shownSize(const QString &path, const PhotoInfo &info, const LibRaw *raw)
+{
+    const auto type = QFileInfo(path).suffix().toLower();
+    if (raw)
+        return cameraSize(*raw, info.size);
+    // shortcut: no size for a camera that only Apple knows. Its header can hold a preview's size, and asking
+    // Core Image takes up to 0.3 s. Ask it if such cameras turn up.
+    if (rawTypes.contains(type))
+        return {};
+#ifdef Q_OS_MACOS
+    if (heifTypes.contains(type) || imageIOTypes.contains(type))
+        return info.size;
+#else
+    if (heifTypes.contains(type)) {
+        if (const auto size = heifSize(path); !size.isEmpty())
+            return size;
+    }
+#endif
+    QImageReader reader(path);
+    const auto size = reader.size();
+    return reader.transformation().testFlag(QImageIOHandler::TransformationRotate90) ? size.transposed() : size;
 }
 
 } // namespace
@@ -534,16 +706,22 @@ QImage load(const QString &path, QSize maxSize, QString *error, QSize *originalS
     return image;
 }
 
-QString details(const QString &path)
+Details details(const QString &path)
 {
     const QFileInfo file(path);
     waitForFile(path);
-    const auto size = QImageReader(path).size();
-    const auto info = readPhotoInfo(path);
-    QStringList lines{file.fileName()};
-    auto add = [&lines](const QString &label, const QString &text) {
+    const auto raw = isRaw(path) ? openRaw(path) : nullptr;
+    const auto info = readPhotoInfo(path, raw.get());
+    const auto size = shownSize(path, info, raw.get());
+    // File names and EXIF may hold line breaks, which would pass for lines of their own here.
+    auto oneLine = [](QString text) {
+        static const QRegularExpression breaks("[\\n\\v\\f\\r\\x{85}\\x{2028}\\x{2029}]");
+        return text.replace(breaks, " ");
+    };
+    QStringList lines{oneLine(file.fileName())};
+    auto add = [&lines, &oneLine](const QString &label, const QString &text) {
         if (!text.trimmed().isEmpty())
-            lines << label + "  " + text.trimmed();
+            lines << label + "  " + oneLine(text.trimmed());
     };
     if (info.taken.isEmpty())
         add("Modified", dateText(file.lastModified()));
@@ -553,13 +731,18 @@ QString details(const QString &path)
         add("Pixels", QString("%1 × %2").arg(size.width()).arg(size.height()));
     if (file.exists())
         add("Size", QLocale().formattedDataSize(file.size(), 1, QLocale::DataSizeSIFormat));
-    add("Camera", info.camera);
+    add("Maker", makerName(info.make));
+    add("Camera", info.model);
     add("Lens", info.lens);
     add("Shutter", info.shutter);
     add("Aperture", info.aperture);
     add("ISO", info.iso);
-    add("GPS", info.gps);
-    return lines.join('\n');
+    if (!info.place.isNull()) {
+        add("GPS", QString("%1 %2, %3 %4")
+                .arg(qAbs(info.place.y()), 0, 'f', 4).arg(info.place.y() < 0 ? "S" : "N")
+                .arg(qAbs(info.place.x()), 0, 'f', 4).arg(info.place.x() < 0 ? "W" : "E"));
+    }
+    return {lines.join('\n'), info.place, oneLine(info.make), oneLine(info.model)};
 }
 
 } // namespace Imaging

@@ -43,7 +43,7 @@ Item {
     readonly property list<string> scenes: lessons.map((lesson, i) => i ? "scenes/tour/large-" + lesson.photo + ".jpg" : "scenes/open.jpg")
     readonly property string photo: scenes[lesson]
     // For the frames of Preferences.
-    readonly property var photos: ["jpeg", "heic", "png", "tiff", "webp"].map(name => "scenes/" + name + ".jpg")
+    readonly property var photos: ["jpeg", "heic", "png", "tiff", "webp", "tour/2847"].map(name => "scenes/" + name + ".jpg")
     // The landscape's place, where a photo of its shape would stand. A tall Dock covers its lower edge.
     readonly property rect area: {
         const width = place.source.width * place.fitScale;

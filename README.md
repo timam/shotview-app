@@ -1,10 +1,10 @@
 # ShotView
 
-ShotView opens local photos over a dimmed desktop on macOS and Windows. Browse the current folder, zoom toward the pointer, or start a slideshow. The viewer works offline.
+ShotView opens local photos over a dimmed desktop on macOS and Windows. Browse the current folder, zoom toward the pointer, or start a slideshow. The viewer works offline; only the map in the photo information comes from the internet.
 
 ## Build the desktop viewer
 
-Use C11 and C++20 compilers, CMake 3.25+, Ninja and Qt 6.9+ with Qt Quick, Quick Controls, SVG, image formats, Qt Test and the SQLite driver. The tested development toolchain is Apple Clang 21, Qt 6.12.1, CMake 4.5.1 and LibRaw 0.22.3 on an Apple silicon Mac. Windows also needs Exiv2 and libheif. On macOS, Image I/O reads HEIC, AVIF and photo details.
+Use C11 and C++20 compilers, CMake 3.25+, Ninja and Qt 6.10+ with Qt Quick, Quick Controls, SVG, image formats, Qt Test and the SQLite driver. The tested development toolchain is Apple Clang 21, Qt 6.12.1, CMake 4.5.1 and LibRaw 0.22.3 on an Apple silicon Mac. Windows also needs Exiv2 and libheif. On macOS, Image I/O reads HEIC, AVIF and photo details.
 
 On first configuration, CMake downloads the pinned [GoPro GPR SDK](https://github.com/gopro/gpr/tree/446c736a38fb14f51343605c0780d347dc602f89) and verifies its SHA-256 hash. For an offline build, use `cmake --preset release -DFETCHCONTENT_SOURCE_DIR_GOPRO=/absolute/path/to/extracted/gpr` with the complete source tree, including test samples. The install step packages the VC-5 decoder helper beside the ShotView executable and includes the SDK’s MIT license.
 
@@ -23,7 +23,7 @@ The Makefile configures the existing CMake presets automatically. Run these comm
 | --- | --- |
 | `make run` | Build and launch the release viewer with the sample lake photo |
 | `make dev` | Build and launch the debug viewer with the same photo |
-| `make install` | Install the local Mac build in `/Applications`, sandboxed like the App Store version, and start it fresh, as for a first-time user |
+| `make install` | Install the local Mac build in `/Applications` and start it fresh, as for a first-time user |
 | `make appstore` | Build a sandboxed copy for the Mac App Store |
 | `make build` | Build the release viewer and tests |
 | `make test` | Build and run the release test suites |
@@ -50,7 +50,9 @@ Once a photo has been open for two seconds, the filmstrip parts around the quest
 
 To change a default later, open **ShotView → Preferences…** (⌘,). Point at **DEFAULT FOR** and click a format. Filled formats already open in ShotView, and clicking one gives it back to Preview. macOS may ask you to confirm. macOS often picks ShotView for RAW by itself, because ShotView names each camera’s format. ShotView only requests the selected format, and skips formats it already opens by default. For a one-off open, use **Open With → ShotView** in Finder.
 
-The installer signs the app locally. macOS may ask separately for access to protected folders after a rebuild.
+Open one photo and the filmstrip shows its whole folder. macOS may ask once about Desktop, Documents, Downloads, a removable drive or a network drive. Until you answer, the photo shows without a filmstrip. After **Don’t Allow**, the filmstrip shows that photo alone. You can change your answer in **System Settings → Privacy & Security → Files and Folders**.
+
+The installer signs the app locally, so macOS may ask again after a rebuild.
 
 #### macOS disk image
 
@@ -64,11 +66,7 @@ Run `make pkg` to create an unsigned local test package at `build/ShotView.pkg`.
 
 Run `make appstore` to create a sandboxed test copy at `build/appstore/ShotView.app`. It uses its own app ID, so it keeps separate settings from an installed ShotView.
 
-In the sandbox, opening one photo doesn’t give ShotView access to the others beside it. What happens depends on where the photo is:
-
-- **Pictures:** the app has permission, so the filmstrip shows every photo.
-- **Downloads:** macOS asks once.
-- **Anywhere else:** the filmstrip shows **SEE THE REST** between face-down prints. It opens a macOS window on Desktop or Documents if the photo is there, otherwise on the home folder or the photo’s drive. ShotView remembers the folder you allow and the folders inside it.
+The sandboxed build no longer matches the app and will be replaced.
 
 For a build to upload, set the variables below. The command then creates `build/ShotView-AppStore.pkg`.
 
@@ -129,7 +127,9 @@ The bottom row shows the thumbnails in the center, with previous and next at the
 
 On Mac, the dashed place beside Share opens the photo in another app. The first app you pick opens it and becomes your usual app; its own icon, in white, takes that place, and a click or **E** opens the next photo there. For another app, point at the icon and click the arrow, or press **⇧E**, then type or pick a name. That is for this time only; click the dot beside a name to make it the usual app. **OTHER APP** finds one that isn’t listed. RAW photos get their own usual app if yours can’t open them. The other app works on your original file, so ShotView first asks about a rotation you haven’t saved. When you come back, the photo shows your edits.
 
-Press **+** or **−** to zoom in steps. Press **I** for photo information. The photo makes room for its date, size and camera settings, which follow it as you browse; a small window shows them below it. The filmstrip moves with the photo and stays centered under it. Press **I** or Esc to close them.
+Press **+** or **−** to zoom in steps. Press **I** for photo information. The photo makes room for a drawing of its camera, the lens and settings, where it was taken on a map, its date, size and name, which follow it as you browse; a small window shows them below it. Its values can be selected and copied. The filmstrip moves with the photo and stays centered under it. Press **I** or Esc to close them.
+
+The map loads by itself, and only while the photo information is open on a photo with a place. ShotView then asks tiles.openfreemap.org and tiles.mapterhorn.com for the map squares around that place. They learn your internet address and which squares you ask for, and so roughly where the photo was taken, but never its exact coordinates, its name or the photo itself. Squares stay on your computer for the next look. If a map doesn’t load, click **SHOW THE MAP** to try again. To ask for none at all, set **MAPS** to **HIDE** under **VIEWING** in Preferences; the region and coordinates, which ShotView knows by itself, stay. The maps come from [OpenFreeMap](https://openfreemap.org/), [© OpenMapTiles](https://openmaptiles.org/) and [© OpenStreetMap](https://www.openstreetmap.org/copyright). The land’s heights come from [Mapterhorn](https://mapterhorn.com/attribution), and the regions from [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/).
 
 Find rotation and photo information in the **Photo** menu on macOS or **More options** on Windows.
 
@@ -159,13 +159,14 @@ Messages appear as one line over the photo. They close after 4 seconds, or 8 if 
 
 ## Preferences
 
-Open **ShotView → Preferences…** on Mac or choose **Preferences…** from the viewer’s **More options** menu on Windows. Changes apply immediately. The photo dims and becomes the page, and five frames take the filmstrip’s place. Point at a frame or click it to open its settings. A filled word is on and a hollow one is off, so click a hollow word to choose it. Press Esc, or click × or outside the photo to close Preferences.
+Open **ShotView → Preferences…** on Mac or choose **Preferences…** from the viewer’s **More options** menu on Windows. Changes apply immediately. The photo dims and becomes the page, and a row of frames takes the filmstrip’s place. Point at a frame or click it to open its settings. A filled word is on and a hollow one is off, so click a hollow word to choose it. Press Esc, or click × or outside the photo to close Preferences.
 
 - **DEFAULT FOR**, on Mac, shows every supported format in a pane over the photo. Click a format to open its photos in ShotView by default, and confirm in the window macOS shows. Its pane then lifts, and the photo shines through. Click it again to give the format back to Preview. Type a format or a camera maker, such as CR3 or Nikon, to find it.
 - **BROWSING** controls what ShotView starts with, sort order, stacks, what happens at the last photo, scrolling and Trash. **STACK** shows a RAW and the JPEG or HEIC the camera saved with it as one photo. **AT THE END** applies to browsing and slideshows. **RIGHT AWAY** moves photos to Trash without a question.
-- **VIEWING** controls how dark the desktop is, how long controls stay visible and the filmstrip. Drag through **DARK**.
+- **VIEWING** controls how dark the desktop is, how long controls stay visible, the filmstrip and the maps in the photo information. Drag through **DARK**.
 - **SLIDESHOW** controls the time each photo is shown, from a second to an hour, and the order. Click a number, scroll or type one.
 - **SHORTCUTS** shows the keys ShotView uses where they are on a US keyboard. Press **?** to open it from a photo. Hold ⌘ (Ctrl on Windows), or click it, to see what the keys do with it. On Mac, ⇧ and ⌥ add more. Keys only light up here, except those that move around Preferences or close it.
+- **ABOUT** shows ShotView’s version and links to OpenFreeMap, OpenMapTiles and OpenStreetMap, where the maps come from. On Mac, **About ShotView** in the menu opens it.
 
 On the keyboard, ← and → move between settings, ↑ and ↓ between choices, and Return chooses. Under **DEFAULT FOR**, ↓ enters the formats and the arrow keys move between them.
 
@@ -175,7 +176,7 @@ Run `make qa` from an interactive Mac desktop. It opens test windows, moves the 
 
 The end-to-end suite loads the viewer QML and exercises controls against temporary files and a separate test database. It covers browsing, grid navigation, playback, favorites across viewer restarts, JPEG rotation, Trash confirmation, file replacement, damaged images and empty folders. Its 10,000 small JPEGs have distinct numbered comments and identical pixels. This checks large folder navigation. Use a real photo library to assess full-resolution decoding performance.
 
-Replace `release` with `debug` for a debug build. Run `cmake --build --preset release --target ShotView_qmllint` for QML linting. The test suite uses temporary files, Qt test storage and a local socket. Offscreen tests cover navigation, zoom, file handling and image formats, including a synthetic DNG. Set `SHOTVIEW_CAPTURE=1` for fit and zoom captures or `SHOTVIEW_BENCHMARK=1` for 30 warm opens and 100 cached transitions when running `ctest --preset release -V -R viewer`. The offscreen benchmark includes rendering and excludes monitor scanout.
+Replace `release` with `debug` for a debug build. Run `cmake --build --preset release --target ShotView_qmllint` for QML linting. The test suite uses temporary files, Qt test storage and a local socket. Offscreen tests cover navigation, zoom, file handling and image formats, including a synthetic DNG, and the region names. `scripts/regions.py` writes their table, `assets/map/regions.bin`, from Natural Earth’s public domain data; its first lines say how. Set `SHOTVIEW_CAPTURE=1` for fit and zoom captures or `SHOTVIEW_BENCHMARK=1` for 30 warm opens and 100 cached transitions when running `ctest --preset release -V -R viewer`. The offscreen benchmark includes rendering and excludes monitor scanout.
 
 Stage local dependencies with `cmake --install build/release --prefix build/stage`. Verify the resulting build on a clean target machine before sharing. Distribution, signing, licensing and update delivery are deferred.
 

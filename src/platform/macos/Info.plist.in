@@ -22,7 +22,15 @@
     <string>public.app-category.photography</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSDesktopFolderUsageDescription</key>
+    <string>This lets you see the other photos in the folder.</string>
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>This lets you see the other photos in the folder.</string>
     <key>NSDownloadsFolderUsageDescription</key>
+    <string>This lets you see the other photos in the folder.</string>
+    <key>NSRemovableVolumesUsageDescription</key>
+    <string>This lets you see the other photos in the folder.</string>
+    <key>NSNetworkVolumesUsageDescription</key>
     <string>This lets you see the other photos in the folder.</string>
     <key>CFBundleDocumentTypes</key>
     <array>

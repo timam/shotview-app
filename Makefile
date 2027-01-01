@@ -11,7 +11,7 @@ ifneq ($(OS),Windows_NT)
 install:
 	@test "$$(uname -s)" = Darwin || { echo "This installer requires macOS."; exit 1; }
 	@{ cmake --preset release && cmake --build --preset release --target ShotView && \
-		sh scripts/macos/quit.sh && SANDBOX=1 sh scripts/macos/bundle.sh; } || \
+		sh scripts/macos/quit.sh && sh scripts/macos/bundle.sh; } || \
 		{ echo "FAILED: ShotView was not installed. See the error above."; exit 1; }
 	@sh scripts/macos/reset.sh || \
 		{ echo "FAILED: ShotView was installed, but its old data was not cleared."; exit 1; }

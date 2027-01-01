@@ -6,7 +6,6 @@ target_sources(shotviewcore PRIVATE
     src/platform/motion.h
     src/platform/reveal.h
     src/platform/share.h
-    src/platform/folderaccess.h
 )
 if(APPLE)
     target_sources(shotviewcore PRIVATE
@@ -14,7 +13,6 @@ if(APPLE)
         src/platform/macos/hdr.mm src/platform/macos/hdr.h
         src/platform/macos/reveal.mm
         src/platform/macos/share.mm
-        src/platform/macos/folderaccess.mm
         src/platform/macos/defaultviewer.mm src/platform/macos/defaultviewer.h
         src/platform/macos/openin.mm src/platform/macos/openin.h
         src/platform/macos/finderguide.mm src/platform/macos/finderguide.h

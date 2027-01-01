@@ -1,6 +1,6 @@
 #include "app/viewersession.h"
+#include "map/placemap.h"
 #include "platform/desktop.h"
-#include "platform/folderaccess.h"
 #include "platform/singleinstance.h"
 #ifdef Q_OS_MACOS
 #include "platform/macos/defaultviewer.h"
@@ -48,6 +48,7 @@ int main(int argc, char **argv)
 #endif
     app.setOrganizationName("SyncShot");
     app.setApplicationName("ShotView");
+    app.setApplicationVersion(SHOTVIEW_VERSION);
 
     QCommandLineParser parser;
     parser.addHelpOption();
@@ -72,7 +73,8 @@ int main(int argc, char **argv)
     }
 
     ViewerSession session;
-    QVariantMap properties{{"session", QVariant::fromValue(&session)}};
+    PlaceMap placeMap;
+    QVariantMap properties{{"session", QVariant::fromValue(&session)}, {"placeMap", QVariant::fromValue(&placeMap)}};
 #ifdef Q_OS_MACOS
     DefaultViewer defaultViewer;
     properties.insert("defaultViewer", QVariant::fromValue(&defaultViewer));
@@ -84,6 +86,7 @@ int main(int argc, char **argv)
     QQmlApplicationEngine engine;
     engine.addImageProvider("photos", session.imageProvider());
     engine.addImageProvider("thumbnails", session.thumbnailProvider());
+    engine.addImageProvider("map", placeMap.imageProvider());
 #ifdef Q_OS_MACOS
     engine.addImageProvider("apps", new AppIconProvider);
 #endif
@@ -95,11 +98,6 @@ int main(int argc, char **argv)
 
     Desktop desktop(*window);
     QObject::connect(&session, &ViewerSession::closeRequested, window, &QWindow::close);
-#ifdef Q_OS_MACOS
-    QObject::connect(&session, &ViewerSession::folderAccessRequested, window, [&session, window](const QString &folder) {
-        chooseFolderAccess(window, folder, [&session](const QUrl &allowed) { session.allowFolder(allowed); });
-    });
-#endif
     QObject::connect(&app, &QGuiApplication::applicationStateChanged, &session,
                      [&session](Qt::ApplicationState state) {
                          session.setActive(state == Qt::ApplicationActive);

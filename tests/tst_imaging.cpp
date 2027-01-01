@@ -1,4 +1,5 @@
 #include "models/photoprovider.h"
+#include "imaging/cameras.h"
 #include "imaging/imaging.h"
 #include "imaging/photoinfo.h"
 #include "models/album.h"
@@ -12,6 +13,8 @@
 #include <QImageReader>
 #include <QImageWriter>
 #include <QOperatingSystemVersion>
+#include <QProcess>
+#include <QRegularExpression>
 #include <qfloat16.h>
 #include <QTemporaryDir>
 #include <QScopeGuard>
@@ -146,7 +149,7 @@ private slots:
             QVERIFY2(!image.isNull(), qPrintable(error));
             QVERIFY(image.width() <= 128 && image.height() <= 128);
             QVERIFY(image.colorSpace().isValid());
-            QVERIFY(Imaging::details(path).contains(name));
+            QVERIFY(Imaging::details(path).text.contains(name));
         }
     }
 
@@ -165,7 +168,7 @@ private slots:
         QCOMPARE(original, QSize(2, 2));
         QCOMPARE(image.size(), QSize(1, 1));
         QVERIFY(image.colorSpace().isValid());
-        QVERIFY(Imaging::details(file.fileName()).contains("test.hdr"));
+        QVERIFY(Imaging::details(file.fileName()).text.contains("test.hdr"));
     }
 
     void lightAboveWhite()
@@ -315,20 +318,381 @@ private slots:
         QVERIFY(file.seek(0));
         QCOMPARE(file.write(jpeg), jpeg.size());
         file.close();
-        const auto details = Imaging::details(path);
-        QVERIFY(details.contains("Camera  QT6"));
+        const auto info = Imaging::details(path);
+        const auto details = info.text;
+        QCOMPARE(info.make, "QT6");
+        QVERIFY(details.contains("Maker  QT6") && !details.contains("Camera  "));
         // Without a date from the camera, the file's own date stands in.
         QVERIFY(details.contains("Modified  ") && !details.contains("Taken  "));
-        QCOMPARE(Imaging::cameraText("Canon", "Canon EOS R5"), "Canon EOS R5");
-        QCOMPARE(Imaging::cameraText("SONY", "ILCE-7M4"), "SONY ILCE-7M4");
         QCOMPARE(Imaging::exifDateText("0000:00:00 00:00:00"), QString());
         QVERIFY(Imaging::exifDateText("2026:08:24 19:42:05").startsWith("24 "));
     }
 
+    void pixels_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QByteArray>("bytes");
+        QTest::addColumn<QSize>("size");
+        // A raw photo behind a small picture, as in most raw files, from a camera held upright.
+        const auto raw = [](QSize crop, QSize size = {512, 256}) {
+            auto bytes = grayDng(size, 6, crop);
+            const auto number = [](quint32 value) {
+                QByteArray four(4, '\0');
+                qToLittleEndian(value, four.data());
+                return four;
+            };
+            const auto first = quint32(bytes.size());
+            bytes += tiffDirectory({{254, 4, 1, number(1)}, {256, 4, 1, number(32)}, {257, 4, 1, number(16)},
+                                    {258, 3, 1, number(8)}, {259, 3, 1, number(1)}, {262, 3, 1, number(1)},
+                                    {273, 4, 1, number(512)}, {274, 3, 1, number(6)}, {277, 3, 1, number(1)},
+                                    {278, 4, 1, number(16)}, {279, 4, 1, number(512)}, {330, 4, 1, number(8)},
+                                    {50706, 1, 4, number(0x401)}},
+                                   first, QDataStream::LittleEndian);
+            qToLittleEndian(first, bytes.data() + 4);
+            return bytes;
+        };
+        QTest::newRow("raw") << "a.dng" << raw({}) << QSize(256, 512);
+        // Without the border that only the decoders keep.
+        QTest::newRow("raw with a border") << "a.dng" << raw({504, 252}) << QSize(252, 504);
+        // Apple doesn't read one this small, so LibRaw's crop stands, as odd as it is.
+        auto odd = grayDng({240, 120}, 6, {235, 117});
+        const auto name = odd.indexOf(QByteArray::fromHex("14c60200")); // Makes room for DefaultCropOrigin.
+        for (int at = name; const quint32 value : {50719u | 4 << 16, 2u, 488u}) {
+            qToLittleEndian(value, odd.data() + at);
+            at += 4;
+        }
+        qToLittleEndian(quint64(0), odd.data() + 488);
+        QTest::newRow("odd border") << "a.dng" << odd << QSize(117, 235);
+        // The sensor's data and directory are gone, and the small picture isn't the photo.
+        auto cut = raw({}, {240, 120});
+        const auto first = qFromLittleEndian<quint32>(cut.constData() + 4);
+        qToLittleEndian(quint32(cut.size() + 1000), cut.data() + first + 2 + 12 * 11 + 8);
+        QTest::newRow("cut-off raw") << "a.nef" << cut << QSize();
+        auto jpeg = plainJpeg({48, 32}, Qt::red);
+        jpeg.insert(2, QByteArray::fromHex("ffe1002245786966000049492a0008000000"
+                                           "0100120103000100000006000000" "00000000"));
+        QTest::newRow("upright jpeg") << "a.jpg" << jpeg << QSize(32, 48);
+        QTest::newRow("small heic") << "a.heic" << heicPhoto() << QSize(128, 128);
+#ifdef Q_OS_MACOS
+        // Converted below.
+        for (const auto *type : {"heic", "tiff", "avif", "exr"})
+            QTest::newRow(type) << QString("a.") + type << jpeg << QSize();
+#endif
+    }
+
+    void pixels()
+    {
+        QFETCH(QString, name);
+        QFETCH(QByteArray, bytes);
+        QFETCH(QSize, size);
+        QTemporaryDir dir;
+        const auto path = dir.filePath(name);
+        const bool convert = bytes.startsWith("\xff\xd8") && !name.endsWith(".jpg");
+        QFile file(convert ? dir.filePath("source.jpg") : path);
+        QVERIFY(file.open(QFile::WriteOnly));
+        QCOMPARE(file.write(bytes), bytes.size());
+        file.close();
+        if (convert) {
+            const auto type = QString(QTest::currentDataTag()).replace("exr", "com.ilm.openexr-image");
+            QCOMPARE(QProcess::execute("/usr/bin/sips", {"-s", "format", type, file.fileName(), "--out", path}), 0);
+            QVERIFY(!Imaging::load(path, {20, 20}, nullptr, &size).isNull()); // As it stands on screen.
+            QVERIFY(!size.isEmpty());
+        }
+        const auto line = Imaging::details(path).text.split('\n').filter("Pixels  ").join("");
+        QCOMPARE(line, size.isEmpty() ? QString() : QString("Pixels  %1 × %2").arg(size.width()).arg(size.height()));
+    }
+
+    void detailsKeepTheirLines()
+    {
+        QTemporaryDir dir;
+#ifdef Q_OS_WIN
+        const QString name = "plain.jpg"; // Windows has no line breaks in names.
+#else
+        const QString name = "evil\nCamera  Leica\rM11\u2028x.jpg";
+#endif
+        QFile file(dir.filePath(name));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QVERIFY(file.write(exifJpeg({}, "", {}, "", "Canon\nLens  Made up", "Canon EOS R5\nGPS  1.0000 N, 1.0000 E")) > 0);
+        file.close();
+        const auto details = Imaging::details(file.fileName());
+        // No value of the file can add a line that looks like another one.
+        const auto lines = details.text.split('\n');
+        QCOMPARE(lines.first(), QString(name).replace(QRegularExpression("[\\n\\r\\x{2028}]"), " "));
+        QCOMPARE(lines.filter(QRegularExpression("^Camera  ")).size(), 1);
+        QVERIFY2(lines.filter(QRegularExpression("^(Lens|GPS)  ")).isEmpty(), qPrintable(details.text));
+        QVERIFY(!details.make.contains('\n') && !details.model.contains('\n'));
+    }
+
+    void placeFromFile_data()
+    {
+        QTest::addColumn<GpsAngle>("latitude");
+        QTest::addColumn<QByteArray>("latitudeRef");
+        QTest::addColumn<GpsAngle>("longitude");
+        QTest::addColumn<QByteArray>("longitudeRef");
+        QTest::addColumn<QPointF>("place");
+        QTest::addColumn<QString>("line");
+        const GpsAngle north{{57, 1}, {37, 1}, {4152, 100}}, west{{6, 1}, {17, 1}, {258, 10}};
+        const GpsAngle none, zero{{0, 1}, {0, 1}, {0, 1}};
+        const QByteArray n("N"), s("S"), e("E"), w("W");
+        QTest::newRow("north west") << north << n << west << w << QPointF(-6.2905, 57.6282)
+                                    << "GPS  57.6282 N, 6.2905 W";
+        QTest::newRow("south east") << north << s << west << e << QPointF(6.2905, -57.6282)
+                                    << "GPS  57.6282 S, 6.2905 E";
+        QTest::newRow("equator") << zero << n << west << w << QPointF(-6.2905, 0)
+                                 << "GPS  0.0000 N, 6.2905 W";
+        const auto row = [&](const char *name, const GpsAngle &latitude, const GpsAngle &longitude) {
+            QTest::newRow(name) << latitude << n << longitude << w << QPointF() << QString();
+        };
+        QTest::newRow("little-endian") << north << n << west << w << QPointF(-6.2905, 57.6282)
+                                       << "GPS  57.6282 N, 6.2905 W";
+        row("zeros", zero, zero);
+        row("latitude 91", {{91, 1}, {0, 1}, {0, 1}}, west);
+        row("longitude 181", north, {{181, 1}, {0, 1}, {0, 1}});
+        row("zero denominator", {{57, 1}, {37, 0}, {4152, 100}}, west);
+        row("zero over zero", north, {{0, 0}, {0, 0}, {0, 0}});
+        row("two parts", {{57, 1}, {37, 1}}, west);
+        row("latitude only", north, none);
+        row("longitude only", none, west);
+    }
+
+    void placeFromFile()
+    {
+        QFETCH(GpsAngle, latitude);
+        QFETCH(QByteArray, latitudeRef);
+        QFETCH(GpsAngle, longitude);
+        QFETCH(QByteArray, longitudeRef);
+        QFETCH(QPointF, place);
+        QFETCH(QString, line);
+        QTemporaryDir dir;
+        QFile file(dir.filePath("place.jpg"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        const auto order = QByteArrayView(QTest::currentDataTag()) == "little-endian"
+            ? QDataStream::LittleEndian : QDataStream::BigEndian;
+        const auto jpeg = exifJpeg(latitude, latitudeRef.constData(), longitude,
+                                   longitudeRef.constData(), "NIKON CORPORATION ", "NIKON Z 6  ", order);
+        QCOMPARE(file.write(jpeg), jpeg.size());
+        file.close();
+        const auto details = Imaging::details(file.fileName());
+        QCOMPARE(details.make, "NIKON CORPORATION");
+        QCOMPARE(details.model, "NIKON Z 6");
+        QVERIFY2(details.text.contains("\nMaker  Nikon\nCamera  NIKON Z 6"), qPrintable(details.text));
+        if (line.isEmpty()) {
+            QVERIFY2(details.place.isNull() && !details.text.contains("GPS"), qPrintable(details.text));
+            return;
+        }
+        QVERIFY2(qAbs(details.place.x() - place.x()) < 0.0001 && qAbs(details.place.y() - place.y()) < 0.0001,
+                 qPrintable(details.text));
+        QVERIFY2(details.text.endsWith(line), qPrintable(details.text));
+    }
+
+#ifdef Q_OS_MACOS
+    // HEIC names its EXIF in a table of items, well before the EXIF itself.
+    void placeInHeic()
+    {
+        QTemporaryDir dir;
+        const auto jpegPath = dir.filePath("place.jpg"), path = dir.filePath("place.heic");
+        QFile jpeg(jpegPath);
+        QVERIFY(jpeg.open(QFile::WriteOnly));
+        QVERIFY(jpeg.write(exifJpeg({{57, 1}, {37, 1}, {0, 1}}, "N", {{6, 1}, {0, 1}, {0, 1}}, "W")) > 0);
+        jpeg.close();
+        QCOMPARE(QProcess::execute("/usr/bin/sips", {"-s", "format", "heic", jpegPath, "--out", path}), 0);
+        QVERIFY(!Imaging::details(path).place.isNull());
+        // Converting rewrites a broken fraction, so break the 37 minutes in the HEIC itself.
+        QFile file(path);
+        QVERIFY(file.open(QFile::ReadWrite));
+        auto bytes = file.readAll();
+        const auto minutes = bytes.indexOf(QByteArray::fromHex("0000002500000001"));
+        QVERIFY(minutes > 0);
+        bytes[minutes + 7] = 0;
+        QVERIFY(file.seek(0));
+        QCOMPARE(file.write(bytes), bytes.size());
+        file.close();
+        const auto details = Imaging::details(path);
+        QVERIFY2(details.place.isNull(), qPrintable(details.text));
+    }
+#endif
+
+    void drawingsHaveTheirOwnCamera()
+    {
+        // The file name alone must find each drawing, also those added later.
+        int count = 0;
+        const QDir root(":/cameras");
+        for (const auto &maker : root.entryList(QDir::Dirs))
+            for (const auto &file : QDir(root.filePath(maker)).entryList({"*.svg"})) {
+                const QString drawing = maker + '/' + file.chopped(4);
+                QCOMPARE(Imaging::findCamera(maker, file.chopped(4)).drawing, drawing);
+                ++count;
+            }
+        QVERIFY(count >= 286);
+
+        QFile names(":/cameras/names.tsv");
+        QVERIFY(names.open(QIODevice::ReadOnly));
+        for (const auto &line : names.readAll().trimmed().split('\n')) {
+            const auto row = QString::fromUtf8(line).split('\t');
+            QCOMPARE(row.size(), 2);
+            QVERIFY2(QFile::exists(":/cameras/" + row[0] + ".svg"), line);
+            const auto found = Imaging::findCamera(row[0].section('/', 0, 0), row[1]).drawing;
+            // Unless the camera has got a drawing of its own name since.
+            const auto letters = [](QString name) { return name.toLower().remove(QRegularExpression("[^a-z0-9]")); };
+            QVERIFY2(found == row[0] || letters(found).endsWith(letters(row[1])), qPrintable(line + " found " + found));
+        }
+    }
+
+    void cameraArt()
+    {
+        // Every drawing in the folder, also those added later.
+        int files = 0, drawn = 0;
+        const QDir folder(SAMPLE_DIR "/../../assets/cameras");
+        for (const auto &maker : folder.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+            files += QDir(folder.filePath(maker)).entryList({"*.svg"}).size();
+        const QDir root(":/cameras");
+        for (const auto &maker : root.entryList(QDir::Dirs))
+            for (const auto &file : QDir(root.filePath(maker)).entryList({"*.svg"})) {
+                const auto art = Imaging::cameraArt(maker + '/' + file.chopped(4));
+                QVERIFY2(!art.lines[0].isEmpty() && !art.lines[1].isEmpty() && !art.lines[2].isEmpty(),
+                         qPrintable(file));
+                QVERIFY2(QRectF(0, 0, 202, 153).contains(art.bounds) && art.bounds.width() > 100,
+                         qPrintable(file));
+                ++drawn;
+            }
+        QVERIFY(files > 0);
+        QCOMPARE(drawn, files);
+        QVERIFY(Imaging::cameraArt("sony/none").bounds.isNull());
+        QVERIFY(Imaging::cameraArt({}).lines[0].isEmpty());
+    }
+
+    void cameraArtShapes_data()
+    {
+        QTest::addColumn<QByteArray>("shapes");
+        QTest::addColumn<QRectF>("bounds"); // Null when nothing may be drawn.
+        const auto group = [](const char *shape) {
+            return QByteArray("<g stroke-width=\"2\">") + shape + "</g>";
+        };
+        QTest::newRow("circle") << group("<circle cx=\"50\" cy=\"40\" r=\"10\"/>") << QRectF(40, 30, 20, 20);
+        QTest::newRow("empty path")
+            << group("<path d=\"\"/><circle cx=\"50\" cy=\"40\" r=\"10\"/>") << QRectF(40, 30, 20, 20);
+        QTest::newRow("turned ellipse")
+            << group("<ellipse cx=\"50\" cy=\"40\" rx=\"20\" ry=\"5\" transform=\"rotate(90 40 40)\"/>")
+            << QRectF(35, 30, 10, 40);
+        QTest::newRow("turned circle")
+            << group("<circle cx=\"50\" cy=\"40\" r=\"10\" transform=\"rotate(90 40 40)\"/>") << QRectF(30, 40, 20, 20);
+        const auto nothing = [&](const char *name, const char *shape) {
+            QTest::newRow(name) << group("<path d=\"M1 1 L9 9\"/>") + group(shape) << QRectF();
+        };
+        nothing("unknown element", "<rect width=\"4\" height=\"4\"/>");
+        nothing("unknown transform", "<path d=\"M1 1 L9 9\" transform=\"scale(2)\"/>");
+        nothing("relative start", "<path d=\"m1 1 9 9\"/>");
+        nothing("not a number", "<circle cx=\"x\" cy=\"40\" r=\"10\"/>");
+        QTest::newRow("unknown width") << QByteArray("<g stroke-width=\"3\"><path d=\"M1 1 L9 9\"/></g>")
+                                       << QRectF();
+        QTest::newRow("outside a group") << QByteArray("<path d=\"M1 1 L9 9\"/>") << QRectF();
+        QTest::newRow("cut off") << QByteArray("<g stroke-width=\"2\"><path d=\"M1 1 L9 9\"/>") << QRectF();
+    }
+
+    void cameraArtShapes()
+    {
+        QFETCH(QByteArray, shapes);
+        QFETCH(QRectF, bounds);
+        QTemporaryDir dir;
+        QFile file(dir.filePath("camera.svg"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        file.write("<svg xmlns=\"http://www.w3.org/2000/svg\">" + shapes + "</svg>");
+        file.close();
+        const auto art = Imaging::cameraArt("camera", dir.path());
+        if (bounds.isNull()) {
+            QVERIFY(art.bounds.isNull() && art.lines[0].isEmpty());
+            return;
+        }
+        QVERIFY(!art.lines[0].isEmpty() && art.lines[1].isEmpty() && art.lines[2].isEmpty());
+        for (const auto gap : {art.bounds.x() - bounds.x(), art.bounds.y() - bounds.y(),
+                               art.bounds.width() - bounds.width(), art.bounds.height() - bounds.height()})
+            QVERIFY2(qAbs(gap) < .1, qPrintable(art.lines[0]));
+    }
+
+    void findsCamera_data()
+    {
+        QTest::addColumn<QString>("make");
+        QTest::addColumn<QString>("model");
+        QTest::addColumn<QString>("drawing");
+        QTest::addColumn<QString>("shown");
+        const auto row = [](const char *make, const char *model, const char *drawing,
+                            const char *shown) {
+            QTest::newRow(model) << make << model << drawing << shown;
+        };
+        row("SONY", "ILCE-7M4", "sony/a7-iv", "Sony|A7 IV");
+        row("SONY", "ILCE-7", "sony/alpha-7", "Sony|A7");
+        row("SONY", "ILCE-7RM5", "sony/a7r-v", "Sony|A7R V");
+        row("SONY", "ILCE-6700", "sony/a6700", "Sony|A6700");
+        row("SONY", "DSC-RX100M7", "sony/cyber-shot-dsc-rx100-vii", "Sony|RX100 VII");
+        row("SONY", "ZV-E10M2", "sony/zv-e10-ii", "Sony|ZV-E10 II");
+        row("SONY", "ILME-FX30", "sony/fx30", "Sony|FX30");
+        row("NIKON CORPORATION", "NIKON Z 9", "nikon/z9", "Nikon|Z9");
+        row("NIKON CORPORATION", "NIKON Z 6_2", "nikon/z6-ii", "Nikon|Z6 II");
+        row("NIKON CORPORATION", "NIKON Z6_3", "nikon/z6-iii", "Nikon|Z6 III");
+        row("NIKON CORPORATION", "NIKON Z f", "nikon/zf", "Nikon|Zf");
+        row("NIKON CORPORATION", "NIKON Z fc", "nikon/z-fc", "Nikon|Z fc");
+        row("NIKON CORPORATION", "NIKON D850", "nikon/d850", "Nikon|D850");
+        row("Canon", "Canon EOS R5m2", "canon/eos-r5-mark-ii", "Canon|EOS R5 Mark II");
+        row("Canon", "Canon EOS R5", "canon/eos-r5", "Canon|EOS R5");
+        row("Canon", "Canon EOS M6 Mark II", "canon/eos-m6-mark-ii", "Canon|EOS M6 Mark II");
+        row("Canon", "Canon EOS Kiss X80", "canon/eos-1300d", "Canon|EOS Kiss X80");
+        row("FUJIFILM", "X-T30 II", "fujifilm/x-t30-ii", "Fujifilm|X-T30 II");
+        row("FUJIFILM", "X100VI", "fujifilm/x100vi", "Fujifilm|X100VI");
+        row("Panasonic", "DC-S5M2X", "panasonic/lumix-dc-s5-iix", "Panasonic|S5 IIX");
+        row("OLYMPUS CORPORATION", "E-M1MarkIII", "olympus/om-d-e-m1-mark-iii",
+            "Olympus|E-M1 Mark III");
+        row("OM Digital Solutions", "OM-1MarkII", "olympus/om-system-om-1-mark-ii",
+            "OM System|OM-1 Mark II");
+        row("RICOH IMAGING COMPANY, LTD.", "PENTAX K-3 Mark III", "pentax/k-3-mark-iii",
+            "Pentax|K-3 Mark III");
+        row("RICOH IMAGING COMPANY, LTD.", "RICOH GR IIIx", "ricoh/gr-iiix", "Ricoh|GR IIIx");
+        row("LEICA CAMERA AG", "LEICA Q3", "leica/q3", "Leica|Q3");
+        row("Panasonic", "DC-S9", "panasonic/lumix-s9", "Panasonic|S9");
+        // Never a similar camera's drawing.
+        row("Panasonic", "DMC-S5", "", "Panasonic|S5");
+        row("SONY", "ILCE-QX1", "", "Sony|QX1");
+        row("SONY", "ILCA-99M2", "", "Sony|A99 II");
+        row("SONY", "ILCE-7M9", "", "Sony|A7 IX");
+        row("Canon", "Canon EOS R5 X", "", "Canon|EOS R5 X");
+        row("Apple", "iPhone 16 Pro", "", "|iPhone 16 Pro");
+        row("SONY", "", "", "|");
+    }
+    void findsCamera()
+    {
+        QFETCH(QString, make);
+        QFETCH(QString, model);
+        const auto camera = Imaging::findCamera(make, model);
+        QTEST(camera.drawing, "drawing");
+        QTEST(camera.maker + '|' + camera.name, "shown");
+    }
+
+    void makerName_data()
+    {
+        QTest::addColumn<QString>("make");
+        QTest::addColumn<QString>("name");
+        QTest::newRow("Nikon") << "NIKON CORPORATION" << "Nikon";
+        QTest::newRow("Sony") << "SONY" << "Sony";
+        QTest::newRow("Olympus") << "OLYMPUS IMAGING CORP." << "Olympus";
+        QTest::newRow("Leica") << "LEICA CAMERA AG" << "Leica";
+        QTest::newRow("Apple") << "Apple" << "";
+        QTest::newRow("unknown") << "Hasselblad" << "Hasselblad";
+        QTest::newRow("none") << "" << "";
+    }
+
+    void makerName()
+    {
+        QFETCH(QString, make);
+        QFETCH(QString, name);
+        QCOMPARE(Imaging::makerName(make), name);
+    }
+
     void rawMetadata()
     {
-        const auto details = Imaging::details(QStringLiteral(GPR_SAMPLE_DIR "/HERO7/GOPR9231.GPR"));
-        for (auto label : {"Taken  ", "Camera  GoPro", "ISO  ", "Aperture  ƒ/", "Shutter  1/"})
+        const auto info = Imaging::details(QStringLiteral(GPR_SAMPLE_DIR "/HERO7/GOPR9231.GPR"));
+        const auto details = info.text;
+        QCOMPARE(info.make, "GoPro");
+        QVERIFY(!info.model.isEmpty());
+        for (auto label : {"Taken  ", "Maker  GoPro", "Camera  ", "ISO  ", "Aperture  ƒ/", "Shutter  1/"})
             QVERIFY2(details.contains(label), qPrintable(details));
     }
 
@@ -475,6 +839,17 @@ private slots:
         QVERIFY(!Imaging::covers({1620, 1080}, {3456, 3456}, {5472, 3648}));
         QVERIFY(!Imaging::covers({1920, 1080}, {3456, 3456}, {1920, 1280}));
         QVERIFY(!Imaging::covers({}, {3456, 3456}, {5472, 3648}));
+    }
+
+    void wholePhotoSize()
+    {
+        QVERIFY(Imaging::isWhole({8192, 5464}, {8191, 5463})); // Canon EOS R5
+        QVERIFY(Imaging::isWhole({6000, 4000}, {6024, 4024}));
+        QVERIFY(!Imaging::isWhole({60000, 40000}, {6000, 4000}));
+        QVERIFY(!Imaging::isWhole({6100, 4066}, {6000, 4000}));
+        QVERIFY(!Imaging::isWhole({1620, 1080}, {6000, 4000}));
+        QVERIFY(!Imaging::isWhole({4000, 6000}, {6000, 4000}));
+        QVERIFY(!Imaging::isWhole({}, {6000, 4000}));
     }
 
     void sensorDataComplete()
@@ -686,7 +1061,7 @@ private slots:
         QVERIFY2(!full.isNull(), qPrintable(error));
         QCOMPARE(full.size(), size);
         QVERIFY(full.colorSpace().isValid());
-        QVERIFY(!Imaging::details(path).isEmpty());
+        QVERIFY(!Imaging::details(path).text.isEmpty());
     }
 
     void truncatedGoPro()
@@ -715,8 +1090,8 @@ private slots:
         QVERIFY(file.open(QFile::WriteOnly));
         QCOMPARE(file.write("invalid"), 7);
         file.close();
-        QVERIFY(Imaging::details(path).contains("invalid.jpg"));
-        QCOMPARE(Imaging::details(dir.filePath("gone.jpg")), "gone.jpg");
+        QVERIFY(Imaging::details(path).text.contains("invalid.jpg"));
+        QCOMPARE(Imaging::details(dir.filePath("gone.jpg")).text, "gone.jpg");
         QString error;
         QVERIFY(Imaging::load(path, {}, &error).isNull());
         QVERIFY(!error.isEmpty());

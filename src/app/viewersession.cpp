@@ -1,6 +1,7 @@
 #include "viewersession.h"
+#include "imaging/cameras.h"
+#include "map/regions.h"
 #include "platform/fileversion.h"
-#include "platform/folderaccess.h"
 #include "platform/motion.h"
 #include "platform/trash.h"
 #include "platform/reveal.h"
@@ -17,6 +18,7 @@
 #include <QtConcurrentRun>
 #include <algorithm>
 #ifdef Q_OS_MACOS
+#include <dirent.h>
 #include <mach/mach.h>
 #elif defined(Q_OS_WIN)
 #include <qt_windows.h>
@@ -94,6 +96,25 @@ DecodedPhoto decode(const Photo &photo, QSize bounds, const QColorSpace &target,
     result.image = displayImage(std::move(result.image), target);
     return result;
 }
+
+struct About {
+    Imaging::Details details;
+    QString region;
+    QVariantMap camera;
+};
+
+About about(const QString &path)
+{
+    const auto details = Imaging::details(path);
+    const auto camera = Imaging::findCamera(details.make, details.model);
+    const auto art = Imaging::cameraArt(camera.drawing);
+    const auto lines = art.bounds.isNull() ? QStringList()
+                                           : QStringList(art.lines.begin(), art.lines.end());
+    // Zero and zero is no place.
+    const auto region = details.place.isNull() ? Region() : regionAt(details.place);
+    return {details, region.land.isEmpty() ? region.sea : region.land,
+            {{"maker", camera.maker}, {"name", camera.name}, {"bounds", art.bounds}, {"lines", lines}}};
+}
 }
 
 ViewerSession::ViewerSession()
@@ -118,6 +139,7 @@ ViewerSession::ViewerSession()
     m_dim = qBound(0, m_settings.value("dim", 86).toInt(), 100);
     m_hideControlsAfter = validIdleSeconds(m_settings.value("hideControlsAfter", 2).toInt());
     m_filmstripOnOpen = m_settings.value("filmstripOnOpen", true).toBool();
+    m_maps = m_settings.value("maps", true).toBool();
     m_photoOpened = m_settings.value("photoOpened", false).toBool();
     connect(&m_timer, &QTimer::timeout, this, &ViewerSession::advance);
     connect(&m_animation, &Imaging::Animation::frameReady, this, &ViewerSession::showFrame);
@@ -206,40 +228,13 @@ void ViewerSession::clearRecentFolders()
     emit recentFoldersChanged();
 }
 
-void ViewerSession::allowFolder(const QUrl &url)
-{
-    m_folderPending = false;
-    if (url.isLocalFile()) {
-        claimFolderAccess(QDir(url.toLocalFile()).absolutePath(), true);
-        clearError();
-        scan();
-    }
-    emit stateChanged();
-}
-
-void ViewerSession::offerFolderAccess()
-{
-    fail(tr("Allow access to this folder to see its other photos"), tr("Allow"), [this] { askForFolder(); });
-}
-
-void ViewerSession::askForFolder()
-{
-    if (!m_folderDenied || m_folderPending)
-        return;
-    m_folderPending = m_folderAsked = true;
-    emit stateChanged();
-    emit folderAccessRequested(m_folder);
-}
-
 void ViewerSession::openFolder(const QUrl &url)
 {
-    // The macOS folder window adds a slash at the end. Without this, the permission wouldn't match m_folder.
-    claimFolderAccess(QDir::cleanPath(url.toLocalFile()), true);
     if (!url.isLocalFile() || !QFileInfo(url.toLocalFile()).isDir())
         return fail(tr("Couldn’t open that folder"));
     m_timer.stop();
     emit viewerRequested();
-    m_onlyStars = m_folderDenied = false;
+    m_onlyStars = m_starsShown = false;
     m_folder = QDir(url.toLocalFile()).absolutePath();
     rememberFolder();
     resetAlbum({}, -1);
@@ -257,13 +252,24 @@ void ViewerSession::openPath(const QString &file)
         return fail(tr("This file type isn’t supported"));
     m_timer.stop();
     emit viewerRequested();
-    m_onlyStars = m_folderDenied = false;
-    m_folder = info.absolutePath();
-    m_opened = info;
+    Photo photo(info.absoluteFilePath());
+    const auto known = std::ranges::find(m_photos, photo.path, &Photo::path);
+    if (!m_onlyStars && m_folder == info.absolutePath() && known != m_photos.end()) {
+        // The filmstrip already shows this folder, so only the photo changes.
+        photo.alternate = known->alternate;
+        const int row = int(known - m_photos.begin());
+        auto photos = m_photos;
+        photos[row] = photo;
+        resetAlbum(std::move(photos), row);
+    } else {
+        m_onlyStars = m_starsShown = false;
+        m_folder = info.absolutePath();
+        m_folderPending = true;
+        resetAlbum({photo}, 0);
+    }
     if (info.isFile())
         rememberFolder();
-    resetAlbum({Photo(info.absoluteFilePath())}, 0);
-    scan();
+    scan(false, photo.path);
 }
 
 void ViewerSession::resetAlbum(QList<Photo> photos, int target)
@@ -279,17 +285,16 @@ void ViewerSession::resetAlbum(QList<Photo> photos, int target)
     load();
 }
 
-void ViewerSession::scan(bool restoring)
+void ViewerSession::scan(bool restoring, const QString &opened, const std::function<void()> &say)
 {
     const auto request = ++m_scan;
     if (m_folder.isEmpty())
         return;
-    m_folderPending = sandboxed() && count() < 2;
     ++m_scansRunning;
     emit stateChanged();
     struct Scan {
-        bool allowed;
         bool asked;
+        bool readable;
         QList<Photo> photos;
     };
     // Off the GUI thread, because macOS may ask about the folder before it answers.
@@ -297,30 +302,25 @@ void ViewerSession::scan(bool restoring)
                              favorites = m_stars.paths] {
         QElapsedTimer timer;
         timer.start();
-        const bool allowed = claimFolderAccess(folder);
+#ifdef Q_OS_MACOS
+        // macOS asks about the folder here, apart from the time it takes to read a large one.
+        DIR *directory = opendir(QFile::encodeName(folder).constData());
+        const bool readable = directory && closedir(directory) == 0;
+#else
+        const bool readable = QDir(folder).isReadable();
+#endif
         // macOS doesn't report its question, but only a person takes this long to answer.
         const bool asked = timer.elapsed() > 500;
-        return Scan{allowed, asked, allowed ? scanFolder(folder, sort, group, stars, favorites) : QList<Photo>()};
-    }).then(this, [this, request, restoring](Scan result) {
+        return Scan{asked, readable, scanFolder(folder, sort, group, stars, favorites)};
+    }).then(this, [this, request, restoring, opened, say, stars = m_onlyStars](Scan result) {
             --m_scansRunning;
             m_folderAsked |= result.asked;
             if (request != m_scan) {
                 emit stateChanged();
                 return;
             }
-            const bool reveal = sandboxed() && result.allowed && (m_folderDenied || result.asked);
             m_folderPending = false;
-            m_folderDenied = !result.allowed && !restoring;
-            const auto announce = qScopeGuard([this, reveal] {
-                emit stateChanged();
-                if (reveal && count() > 1)
-                    emit folderRevealed();
-            });
-            if (!result.allowed) {
-                if (restoring)
-                    m_folder.clear();
-                return;
-            }
+            const auto announce = qScopeGuard([this] { emit stateChanged(); });
             auto photos = std::move(result.photos);
             if (restoring) {
                 if (photos.isEmpty()) {
@@ -329,6 +329,13 @@ void ViewerSession::scan(bool restoring)
                 }
                 emit viewerRequested();
             }
+            if (!result.readable) {
+                m_onlyStars = m_starsShown;
+                if (!count() && !say)
+                    fail(tr("Couldn’t open that folder"));
+                return;
+            }
+            m_starsShown = stars;
             const auto selected = path();
             int row = -1;
             for (int i = 0; i < photos.size(); ++i) {
@@ -343,14 +350,14 @@ void ViewerSession::scan(bool restoring)
                 }
             }
             if (row == -1) {
-                if (!selected.isEmpty() && !m_onlyStars && count() == 1) {
-                    // Keep the requested file open even when sibling access is denied.
+                if (!selected.isEmpty() && !m_onlyStars && (count() == 1 || selected == opened))
                     return;
-                }
                 const int next = photos.isEmpty() ? -1 : qBound(0, m_index, int(photos.size()) - 1);
                 resetAlbum(std::move(photos), next);
                 if (!count() && !m_onlyStars)
                     fail(tr("No photos found in this folder"));
+                if (say)
+                    say();
                 return;
             }
             // A sort or filter refresh must not authorize writes to unseen replacements.
@@ -482,11 +489,17 @@ void ViewerSession::load(bool full)
         return;
     const auto photo = m_photos.at(m_index);
     // The details are ready long before the photo. Until then the last ones stand, so the text never goes blank.
-    (void)QtConcurrent::run(&m_detailsPool, Imaging::details, photo.path)
-        .then(this, [this, revision](const QString &details) {
-            if (revision != m_revision || details == m_details)
+    (void)QtConcurrent::run(&m_detailsPool, about, photo.path)
+        .then(this, [this, revision](const About &found) {
+            const auto &[details, region, camera] = found;
+            if (revision != m_revision
+                || (details.text == m_details && details.place == m_place && region == m_region
+                    && camera == m_camera))
                 return;
-            m_details = details;
+            m_details = details.text;
+            m_place = details.place;
+            m_region = region;
+            m_camera = camera;
             emit detailsChanged();
         });
     const auto key = photo.key();
@@ -760,9 +773,6 @@ void ViewerSession::save()
     case Imaging::SaveResult::Unsupported:
         return fail(tr("This photo’s rotation can’t be saved"));
     case Imaging::SaveResult::Failed:
-        // Replacing or trashing a file needs permission for the folder around it.
-        if (m_folderDenied)
-            return offerFolderAccess();
         return fail(tr("Couldn’t save the rotation"), tr("Try again"), [this] { save(); });
     }
     m_angles.remove(photo.key());
@@ -840,8 +850,6 @@ void ViewerSession::trash()
     if (!moveToTrash(current, &message, &inTrash)) {
         if (!exists)
             return fail(message);
-        if (m_folderDenied)
-            return offerFolderAccess();
         return fail(message, tr("Try again"), [this] { trash(); });
     }
     m_timer.stop();
@@ -856,15 +864,21 @@ void ViewerSession::trash()
         items.removeAt(m_index);
     const int next = qMin(m_index, int(items.size()) - 1);
     resetAlbum(std::move(items), next);
-    ++m_scan;
-    if (starFailed)
-        return fail(tr("Moved to Trash, but still in favorites"));
-    if (!canUndoTrash())
-        return;
-    if (count())
-        emit trashed();
-    else // There is no filmstrip to say it.
-        fail(tr("Moved to Trash"), tr("Undo"), [this] { undoTrash(); });
+    const auto say = [this, starFailed] {
+        if (starFailed)
+            return fail(tr("Moved to Trash, but still in favorites"));
+        if (!canUndoTrash())
+            return;
+        if (count())
+            emit trashed();
+        else // There is no filmstrip to say it.
+            fail(tr("Moved to Trash"), tr("Undo"), [this] { undoTrash(); });
+    };
+    if (m_scansRunning)
+        scan(false, {}, say); // The one under way still counts the photo.
+    else
+        ++m_scan;
+    say();
 }
 
 void ViewerSession::undoTrash()
@@ -1032,6 +1046,13 @@ void ViewerSession::setFilmstripOnOpen(bool filmstripOnOpen)
 {
     m_filmstripOnOpen = filmstripOnOpen;
     m_settings.setValue("filmstripOnOpen", m_filmstripOnOpen);
+    emit preferencesChanged();
+}
+
+void ViewerSession::setMaps(bool maps)
+{
+    m_maps = maps;
+    m_settings.setValue("maps", m_maps);
     emit preferencesChanged();
 }
 

@@ -2,14 +2,17 @@
 
 #include <QDateTime>
 #include <QLocale>
+#include <QPointF>
 #include <QSize>
 #include <QString>
 
 namespace Imaging {
 
-// Display text. Empty when the photo does not record the value.
+// Display text, and make and model as written. Empty when the photo does not record the value.
 struct PhotoInfo {
-    QString taken, camera, lens, iso, aperture, shutter, gps;
+    QString taken, make, model, lens, iso, aperture, shutter;
+    QPointF place; // (longitude, latitude), null when there is none.
+    QSize size;    // As the file writes it, turned upright. It can be another than the one on screen.
 };
 
 inline QString dateText(const QDateTime &date)
@@ -26,11 +29,30 @@ inline QString exifDateText(const QString &date)
     return dateText(QDateTime::fromString(date.trimmed(), "yyyy:MM:dd HH:mm:ss"));
 }
 
-// Many cameras repeat their make in the model, as in "Canon" and "Canon EOS R5".
-inline QString cameraText(const QString &make, const QString &model)
+// The maker as people call it. Empty for Apple, whose model names say enough.
+inline QString makerName(const QString &make)
 {
-    const auto name = model.trimmed();
-    return name.startsWith(make.trimmed(), Qt::CaseInsensitive) ? name : (make.trimmed() + ' ' + name).trimmed();
+    if (make == "NIKON CORPORATION")
+        return "Nikon";
+    if (make == "SONY")
+        return "Sony";
+    if (make == "OLYMPUS IMAGING CORP.")
+        return "Olympus";
+    if (make == "LEICA CAMERA AG")
+        return "Leica";
+    return make == "Apple" ? QString() : make;
+}
+
+// EXIF's unsigned degrees with their N, S, E or W, as (longitude, latitude). Null when out of range.
+// Cameras without a fix can write exact zeros, which is the null point too.
+inline QPointF placeAt(double latitude, const QString &latitudeRef, double longitude,
+                       const QString &longitudeRef)
+{
+    // Written so that NaN fails too.
+    if (!(latitude >= 0 && latitude <= 90 && longitude >= 0 && longitude <= 180))
+        return {};
+    return {longitudeRef.startsWith('W') ? -longitude : longitude,
+            latitudeRef.startsWith('S') ? -latitude : latitude};
 }
 
 inline QString apertureText(double fNumber)
@@ -57,6 +79,14 @@ inline bool covers(QSize picture, QSize bounds, QSize original)
     const auto expected = qint64(picture.height()) * original.width();
     return !picture.isEmpty() && longEnough(picture, bounds, original)
         && qAbs(qint64(picture.width()) * original.height() - expected) * 50 <= expected;
+}
+
+// True when a size written in a RAW is the photo's own, and not a preview's or a made-up one.
+// The decoders know the photo's size up to its border, and can miss a pixel or two.
+inline bool isWhole(QSize written, QSize decoded)
+{
+    return covers(written, decoded, decoded) && written.width() <= decoded.width() + 8
+        && written.height() <= decoded.height() + 8;
 }
 
 // False when the sensor's data runs past the end of a RAW file, or its length is unknown.

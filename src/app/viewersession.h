@@ -38,6 +38,11 @@ class ViewerSession : public QAbstractListModel
     Q_PROPERTY(QString thumbnail READ thumbnail NOTIFY pathChanged)
     Q_PROPERTY(QString imageSource READ imageSource NOTIFY frameChanged)
     Q_PROPERTY(QString details READ details NOTIFY detailsChanged)
+    Q_PROPERTY(QPointF place READ place NOTIFY detailsChanged)
+    // The province and country of the place, or the sea's name.
+    Q_PROPERTY(QString region READ region NOTIFY detailsChanged)
+    // maker, name, and the bounds and three lines of its drawing; no lines without one.
+    Q_PROPERTY(QVariantMap camera READ camera NOTIFY detailsChanged)
     Q_PROPERTY(QString error READ error NOTIFY stateChanged)
     Q_PROPERTY(QString errorAction READ errorAction NOTIFY stateChanged)
     Q_PROPERTY(QSize imageSize READ imageSize NOTIFY stateChanged)
@@ -59,13 +64,14 @@ class ViewerSession : public QAbstractListModel
     Q_PROPERTY(bool confirmTrash READ confirmTrash WRITE setConfirmTrash NOTIFY preferencesChanged)
     Q_PROPERTY(bool folderPending READ folderPending NOTIFY stateChanged)
     Q_PROPERTY(bool folderReading READ folderReading NOTIFY stateChanged)
-    Q_PROPERTY(bool folderDenied READ folderDenied NOTIFY stateChanged)
     Q_PROPERTY(bool folderAccessAsked READ folderAccessAsked NOTIFY stateChanged)
     Q_PROPERTY(bool reopenLastFolder READ reopenLastFolder WRITE setReopenLastFolder NOTIFY preferencesChanged)
     Q_PROPERTY(bool scrollChangesPhoto READ scrollChangesPhoto WRITE setScrollChangesPhoto NOTIFY preferencesChanged)
     Q_PROPERTY(int dim READ dim WRITE setDim NOTIFY preferencesChanged)
     Q_PROPERTY(int hideControlsAfter READ hideControlsAfter WRITE setHideControlsAfter NOTIFY preferencesChanged)
     Q_PROPERTY(bool filmstripOnOpen READ filmstripOnOpen WRITE setFilmstripOnOpen NOTIFY preferencesChanged)
+    // Whether the photo's information shows a map, which comes from the internet.
+    Q_PROPERTY(bool maps READ maps WRITE setMaps NOTIFY preferencesChanged)
     Q_PROPERTY(bool canUndoTrash READ canUndoTrash NOTIFY stateChanged)
     Q_PROPERTY(bool photoOpened READ photoOpened NOTIFY preferencesChanged)
     Q_PROPERTY(bool touring READ touring WRITE setTouring NOTIFY touringChanged)
@@ -94,6 +100,9 @@ public:
     Q_INVOKABLE QString thumbnailAt(int row) const;
     QString imageSource() const { return m_source; }
     QString details() const { return m_details; }
+    QPointF place() const { return m_place; }
+    QString region() const { return m_region; }
+    QVariantMap camera() const { return m_camera; }
     QString error() const { return m_error; }
     QString errorAction() const { return m_errorAction; }
     QSize imageSize() const { return m_size; }
@@ -113,12 +122,10 @@ public:
     bool shuffle() const { return m_shuffle; }
     bool loop() const { return m_loop; }
     bool confirmTrash() const { return m_confirmTrash; }
-    // True in the sandbox until the folder's other photos are known, including while macOS asks.
+    // True from opening a photo until the others in its folder are known, including while macOS asks.
     bool folderPending() const { return m_folderPending; }
-    // True in every copy while a folder is read, including one left behind that macOS still asks about.
+    // True while any folder is read, including one left behind that macOS still asks about.
     bool folderReading() const { return m_scansRunning > 0; }
-    bool folderDenied() const { return m_folderDenied; }
-    Q_INVOKABLE void askForFolder();
     // Stays true until ShotView restarts, so other first-use questions can wait for a later launch.
     bool folderAccessAsked() const { return m_folderAsked; }
     bool reopenLastFolder() const { return m_reopenLastFolder; }
@@ -126,6 +133,7 @@ public:
     int dim() const { return m_dim; }
     int hideControlsAfter() const { return m_hideControlsAfter; }
     bool filmstripOnOpen() const { return m_filmstripOnOpen; }
+    bool maps() const { return m_maps; }
     void setInterval(int seconds);
     void setSortMode(int order);
     void setGroupRaw(bool group);
@@ -137,6 +145,7 @@ public:
     void setDim(int dim);
     void setHideControlsAfter(int hideControlsAfter);
     void setFilmstripOnOpen(bool filmstripOnOpen);
+    void setMaps(bool maps);
     // True once a first photo was on screen. The start screen no longer offers its lessons then.
     bool canUndoTrash() const { return !m_trashed.isEmpty(); }
     bool photoOpened() const { return m_photoOpened; }
@@ -146,8 +155,6 @@ public:
 
     Q_INVOKABLE void openUrl(const QUrl &url);
     Q_INVOKABLE void openFolder(const QUrl &url);
-    // Keeps the current photo open. An empty URL means the user cancelled.
-    Q_INVOKABLE void allowFolder(const QUrl &url);
     Q_INVOKABLE void openRecentFolder(const QString &folder);
     Q_INVOKABLE void clearRecentFolders();
     Q_INVOKABLE void restoreLastFolder();
@@ -177,9 +184,6 @@ public:
 
 signals:
     void viewerRequested();
-    void folderAccessRequested(const QString &folder);
-    // The photos beside the open one have just become available.
-    void folderRevealed();
     void recentFoldersChanged();
     void pathChanged();
     void stateChanged();
@@ -194,8 +198,9 @@ signals:
 
 private:
     void rememberFolder();
-    void offerFolderAccess();
-    void scan(bool restoring = false);
+    // A photo that was just opened stays, even when the folder doesn't list it.
+    // When the scan shows another photo or none, say repeats what that took off the screen.
+    void scan(bool restoring = false, const QString &opened = {}, const std::function<void()> &say = {});
     void resetAlbum(QList<Photo> photos, int target);
     void load(bool full = false);
     void startDecode(const Photo &photo, bool full);
@@ -213,13 +218,12 @@ private:
     void sendRowChanged();
 
     FavoritesStore m_stars;
-    // In the macOS sandbox, Qt gives access to an opened photo only while one of its file objects
-    // exists. LibRaw and Image I/O read the photo without Qt, so keep one.
-    QFileInfo m_opened;
     QSettings m_settings;
     QList<Photo> m_photos;
     QHash<QString, int> m_angles;
-    QString m_folder, m_source, m_error, m_errorAction, m_details;
+    QString m_folder, m_source, m_error, m_errorAction, m_details, m_region;
+    QPointF m_place;
+    QVariantMap m_camera;
     std::function<void()> m_resolve;
     QByteArray m_digest;
     QSize m_size;
@@ -227,6 +231,7 @@ private:
     int m_direction = 0;
     int m_sort = 0;
     bool m_onlyStars = false, m_group = false, m_shuffle = false;
+    bool m_starsShown = false; // Whether m_photos holds only favorites. Until a scan ends, m_onlyStars may differ.
     bool m_loop = false;
     bool m_confirmTrash = true;
     bool m_reopenLastFolder = false;
@@ -234,9 +239,10 @@ private:
     int m_dim = 86;
     int m_hideControlsAfter = 2;
     bool m_filmstripOnOpen = true;
+    bool m_maps = true;
     bool m_photoOpened = false;
     bool m_touring = false;
-    bool m_folderPending = false, m_folderDenied = false, m_folderAsked = false;
+    bool m_folderPending = false, m_folderAsked = false;
     bool m_busy = false, m_full = false, m_zoomed = false;
     int m_scansRunning = 0;
     struct Trashed {

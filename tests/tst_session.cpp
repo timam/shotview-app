@@ -1,4 +1,5 @@
 #include "app/viewersession.h"
+#include "models/photoprovider.h"
 #include "rawfixture.h"
 #include <QTemporaryDir>
 #include <QScopeGuard>
@@ -6,13 +7,49 @@
 #include <QImageReader>
 #include <QSignalSpy>
 #include <QStandardPaths>
+#include <QSemaphore>
 #include <QSettings>
+#include <QThreadPool>
 #include <QClipboard>
 #include <QMimeData>
 #include <QOperatingSystemVersion>
 #include <atomic>
 #include <thread>
 #include <vector>
+
+#ifdef Q_OS_MACOS
+// Replaces Qt's call only for the code linked into this test, so nothing reaches the real Trash.
+bool QFile::moveToTrash(const QString &fileName, QString *pathInTrash)
+{
+    static QTemporaryDir trash;
+    const auto place = trash.filePath(QFileInfo(fileName).fileName());
+    if (pathInTrash)
+        *pathInTrash = place;
+    return QFile::rename(fileName, place);
+}
+#endif
+
+// While it lives, no folder is read.
+class FoldersWait
+{
+    QThreadPool *pool = QThreadPool::globalInstance();
+    int threads = pool->maxThreadCount();
+    QSemaphore answer;
+
+public:
+    FoldersWait()
+    {
+        pool->waitForDone();
+        pool->setMaxThreadCount(1);
+        pool->start([this] { answer.acquire(); });
+    }
+    ~FoldersWait()
+    {
+        answer.release();
+        pool->waitForDone();
+        pool->setMaxThreadCount(threads);
+    }
+};
 
 class SessionTest : public QObject
 {
@@ -64,15 +101,197 @@ private slots:
     }
 #endif
 
-#ifdef Q_OS_MACOS
-    void deniedFolderKeepsPhotoAndOffersAccess()
+    void onePhotoOpensItsWholeFolder()
     {
-        // Folder permissions stand in for the sandbox, which only a signed app can enter.
-        qputenv("APP_SANDBOX_CONTAINER_ID", "test");
-        const auto cleanup = qScopeGuard([] {
-            qunsetenv("APP_SANDBOX_CONTAINER_ID");
-            QSettings().remove("folderAccess");
-        });
+        ViewerSession session;
+        session.openPath(path("img2.jpg"));
+        QVERIFY(session.folderPending());
+        QCOMPARE(session.count(), 1);
+        QTRY_VERIFY(!session.folderPending());
+        QCOMPARE(session.count(), 3);
+        QCOMPARE(session.fileName(), "img2.jpg");
+
+        // Only an opened photo waits. Reading a folder of one again must not take its filmstrip away.
+        session.openPath(path("nested/sub.jpg"));
+        QTRY_VERIFY(!session.folderPending());
+        QCOMPARE(session.count(), 1);
+        session.toggleFavorites();
+        QVERIFY(session.folderReading() && !session.folderPending());
+    }
+
+    void anotherPhotoOfTheFolderKeepsTheAlbum()
+    {
+        QTemporaryDir album;
+        for (auto name : {"a.jpg", "b.jpg", "b.cr3"})
+            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), album.filePath(name)));
+        ViewerSession session;
+        session.setGroupRaw(true);
+        const auto cleanup = qScopeGuard([&] { session.setGroupRaw(false); });
+        session.openPath(album.filePath("b.jpg"));
+        QTRY_COMPARE(session.count(), 2);
+        QTRY_VERIFY(!session.busy() && !session.imageSource().isEmpty());
+        const auto size = session.imageSize();
+        session.rotate(90);
+        session.openPath(album.filePath("a.jpg"));
+        QTRY_VERIFY(!session.folderReading());
+
+        // Another app replaces the photo meanwhile.
+        QImage other(40, 20, QImage::Format_RGB32);
+        other.fill(Qt::blue);
+        QVERIFY(QFile::remove(album.filePath("b.jpg")) && other.save(album.filePath("b.jpg")));
+        {
+            const FoldersWait wait;
+            session.openPath(album.filePath("b.jpg"));
+            QVERIFY(session.folderReading() && !session.folderPending());
+            QCOMPARE(session.count(), 2);
+            QCOMPARE(session.fileName(), "b.jpg");
+            QCOMPARE(session.pair(), "JPEG");
+            QCOMPARE(session.rotation(), 0);
+            QTRY_COMPARE(session.imageSize(), QSize(40, 20));
+            QVERIFY(size != session.imageSize());
+        }
+        // The folder is still read again.
+        QVERIFY(QFile::copy(album.filePath("a.jpg"), album.filePath("c.jpg")));
+        session.openPath(album.filePath("a.jpg"));
+        QTRY_COMPARE(session.count(), 3);
+
+        // Another app may be replacing the opened photo just while the folder is read.
+        {
+            const FoldersWait wait;
+            session.openPath(album.filePath("b.jpg"));
+            QVERIFY(QFile::remove(album.filePath("b.jpg")));
+        }
+        QTRY_VERIFY(!session.folderReading());
+        QCOMPARE(session.fileName(), "b.jpg");
+    }
+
+#ifdef Q_OS_MACOS
+    void unreadableFolderKeepsTheAlbum()
+    {
+        QTemporaryDir album;
+        for (auto name : {"a.jpg", "b.jpg", "c.jpg"})
+            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), album.filePath(name)));
+        const auto all = QFile::permissions(album.path());
+        const auto unlock = qScopeGuard([&] { QFile::setPermissions(album.path(), all); });
+        ViewerSession session;
+        session.openPath(album.filePath("b.jpg"));
+        QTRY_COMPARE(session.count(), 3);
+        session.toggleFavorite();
+
+        QVERIFY(QFile::setPermissions(album.path(), QFile::ExeOwner));
+        session.setSortMode(1);
+        QTRY_VERIFY(!session.folderReading());
+        session.setSortMode(0);
+        QTRY_VERIFY(!session.folderReading());
+        QCOMPARE(session.count(), 3);
+        session.toggleFavorites();
+        QTRY_VERIFY(!session.folderReading());
+        QCOMPARE(session.count(), 3);
+        QVERIFY(!session.favoritesOnly()); // All three still show.
+
+        QVERIFY(QFile::setPermissions(album.path(), all));
+        session.toggleFavorites();
+        QTRY_COMPARE(session.count(), 1);
+        QVERIFY(QFile::setPermissions(album.path(), QFile::ExeOwner));
+        session.toggleFavorites();
+        QTRY_VERIFY(!session.folderReading());
+        QCOMPARE(session.count(), 1);
+        QVERIFY(session.favoritesOnly()); // Only favorites still show.
+        QCOMPARE(session.fileName(), "b.jpg");
+        QVERIFY(session.error().isEmpty());
+        session.toggleFavorite();
+    }
+
+    void trashWhileTheFolderIsRead()
+    {
+        for (const bool alone : {false, true}) {
+            QTemporaryDir album;
+            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), album.filePath("b.jpg")));
+            if (!alone)
+                QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), album.filePath("a.jpg")));
+            ViewerSession session;
+            QSignalSpy trashed(&session, &ViewerSession::trashed);
+            {
+                const FoldersWait wait;
+                session.openPath(album.filePath("b.jpg"));
+                QTRY_VERIFY(!session.busy() && !session.imageSource().isEmpty());
+                session.trash();
+                QCOMPARE(session.count(), 0);
+                QCOMPARE(session.errorAction(), "Undo");
+            }
+            QTRY_VERIFY(!session.folderReading());
+            QVERIFY(!session.folderPending());
+            QCOMPARE(session.count(), alone ? 0 : 1);
+            // The filmstrip says it when there is one.
+            QCOMPARE(trashed.size(), alone ? 0 : 1);
+            QCOMPARE(session.errorAction(), alone ? "Undo" : "");
+            session.undoTrash();
+            QCOMPARE(session.fileName(), "b.jpg");
+            QTRY_VERIFY(!session.folderReading());
+            QCOMPARE(session.count(), alone ? 1 : 2);
+            QVERIFY(!session.folderPending() && session.error().isEmpty());
+        }
+    }
+
+    void trashWhileAnAlbumIsReadAgain()
+    {
+        QTemporaryDir album;
+        for (auto name : {"a.jpg", "b.jpg", "c.jpg"})
+            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), album.filePath(name)));
+        ViewerSession session;
+        const auto shown = [&] { return !session.busy() && !session.imageSource().isEmpty(); };
+        session.openPath(album.filePath("b.jpg"));
+        QTRY_COMPARE(session.count(), 3);
+        session.toggleFavorite();
+
+        // A file that came meanwhile still shows.
+        QVERIFY(QFile::copy(album.filePath("a.jpg"), album.filePath("d.jpg")));
+        {
+            const FoldersWait wait;
+            session.openPath(album.filePath("a.jpg"));
+            QTRY_VERIFY(shown());
+            session.trash();
+            QCOMPARE(session.count(), 2);
+        }
+        QTRY_VERIFY(!session.folderReading());
+        QCOMPARE(session.count(), 3);
+
+        session.select(1);
+        QCOMPARE(session.fileName(), "c.jpg");
+        QTRY_VERIFY(shown());
+        {
+            const FoldersWait wait;
+            session.toggleFavorites();
+            session.trash();
+        }
+        QTRY_VERIFY(!session.folderReading());
+        QVERIFY(session.favoritesOnly());
+        QCOMPARE(session.count(), 1);
+        QCOMPARE(session.fileName(), "b.jpg");
+
+        // No favorites are left, and nothing else could say where the photo went.
+        session.toggleFavorites();
+        QTRY_COMPARE(session.count(), 2);
+        QCOMPARE(session.fileName(), "b.jpg");
+        QTRY_VERIFY(shown());
+        {
+            const FoldersWait wait;
+            session.toggleFavorites();
+            session.trash();
+            QCOMPARE(session.count(), 1);
+        }
+        QTRY_VERIFY(!session.folderReading());
+        QCOMPARE(session.count(), 0);
+        QCOMPARE(session.error(), "Moved to Trash");
+        QCOMPARE(session.errorAction(), "Undo");
+        session.resolveError();
+        QCOMPARE(session.fileName(), "b.jpg");
+        QVERIFY(session.favorite());
+        session.toggleFavorite();
+    }
+
+    void declinedFolderKeepsThePhoto()
+    {
         QTemporaryDir locked;
         for (auto name : {"a.jpg", "b.jpg"})
             QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), locked.filePath(name)));
@@ -80,128 +299,28 @@ private slots:
         // Known files stay reachable, but the folder can't be listed.
         QVERIFY(QFile::setPermissions(locked.path(), QFile::ExeOwner));
         const auto unlock = qScopeGuard([&] { QFile::setPermissions(locked.path(), all); });
-
         ViewerSession session;
-        QSignalSpy requests(&session, &ViewerSession::folderAccessRequested);
-        QSignalSpy revealed(&session, &ViewerSession::folderRevealed);
         session.openPath(locked.filePath("b.jpg"));
         QVERIFY(session.folderPending());
-        QTRY_VERIFY(session.folderDenied());
-        QVERIFY(!session.folderPending());
+        QTRY_VERIFY(!session.folderPending());
+        QVERIFY(!session.folderAccessAsked());
         QTRY_VERIFY(!session.imageSource().isEmpty());
         QCOMPARE(session.count(), 1);
-        session.step(1);
-        QVERIFY(session.error().isEmpty()); // The offer in the filmstrip is enough.
-        QVERIFY(requests.isEmpty() && !session.folderAccessAsked());
-
-        session.askForFolder();
-        session.askForFolder(); // A second click must not open a second window.
-        QCOMPARE(requests.size(), 1);
-        QCOMPARE(requests.constFirst().constFirst().toString(), locked.path());
-        QVERIFY(session.folderPending() && session.folderAccessAsked());
-        session.allowFolder({}); // Cancelled.
-        QVERIFY(session.folderDenied() && !session.folderPending());
-
-        QVERIFY(QFile::setPermissions(locked.path(), all));
-        session.askForFolder();
-        QTemporaryDir other;
-        session.allowFolder(QUrl::fromLocalFile(other.path())); // Doesn't contain the photo.
-        QVERIFY(session.folderPending());
-        QTRY_VERIFY(!session.folderPending());
-        QVERIFY(session.folderDenied());
-        QCOMPARE(session.fileName(), "b.jpg");
-        QVERIFY(revealed.isEmpty());
-
-        session.askForFolder();
-        session.allowFolder(QUrl::fromLocalFile(locked.path()));
-        QTRY_COMPARE(session.count(), 2);
-        QVERIFY(!session.folderDenied() && !session.folderPending());
-        QCOMPARE(revealed.size(), 1);
-        QCOMPARE(session.fileName(), "b.jpg");
-        session.step(-1);
-        QCOMPARE(session.fileName(), "a.jpg");
-    }
-
-    void declinedFolderOutsideTheSandboxOffersNothing()
-    {
-        QTemporaryDir locked;
-        QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), locked.filePath("a.jpg")));
-        const auto all = QFile::permissions(locked.path());
-        QVERIFY(QFile::setPermissions(locked.path(), QFile::ExeOwner));
-        const auto unlock = qScopeGuard([&] { QFile::setPermissions(locked.path(), all); });
-        ViewerSession session;
-        session.openPath(locked.filePath("a.jpg"));
-        QVERIFY(session.folderReading() && !session.folderPending());
-        QTRY_VERIFY(!session.folderReading());
-        QVERIFY(!session.folderDenied() && !session.folderAccessAsked());
-        QCOMPARE(session.count(), 1);
         QVERIFY(session.error().isEmpty());
-    }
 
-    // The macOS folder window ends a chosen folder with a slash.
-    void chosenFolderOpens()
-    {
-        qputenv("APP_SANDBOX_CONTAINER_ID", "test");
-        const auto cleanup = qScopeGuard([] {
-            qunsetenv("APP_SANDBOX_CONTAINER_ID");
-            QSettings().remove("folderAccess");
-        });
-        QTemporaryDir folder;
-        for (auto name : {"a.jpg", "b.jpg"})
-            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), folder.filePath(name)));
-        ViewerSession session;
-        session.openFolder(QUrl::fromLocalFile(folder.path() + '/'));
-        QTRY_VERIFY(!session.folderPending());
-        QVERIFY(!session.folderDenied());
-        QCOMPARE(session.count(), 2);
-    }
-
-    void oneFolderCoversThoseInside()
-    {
-        qputenv("APP_SANDBOX_CONTAINER_ID", "test");
-        const auto cleanup = qScopeGuard([] {
-            qunsetenv("APP_SANDBOX_CONTAINER_ID");
-            QSettings().remove("folderAccess");
-        });
-        QTemporaryDir home;
-        for (auto name : {"one", "two"}) {
-            QVERIFY(QDir(home.path()).mkdir(name));
-            for (auto photo : {"a.jpg", "b.jpg"})
-                QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), home.filePath(name) + '/' + photo));
+        for (int i = 0; i < 2; ++i) {
+            session.toggleFavorites();
+            QTRY_VERIFY(!session.folderReading());
+            QCOMPARE(session.fileName(), "b.jpg");
+            QVERIFY(session.error().isEmpty() && !session.favoritesOnly());
         }
-        ViewerSession session;
-        QSignalSpy revealed(&session, &ViewerSession::folderRevealed);
-        session.openPath(home.filePath("one/a.jpg"));
-        QTRY_VERIFY(session.folderDenied());
-        session.allowFolder(QUrl::fromLocalFile(home.path()));
-        QTRY_COMPARE(session.count(), 2);
-        QCOMPARE(QSettings().value("folderAccess").toMap().keys(), QStringList{home.path()});
-        revealed.clear();
-        session.openPath(home.filePath("two/b.jpg"));
-        QTRY_COMPARE(session.count(), 2);
-        QVERIFY(!session.folderDenied());
-        QVERIFY(revealed.isEmpty()); // Nothing was asked, so nothing turns over.
-    }
+        ViewerSession recent;
+        recent.openRecentFolder(locked.path());
+        QTRY_COMPARE(recent.error(), "Couldn’t open that folder");
 
-    void readableFolderStillNeedsPermission()
-    {
-        // macOS calls a folder readable even when the sandbox blocks it.
-        qputenv("APP_SANDBOX_CONTAINER_ID", "test");
-        const auto cleanup = qScopeGuard([] {
-            qunsetenv("APP_SANDBOX_CONTAINER_ID");
-            QSettings().remove("folderAccess");
-        });
-        QTemporaryDir readable;
-        for (auto name : {"a.jpg", "b.jpg"})
-            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), readable.filePath(name)));
-
-        ViewerSession session;
-        session.openPath(readable.filePath("b.jpg"));
-        QTRY_VERIFY(session.folderDenied());
-        QCOMPARE(session.count(), 1);
-        QVERIFY(!QSettings().contains("folderAccess"));
-
-        session.allowFolder(QUrl::fromLocalFile(readable.path()));
+        // Allowed in System Settings meanwhile.
+        QVERIFY(QFile::setPermissions(locked.path(), all));
+        session.openPath(locked.filePath("b.jpg"));
         QTRY_COMPARE(session.count(), 2);
         QCOMPARE(session.fileName(), "b.jpg");
     }
@@ -325,6 +444,10 @@ private slots:
         session.setHideControlsAfter(5);
         QCOMPARE(session.hideControlsAfter(), 5);
         QCOMPARE(ViewerSession().hideControlsAfter(), 5);
+        QVERIFY(session.maps());
+        session.setMaps(false);
+        QVERIFY(!ViewerSession().maps());
+        session.setMaps(true);
     }
 
     void copyPhoto()
@@ -603,6 +726,41 @@ private slots:
         QCOMPARE(file.readAll(), bytes);
     }
 
+    void placeComesWithTheDetails()
+    {
+        QTemporaryDir dir;
+        const auto write = [&](const QString &name, const QByteArray &bytes) {
+            QFile file(dir.filePath(name));
+            return file.open(QFile::WriteOnly) && file.write(bytes) == bytes.size();
+        };
+        QVERIFY(write("1.jpg", exifJpeg({{57, 1}, {0, 1}, {0, 1}}, "N", {{6, 1}, {0, 1}, {0, 1}}, "W",
+                                          "SONY", "ILCE-7M4")));
+        QVERIFY(write("2.jpg", plainJpeg({4, 4}, Qt::red)));
+        ViewerSession session;
+        QList<std::pair<QString, QPointF>> changes;
+        connect(&session, &ViewerSession::detailsChanged, this, [&] {
+            changes.append({session.details().section('\n', 0, 0), session.place()});
+        });
+        session.openPath(dir.filePath("1.jpg"));
+        QTRY_COMPARE(changes.size(), 1);
+        QCOMPARE(session.property("place").toPointF(), QPointF(-6, 57));
+        QCOMPARE(session.property("region").toString(), "Highland, Scotland");
+        // The camera's drawing is there when the details are.
+        auto camera = session.property("camera").toMap();
+        QCOMPARE(camera.value("maker").toString(), "Sony");
+        QCOMPARE(camera.value("name").toString(), "A7 IV");
+        QCOMPARE(camera.value("lines").toStringList().size(), 3);
+        QVERIFY(!camera.value("bounds").toRectF().isEmpty());
+        QTRY_COMPARE(session.count(), 2);
+        session.step(1);
+        QTRY_COMPARE(changes.size(), 2);
+        QCOMPARE(changes, (QList<std::pair<QString, QPointF>>{{"1.jpg", {-6, 57}}, {"2.jpg", {}}}));
+        // No place is not a place at zero and zero, in the Atlantic.
+        QCOMPARE(session.property("region"), QVariant(QString()));
+        camera = session.property("camera").toMap();
+        QVERIFY(camera.value("name").toString().isEmpty() && camera.value("lines").toStringList().isEmpty());
+    }
+
     void zoomedRawThatCannotBeDeveloped_data()
     {
         QTest::addColumn<bool>("early");
@@ -732,6 +890,85 @@ private slots:
         QTRY_VERIFY(!session.imageSource().isEmpty() && !session.showsHdr());
     }
 #endif
+
+    void softColors()
+    {
+        QImage photo(320, 200, QImage::Format_RGB32);
+        photo.fill(Qt::red);
+        for (int y = 0; y < photo.height(); ++y)
+            for (int x = photo.width() / 2; x < photo.width(); ++x)
+                photo.setPixelColor(x, y, Qt::blue);
+        const auto soft = softImage(photo);
+        QCOMPARE(soft.size(), QSize(144, 98));
+        const auto left = soft.pixelColor(0, 49), right = soft.pixelColor(143, 49);
+        QVERIFY(left.red() > 200 && left.blue() < 30);
+        QVERIFY(right.blue() > 200 && right.red() < 30);
+        int most = 0;
+        const auto step = [&](int x, int y, int toX, int toY) {
+            const auto a = soft.pixelColor(x, y), b = soft.pixelColor(toX, toY);
+            most = std::max({most, qAbs(a.red() - b.red()), qAbs(a.green() - b.green()), qAbs(a.blue() - b.blue())});
+        };
+        for (int y = 0; y < soft.height(); ++y) {
+            for (int x = 0; x < soft.width(); ++x) {
+                step(x, y, std::min(x + 1, soft.width() - 1), y);
+                step(x, y, x, std::min(y + 1, soft.height() - 1));
+            }
+        }
+        QVERIFY2(most <= 12, qPrintable(QString::number(most)));
+        QVERIFY(softImage({}).isNull());
+    }
+
+    // White text stays readable on the soft colors under the lighter side of their dark layer.
+    void softColorsKeepTextReadable()
+    {
+        const auto contrast = [](const QImage &photo) {
+            const auto soft = softImage(photo);
+            double lowest = 21;
+            for (int y = 0; y < soft.height(); ++y) {
+                for (int x = 0; x < soft.width(); ++x) {
+                    const auto pixel = soft.pixelColor(x, y);
+                    // Half of #090a0d over it.
+                    const auto linear = [](int value, int dark) {
+                        const double c = (value + dark) / 2. / 255;
+                        return c <= .04045 ? c / 12.92 : std::pow((c + .055) / 1.055, 2.4);
+                    };
+                    const double light = .2126 * linear(pixel.red(), 9) + .7152 * linear(pixel.green(), 10)
+                        + .0722 * linear(pixel.blue(), 13);
+                    lowest = std::min(lowest, 1.05 / (light + .05));
+                }
+            }
+            return lowest;
+        };
+        const QDir samples(SAMPLE_DIR);
+        double lowest = 21;
+        for (const auto &name : samples.entryList({"*.jpg"}))
+            lowest = std::min(lowest, contrast(QImage(samples.filePath(name))));
+        QVERIFY2(lowest >= 4.5 && lowest < 21, qPrintable(QString::number(lowest)));
+        QImage white(320, 200, QImage::Format_RGB32);
+        white.fill(Qt::white);
+        QVERIFY2(contrast(white) >= 4.5, qPrintable(QString::number(contrast(white))));
+    }
+
+    // The provider makes them from the thumbnail. A file that can't be read gives one clear pixel.
+    void softThumbnail()
+    {
+        ViewerSession session;
+        std::unique_ptr<QQuickAsyncImageProvider> provider(session.thumbnailProvider());
+        const auto soft = [&](const QString &file) {
+            const auto key = ("1/0/" + file).toUtf8().toBase64(QByteArray::Base64UrlEncoding);
+            std::unique_ptr<QQuickImageResponse> response(
+                provider->requestImageResponse("soft/profile/" + QString::fromLatin1(key), {}));
+            QSignalSpy done(response.get(), &QQuickImageResponse::finished);
+            if (done.isEmpty() && !done.wait())
+                return QImage();
+            std::unique_ptr<QQuickTextureFactory> texture(response->textureFactory());
+            return texture->image();
+        };
+        QCOMPARE(soft(path("img1.jpg")).size(), QSize(144, 98));
+        const auto none = soft(path("missing.jpg"));
+        QCOMPARE(none.size(), QSize(1, 1));
+        QCOMPARE(qAlpha(none.pixel(0, 0)), 0);
+    }
 
     void largeImage()
     {

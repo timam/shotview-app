@@ -12,8 +12,8 @@ if(MSVC)
     add_compile_options(/utf-8 /permissive-)
 endif()
 include(CTest)
-find_package(Qt6 6.9 REQUIRED COMPONENTS Core Gui Quick QuickControls2 Concurrent Sql Svg Network)
-qt_standard_project_setup(REQUIRES 6.9)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Quick QuickControls2 Concurrent Sql Svg Network)
+qt_standard_project_setup(REQUIRES 6.10)
 
 qt_add_library(shotviewcore STATIC
     src/app/viewersession.cpp src/app/viewersession.h
@@ -22,11 +22,14 @@ qt_add_library(shotviewcore STATIC
 )
 target_include_directories(shotviewcore PUBLIC src)
 target_link_libraries(shotviewcore PUBLIC Qt6::Quick Qt6::Concurrent Qt6::Sql Qt6::Network)
+target_link_libraries(shotviewcore PRIVATE Qt6::Svg)
 include(src/imaging/imaging.cmake)
+include(src/map/map.cmake)
 
 qt_add_executable(ShotView MACOSX_BUNDLE WIN32 src/app/main.cpp)
 include(src/imaging/gopro.cmake)
 target_include_directories(ShotView PRIVATE src/core)
+target_compile_definitions(ShotView PRIVATE SHOTVIEW_VERSION="${PROJECT_VERSION}")
 target_link_libraries(ShotView PRIVATE shotviewcore Qt6::QuickControls2 Qt6::Svg)
 file(GLOB views CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" src/ui/*.qml)
 file(GLOB assets CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" src/ui/*.js src/ui/icons/*.svg src/ui/scenes/*.jpg src/ui/scenes/tour/*.jpg)
@@ -45,7 +48,7 @@ include(src/platform/platform.cmake)
 
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test QuickTest)
-    foreach(suite IN ITEMS session imaging viewport platform viewer e2e)
+    foreach(suite IN ITEMS session imaging map viewport platform viewer e2e)
         qt_add_executable(tst_${suite} tests/tst_${suite}.cpp)
         target_link_libraries(tst_${suite} PRIVATE shotviewcore Qt6::Test)
         target_compile_definitions(tst_${suite} PRIVATE SAMPLE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/prototype/photos"
@@ -63,7 +66,7 @@ if(BUILD_TESTING)
         target_link_libraries(tst_${suite} PRIVATE Qt6::QuickControls2)
         qt_add_resources(tst_${suite} mark PREFIX /qt/qml/ShotView FILES ${mark})
     endforeach()
-    set_tests_properties(session viewer e2e platform PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+    set_tests_properties(session map viewer e2e platform PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
     # A Retina display beside a standard one, as on a desk with an external monitor.
     add_test(NAME displays COMMAND tst_platform openOnPointerDisplay)
     set_tests_properties(displays PROPERTIES ENVIRONMENT
