@@ -59,6 +59,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | canon/eos-5d-mark-ii.svg | Preloved Tech |
 | canon/eos-5d-mark-iii.svg | Amazon |
 | canon/eos-5d-mark-iv.svg | eBay listing |
+| canon/eos-5d.svg | Maxima |
 | canon/eos-5ds-r.svg | EOS magazine |
 | canon/eos-5ds.svg | EOS magazine |
 | canon/eos-60d.svg | KindPNG |
@@ -137,18 +138,25 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | leica/sl3.svg | Vogue China |
 | nikon/coolpix-l28.svg | Crutchfield |
 | nikon/d300.svg | Yahoo Auctions |
+| nikon/d3000.svg | Amazon |
 | nikon/d300s.svg | Yahoo Auctions |
 | nikon/d3100.svg | Amazon |
 | nikon/d3200.svg | Ozon |
 | nikon/d3300.svg | Thanh Mai |
+| nikon/d3400.svg | dslr.pk |
 | nikon/d3500.svg | Blumaple |
 | nikon/d4.svg | Yarkiy |
+| nikon/d40.svg | Amazon |
 | nikon/d5.svg | Giang Nam Camera |
 | nikon/d500.svg | Nikon Middle East |
+| nikon/d5000.svg | Preloved Tech |
+| nikon/d5100.svg | Catawiki |
 | nikon/d5200.svg | Ken Rockwell |
 | nikon/d5300.svg | Telemart |
+| nikon/d5500.svg | Auction listing |
 | nikon/d5600.svg | Auction listing |
 | nikon/d6.svg | Foto Attualita Cesni |
+| nikon/d60.svg | Amazon |
 | nikon/d600.svg | Camera Club |
 | nikon/d700.svg | Thanh Mai |
 | nikon/d7000.svg | Crutchfield |
@@ -156,8 +164,10 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | nikon/d750.svg | Grays of Westminster |
 | nikon/d7500.svg | FA-BT |
 | nikon/d780.svg | My Nikon Life |
+| nikon/d80.svg | Imaging Resource |
 | nikon/d800.svg | Crutchfield |
 | nikon/d800e.svg | Crutchfield |
+| nikon/d810.svg | BigCommerce |
 | nikon/d90.svg | Thanh Mai |
 | nikon/df.svg | NShot |
 | nikon/z-fc.svg | Digital Camera Warehouse |

@@ -1384,3 +1384,11 @@ Outcome: Nikon Z9, Z5, Z50, D500, D7500 and D3500, Fujifilm X-T2, X-T30 and X100
 - Keep a generous crop on shop banners. A tight crop cut off the right side of the 1000D without any error; the mount looked too far right.
 - The 350D photo has its top edge cut flat, so the slight curve there is taken from the sister model.
 - The 500D second photo is angled and has a lens on, so it confirms parts only.
+
+## 2027-01-01: Canon 5D, Nikon D3000, D3400, D5000, D5100, D60, D80, D810, and two shared bodies
+
+- Shared bodies: D40 = D60 (the D60 drawing was laid over Nikon's own straight D40 photo and met it edge for edge) and D5500 = D5600 (compared part for part; the D5500 photo is from above, so the exact outline is not confirmed).
+- The D3400 is not the D3300 or D3500 body: its red mark is a small curve, and the grip circle and name plate sit in other places.
+- The D3000 and D810 are drawn from straight maker photos with a lens fitted. The lens covers the front panel, so the mount size and the mirror housing come from a second photo and the sister models, not from a direct measurement.
+- The 5D and D810 second photos show a cropped body and a body from above, so they confirm parts and layout only.
+- End an inside line where it meets the body line, not on the body's outer measured edge, or its round end pokes out.
