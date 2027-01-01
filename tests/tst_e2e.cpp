@@ -2777,9 +2777,12 @@ private slots:
         QTRY_COMPARE(soft->opacity(), 1.);
         QVERIFY(!before->isVisible());
         // In a rush they change at once.
+        QTest::qWait(300);
+        const auto calm = source(soft);
         QTest::keyClick(window, Qt::Key_Right);
-        QTest::keyClick(window, Qt::Key_Left);
-        QTRY_VERIFY(ready());
+        QTRY_VERIFY(source(soft) != calm && ready());
+        QTest::keyClick(window, Qt::Key_Left); // Before the pace of calm browsing is over.
+        QTRY_COMPARE(source(soft), calm);
         QCOMPARE(soft->opacity(), 1.);
         QVERIFY(!before->isVisible());
         // Preferences moves the photo aside without them.
