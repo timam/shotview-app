@@ -508,7 +508,7 @@ std::vector<MapName> chooseNames(const MapData &data, const MapView &view, const
     return std::move(names.names);
 }
 
-double metersPerPoint(const MapData &data, bool closer)
+double metersPerPoint(const MapData &data)
 {
-    return (inTown(data) ? 11 : 24) / (closer ? 1.6 : 1);
+    return inTown(data) ? 11 : 24;
 }

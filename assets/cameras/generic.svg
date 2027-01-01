@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 202 153" fill="none" stroke="#111827" stroke-linecap="round" stroke-linejoin="round">
+ <!-- No camera in particular: for photos whose camera has no drawing. -->
+ <g stroke-width="2">
+  <!-- body -->
+  <path d="M5 50 Q5 30 25 30 H52 L62 32 H88 Q94 31 96 25 L99 17 Q101 11 108 11 H144 Q151 11 153 17 L156 25 Q158 31 164 31 H178 Q198 31 198 51 V130 Q198 144 184 144 H19 Q5 144 5 130 Z"/>
+  <!-- grip edge -->
+  <path d="M56 32 V144"/>
+  <!-- lens -->
+  <circle cx="126" cy="85" r="45"/><circle cx="126" cy="85" r="30"/>
+ </g>
+ <g stroke-width="1.1">
+  <!-- top plate edge -->
+  <path d="M5 50 H82 M170 50 H198"/>
+  <!-- shutter button -->
+  <path d="M20 30 V26 Q20 23 23 23 H42 Q45 23 45 26 V30"/>
+  <!-- hot shoe -->
+  <path d="M113 11 V8 H139 V11"/>
+  <!-- lens rim and glass -->
+  <circle cx="126" cy="85" r="39"/><circle cx="126" cy="85" r="15"/><path d="M105 76 A23 23 0 0 1 117 64"/>
+ </g>
+</svg>

@@ -559,6 +559,9 @@ private slots:
         QCOMPARE(drawn, files);
         QVERIFY(Imaging::cameraArt("sony/none").bounds.isNull());
         QVERIFY(Imaging::cameraArt({}).lines[0].isEmpty());
+        // Stands in for cameras without one, and is no camera's own.
+        QVERIFY(Imaging::cameraArt("generic").bounds.width() > 190);
+        QVERIFY(Imaging::findCamera("Canon", "generic").drawing.isEmpty());
     }
 
     void cameraArtShapes_data()

@@ -43,7 +43,8 @@ Item {
 
     // Small and large in turn: 1/320 is "1/" and "320", 42.6 MB is "42.6" and " MB".
     function split(text: string): list<string> {
-        const found = /^(1\/|ƒ\/|f\/|F)?([\d.,:]+)( × )?([\d.,]+)?(.*)$/.exec(text.replace(/^(1\/\d+) s$/, "$1"));
+        // A date is no number with a unit.
+        const found = /\d{4}$/.test(text) && text.includes(" ") && !text.includes("×") ? null : /^(1\/|ƒ\/|f\/|F)?([\d.,:]+)( × )?([\d.,]+)?(.*)$/.exec(text.replace(/^(1\/\d+) s$/, "$1"));
         return found ? [(found[1] ?? "").replace(/ƒ\/|F/, "f/"), found[2], found[3] ?? "", found[4] ?? "", found[5]] : ["", text, "", "", ""];
     }
 

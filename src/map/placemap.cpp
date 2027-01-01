@@ -204,7 +204,7 @@ public:
         current = number;
         wanted = view;
         auto needed = wanted.view;
-        needed.metersPerPoint = metersPerPoint(data, wanted.closer);
+        needed.metersPerPoint = metersPerPoint(data);
         // A hair larger, for the last digits of the numbers.
         if (data.view.place == needed.place && reachOf(data.view).adjusted(-1, -1, 1, 1).contains(reachOf(needed)))
             draw();
@@ -223,7 +223,7 @@ private:
         if (current != owner->m_latest)
             return;
         auto view = wanted.view;
-        view.metersPerPoint = metersPerPoint(data, wanted.closer);
+        view.metersPerPoint = metersPerPoint(data);
         const auto names = chooseNames(data, view, regionAt(view.place).sea, sizeOf);
         if (current != owner->m_latest)
             return;
@@ -309,16 +309,15 @@ QQuickImageProvider *PlaceMap::imageProvider() const
     return new Provider(m_frame);
 }
 
-void PlaceMap::show(QPointF place, QSizeF size, QPointF point, bool closer, double pixelRatio)
+void PlaceMap::show(QPointF place, QSizeF size, QPointF point, double pixelRatio)
 {
     const auto sameView = [&](const Wanted &other) {
         return other.view.size == size && other.view.dot == point && other.pixelRatio == pixelRatio;
     };
-    if (m_state == u"hidden" || !isFor(place, closer)) {
+    if (m_state == u"hidden" || !isFor(place)) {
         cancel();
         m_metersPerPoint = nearest;
         m_wanted.view.place = place;
-        m_wanted.closer = closer;
         setState(u"waiting"_s);
     } else if (m_state == u"ready" && sameView(m_drawn.wanted)) {
         m_wanted = m_drawn.wanted;
@@ -329,14 +328,14 @@ void PlaceMap::show(QPointF place, QSizeF size, QPointF point, bool closer, doub
     }
     m_wanted.view.size = size;
     m_wanted.view.dot = point;
-    m_wanted.view.metersPerPoint = metersPerPoint({}, closer);
+    m_wanted.view.metersPerPoint = metersPerPoint({});
     m_wanted.pixelRatio = pixelRatio;
     m_rest.start();
 }
 
-bool PlaceMap::isFor(QPointF place, bool closer) const
+bool PlaceMap::isFor(QPointF place) const
 {
-    return closer == m_wanted.closer && metersBetween(place, m_wanted.view.place) <= m_metersPerPoint;
+    return metersBetween(place, m_wanted.view.place) <= m_metersPerPoint;
 }
 
 void PlaceMap::hide()

@@ -24,7 +24,7 @@ struct Canvas {
     float scale; // of the lines of land and water
 };
 
-// The scale is chosen near a town, and comes closer without a camera above the map.
+// The scale is chosen near a town.
 bool isCity(const MapView &view)
 {
     return view.metersPerPoint < 12;

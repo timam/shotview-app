@@ -51,16 +51,16 @@ public:
     bool nameLeft() const { return m_drawn.nameLeft; }
     QQuickImageProvider *imageProvider() const;
 
-    // Longitude and latitude, the picture's size and the photo's point in it. closer where the map has the
-    // whole panel. Fetches only once nothing has changed for a moment, and only what isn't here yet.
-    Q_INVOKABLE void show(QPointF place, QSizeF size, QPointF point, bool closer, double pixelRatio);
+    // Longitude and latitude, the picture's size and the photo's point in it.
+    // Fetches only once nothing has changed for a moment, and only what isn't here yet.
+    Q_INVOKABLE void show(QPointF place, QSizeF size, QPointF point, double pixelRatio);
     // Ends every request.
     Q_INVOKABLE void hide();
     // Another photo came. Its place follows, so wait for it.
     Q_INVOKABLE void rest();
     Q_INVOKABLE void retry();
     // Whether the state is about a photo's place: a map may still be another photo's until show().
-    Q_INVOKABLE bool isFor(QPointF place, bool closer) const;
+    Q_INVOKABLE bool isFor(QPointF place) const;
     // Tries a failed map again when the network is back.
     void networkChanged(QNetworkInformation::Reachability now);
 
@@ -71,7 +71,6 @@ private:
     friend MapDrawer;
     struct Wanted {
         MapView view{}; // at the widest scale the place can have
-        bool closer = false;
         double pixelRatio = 1;
     };
     struct Drawn {
