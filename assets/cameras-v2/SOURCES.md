@@ -95,7 +95,9 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | canon/eos-rebel-t7i.svg | Atehno |
 | canon/eos-rp.svg | Backscatter |
 | canon/powershot-a720-is.svg | Mercari Japan listing |
+| canon/powershot-g7-x-mark-ii.svg | Amazon |
 | canon/powershot-g7-x-mark-iii.svg | CineD |
+| canon/powershot-g7-x.svg | DPReview |
 | canon/powershot-sx240-hs.svg | Photography Blog |
 | canon/powershot-v1.svg | Amazon |
 | casio/exilim-ex-z5.svg | Etsy UK listing |
@@ -244,6 +246,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | sony/alpha-7-ii.svg | 1WorldSync |
 | sony/alpha-7r-ii.svg | 1WorldSync |
 | sony/alpha-7s-ii.svg | 1WorldSync |
+| sony/alpha-a5000.svg | Lucky Tech Cameras |
 | sony/alpha-a5100.svg | Thanh Mai |
 | sony/alpha-a6000.svg | ePrice |
 | sony/alpha-a6300.svg | Dslr.pk |
@@ -253,12 +256,23 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | sony/alpha-a7r-iii.svg | shop product image |
 | sony/alpha-a9-ii.svg | Binh Minh Digital |
 | sony/alpha-a9.svg | PClub |
+| sony/alpha-nex-5.svg | Wikipedia |
+| sony/alpha-nex-6.svg | 428.ua |
+| sony/alpha-nex-7.svg | The Gioi May Anh So |
 | sony/cyber-shot-dsc-rx1.svg | 1WorldSync |
+| sony/cyber-shot-dsc-rx10-iii.svg | DPReview |
+| sony/cyber-shot-dsc-rx10-iv.svg | DPReview |
+| sony/cyber-shot-dsc-rx100-iii.svg | Scentre |
+| sony/cyber-shot-dsc-rx100-iv.svg | Scentre |
+| sony/cyber-shot-dsc-rx100-v.svg | Scentre |
+| sony/cyber-shot-dsc-rx100-vi.svg | Kinafoto |
 | sony/cyber-shot-dsc-rx100-vii.svg | Kinafoto |
 | sony/cyber-shot-dsc-tf1.svg | PC Press |
 | sony/fx2.svg | Sweetwater |
 | sony/fx30.svg | LensProToGo |
 | sony/rx1r-iii.svg | Castle Cameras |
+| sony/zv-1.svg | Xcite |
+| sony/zv-1f.svg | PXLMAG |
 | sony/zv-e1.svg | Sotel |
 | sony/zv-e10-ii.svg | eMania |
 | sony/zv-e10.svg | digiDirect |

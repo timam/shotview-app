@@ -1392,3 +1392,9 @@ Outcome: Nikon Z9, Z5, Z50, D500, D7500 and D3500, Fujifilm X-T2, X-T30 and X100
 - The D3000 and D810 are drawn from straight maker photos with a lens fitted. The lens covers the front panel, so the mount size and the mirror housing come from a second photo and the sister models, not from a direct measurement.
 - The 5D and D810 second photos show a cropped body and a body from above, so they confirm parts and layout only.
 - End an inside line where it meets the body line, not on the body's outer measured edge, or its round end pokes out.
+
+## 2027-01-01: Canon G7 X, G7 X II, Sony A5000, NEX-5, NEX-6, NEX-7, RX10 III, RX100 III, ZV-1, ZV-1F, and four shared bodies
+
+- Shared bodies, each laid over a photo of the other model: RX10 IV = RX10 III, RX100 IV = RX100 V = RX100 III, and RX100 VI = RX100 VII. The RX100 IV and V photos are taken slightly from above, so their seam, lamp and lens match but the exact outline is not confirmed.
+- The RX10 III photo has its flash raised. The flash was removed from the cut-out and the closed top edge was measured on Sony's RX10 IV photo, so that top edge is not checked against an RX10 III photo.
+- The NEX-5 photo is silver on grey, so part of its cut-out was traced by hand along the photo edge. Its score is less independent than the others.
