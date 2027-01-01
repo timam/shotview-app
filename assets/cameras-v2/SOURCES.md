@@ -34,6 +34,8 @@ The photos themselves are not in the repository. Clear the rights before shippin
 | ricoh/gr-iiix.svg | [Ricoh GR III (5).jpg](https://commons.wikimedia.org/wiki/File:Ricoh_GR_III_%285%29.jpg) | Stephan van Helden | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | sony/a7-iv.svg | [Sony product photo, Alpha Universe](https://alphauniverse.com/stories/sony-announces-33-megapixel-alpha-7-iv-fullframe-camera/) | Sony | None stated |
 | sony/alpha-7.svg | [Sony Alpha ILCE-7 (A7) full-frame camera no body cap.jpg](https://commons.wikimedia.org/wiki/File:Sony_Alpha_ILCE-7_%28A7%29_full-frame_camera_no_body_cap.jpg) | Jürgen Matern | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) |
+| sony/alpha-7r.svg | [Sony Alpha ILCE-7 (A7) full-frame camera no body cap.jpg](https://commons.wikimedia.org/wiki/File:Sony_Alpha_ILCE-7_%28A7%29_full-frame_camera_no_body_cap.jpg) | Jürgen Matern | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) |
+| sony/alpha-7s.svg | [Sony Alpha ILCE-7 (A7) full-frame camera no body cap.jpg](https://commons.wikimedia.org/wiki/File:Sony_Alpha_ILCE-7_%28A7%29_full-frame_camera_no_body_cap.jpg) | Jürgen Matern | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) |
 | sony/cyber-shot-dsc-p200.svg | [Sony Cyber-shot DSC-P200.jpg](https://commons.wikimedia.org/wiki/File:Sony_Cyber-shot_DSC-P200.jpg) | Chopin599 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 
 ## Drawings from shop and review photos
@@ -43,12 +45,21 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | Drawing | Site |
 |---|---|
 | benq/dc-c40.svg | Etsy listing |
+| canon/eos-1000d.svg | dslr.pk |
 | canon/eos-1300d.svg | Foto de Vakman |
+| canon/eos-1d-x-mark-ii.svg | Amazon |
 | canon/eos-1d-x-mark-iii.svg | Amazon |
 | canon/eos-250d.svg | SRS Microsystems |
+| canon/eos-350d.svg | dslr.pk |
+| canon/eos-4000d.svg | eBay |
+| canon/eos-400d.svg | Amazon |
+| canon/eos-40d.svg | dslr.pk |
+| canon/eos-450d.svg | Thanh Mai |
+| canon/eos-500d.svg | Imaging Resource |
 | canon/eos-5d-mark-ii.svg | Preloved Tech |
 | canon/eos-5d-mark-iii.svg | Amazon |
 | canon/eos-5d-mark-iv.svg | eBay listing |
+| canon/eos-5ds-r.svg | EOS magazine |
 | canon/eos-5ds.svg | EOS magazine |
 | canon/eos-60d.svg | KindPNG |
 | canon/eos-6d-mark-ii.svg | Best Buy |
@@ -57,6 +68,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | canon/eos-77d.svg | JIB |
 | canon/eos-850d.svg | Park Cameras |
 | canon/eos-90d.svg | Best Buy |
+| canon/eos-m200.svg | Shopee |
 | canon/eos-m3.svg | Crutchfield |
 | canon/eos-m50-ii.svg | NShot |
 | canon/eos-m50.svg | NShot |
@@ -75,6 +87,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | canon/eos-rebel-t3.svg | eBay |
 | canon/eos-rebel-t3i.svg | dslr.pk |
 | canon/eos-rebel-t4i.svg | Imaging Resource |
+| canon/eos-rebel-t5.svg | Amazon |
 | canon/eos-rebel-t5i.svg | Imaging Resource |
 | canon/eos-rebel-t6i.svg | Imaging Resource |
 | canon/eos-rebel-t7.svg | Foto de Vakman |
@@ -124,6 +137,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | leica/sl3.svg | Vogue China |
 | nikon/coolpix-l28.svg | Crutchfield |
 | nikon/d300.svg | Yahoo Auctions |
+| nikon/d300s.svg | Yahoo Auctions |
 | nikon/d3100.svg | Amazon |
 | nikon/d3200.svg | Ozon |
 | nikon/d3300.svg | Thanh Mai |
@@ -143,6 +157,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | nikon/d7500.svg | FA-BT |
 | nikon/d780.svg | My Nikon Life |
 | nikon/d800.svg | Crutchfield |
+| nikon/d800e.svg | Crutchfield |
 | nikon/d90.svg | Thanh Mai |
 | nikon/df.svg | NShot |
 | nikon/z-fc.svg | Digital Camera Warehouse |
@@ -192,6 +207,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | panasonic/lumix-dmc-fs15.svg | Crutchfield |
 | panasonic/lumix-dmc-gh4.svg | Panasonic |
 | panasonic/lumix-s9.svg | Avatar Shop |
+| pentax/k-1-mark-ii.svg | Imaging Resource |
 | pentax/k-1.svg | Imaging Resource |
 | pentax/k-3-mark-iii.svg | satysfakcja.pl |
 | pentax/k-3.svg | Camera Exchange |
@@ -216,6 +232,8 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | sony/a7s-iii.svg | TK Foto |
 | sony/a9-iii.svg | Amazon |
 | sony/alpha-7-ii.svg | 1WorldSync |
+| sony/alpha-7r-ii.svg | 1WorldSync |
+| sony/alpha-7s-ii.svg | 1WorldSync |
 | sony/alpha-a5100.svg | Thanh Mai |
 | sony/alpha-a6000.svg | ePrice |
 | sony/alpha-a6300.svg | Dslr.pk |
@@ -223,6 +241,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | sony/alpha-a6500.svg | Crutchfield |
 | sony/alpha-a7-iii.svg | TecArt |
 | sony/alpha-a7r-iii.svg | shop product image |
+| sony/alpha-a9-ii.svg | Binh Minh Digital |
 | sony/alpha-a9.svg | PClub |
 | sony/cyber-shot-dsc-rx1.svg | 1WorldSync |
 | sony/cyber-shot-dsc-rx100-vii.svg | Kinafoto |

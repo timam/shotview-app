@@ -1374,3 +1374,13 @@ Outcome: Nikon Z9, Z5, Z50, D500, D7500 and D3500, Fujifilm X-T2, X-T30 and X100
 - A pale prism top can drop out of the cut-out (D300). Raise the threshold before changing the drawing.
 - Hot-shoe feet that are less than about 10 photo pixels high close up into blobs. Leave them out.
 - The SL1 second photo shows only the lower body, and the D300, D700 and D3200 second photos are angled, so these confirm parts and layout, not the exact outline.
+
+## 2027-01-01: Ten more Canon and Sony bodies, and nine shared bodies
+
+- New drawings: Canon T5, 4000D, 500D, 450D, 1000D, 400D, 350D, 40D, M200 and Sony A9 II. The A9 II is not the A7R IV body: it has a second dial on the right shoulder.
+- Shared bodies, checked by laying the drawing over a photo of the other model: 5DS R = 5DS, 1D X II = 1D X III, K-1 II = K-1, A7R II and A7S II = A7 II, A7R and A7S = A7, D300S = D300, D800E = D800. The A7S II, A7R, A7S, D300S and D800E photos were angled or taken from closer, so for those the overlay confirms the parts and layout, not the exact outline.
+- When two photos were taken from different distances, line them up by the mount ring. The parts then fall in the same places even though the outer edges do not meet.
+- The body line can be written as a list of measured edge points joined by a smooth curve, with corners marked. This is quicker than writing curves by hand, and nine of these ten passed on the first try. The tenth failed only because of a floor shadow in its cut-out.
+- Keep a generous crop on shop banners. A tight crop cut off the right side of the 1000D without any error; the mount looked too far right.
+- The 350D photo has its top edge cut flat, so the slight curve there is taken from the sister model.
+- The 500D second photo is angled and has a lens on, so it confirms parts only.
