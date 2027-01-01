@@ -6,6 +6,9 @@
 #include <QFile>
 #include <QHash>
 #include <QRegularExpression>
+#include <QSvgRenderer>
+#include <QTransform>
+#include <QXmlStreamReader>
 
 #include <algorithm>
 
@@ -87,7 +90,93 @@ QString readable(QString name, const QString &maker)
     return name;
 }
 
+// One circle, ellipse or path as path data. Empty for anything else, so that a drawing is never shown
+// with a part missing or out of place.
+QString pathData(QStringView shape, const QXmlStreamAttributes &attributes)
+{
+    const auto transform = attributes.value("transform");
+    if (shape == u"path") {
+        // A leading "m" would move from the end of the shape before it, once they are joined.
+        const auto data = attributes.value("d");
+        return transform.isEmpty() && data.startsWith('M') ? data.toString() : QString();
+    }
+    if (shape != u"circle" && shape != u"ellipse")
+        return {};
+    bool valid = true;
+    const auto number = [&valid](QStringView text) {
+        bool ok = false;
+        const double value = text.toDouble(&ok);
+        valid = valid && ok && qIsFinite(value);
+        return value;
+    };
+    const bool circle = shape == u"circle";
+    QPointF center(number(attributes.value("cx")), number(attributes.value("cy")));
+    const double rx = number(attributes.value(circle ? "r" : "rx"));
+    const double ry = circle ? rx : number(attributes.value("ry"));
+    double angle = 0;
+    if (!transform.isEmpty()) {
+        static const Pattern rotation("^rotate\\((\\S+) (\\S+) (\\S+)\\)$");
+        const auto match = rotation.matchView(transform);
+        if (circle || !match.hasMatch())
+            return {};
+        angle = number(match.capturedView(1));
+        const QPointF pivot(number(match.capturedView(2)), number(match.capturedView(3)));
+        center = QTransform().rotate(angle).map(center - pivot) + pivot;
+    }
+    if (!valid || rx <= 0 || ry <= 0)
+        return {};
+    // Two arcs, from one end of the x axis to the other and back.
+    const QPointF half = QTransform().rotate(angle).map(QPointF(rx, 0));
+    const auto at = [](QPointF point) { return QString("%1 %2").arg(point.x()).arg(point.y()); };
+    const auto arc = QString("A%1 %2 %3 0 1 ").arg(rx).arg(ry).arg(angle);
+    return 'M' + at(center - half) + arc + at(center + half) + arc + at(center - half) + 'Z';
+}
+
 } // namespace
+
+Imaging::CameraArt Imaging::cameraArt(const QString &drawing, const QString &folder)
+{
+    QFile file(folder + '/' + drawing + ".svg");
+    if (drawing.isEmpty() || !file.open(QIODevice::ReadOnly))
+        return {};
+    static const QStringList widths{"2", "1.1", "0.7"};
+    CameraArt art;
+    QXmlStreamReader xml(&file);
+    qsizetype line = -1;
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (xml.isEndElement() && xml.name() == u"g")
+            line = -1;
+        if (!xml.isStartElement() || xml.name() == u"svg")
+            continue;
+        const auto attributes = xml.attributes();
+        if (xml.name() == u"g") {
+            line = widths.indexOf(attributes.value("stroke-width"));
+            if (line < 0 || attributes.hasAttribute("transform"))
+                return {};
+            continue;
+        }
+        // One drawing has a path without data, which draws nothing.
+        if (xml.name() == u"path" && attributes.hasAttribute("d") && attributes.value("d").isEmpty())
+            continue;
+        const QString data = pathData(xml.name(), attributes);
+        if (line < 0 || data.isEmpty())
+            return {};
+        art.lines[line] += data;
+    }
+    if (xml.hasError())
+        return {};
+    // Qt measures path data only as part of an SVG.
+    QString shapes;
+    for (int i = 0; i < 3; ++i)
+        if (!art.lines[i].isEmpty())
+            shapes += QString("<path id=\"%1\" d=\"%2\"/>").arg(i).arg(art.lines[i].toHtmlEscaped());
+    const QSvgRenderer renderer(("<svg xmlns=\"http://www.w3.org/2000/svg\">" + shapes + "</svg>").toUtf8());
+    for (int i = 0; i < 3; ++i)
+        if (!art.lines[i].isEmpty())
+            art.bounds |= renderer.boundsOnElement(QString::number(i));
+    return art.bounds.isEmpty() ? CameraArt() : art;
+}
 
 Imaging::Camera Imaging::findCamera(const QString &make, const QString &model)
 {

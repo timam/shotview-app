@@ -1,5 +1,6 @@
 #include "viewerfixture.h"
 #include "core/viewport.h"
+#include "imaging/cameras.h"
 #include "platform/desktop.h"
 #ifdef Q_OS_MACOS
 #include "platform/macos/defaultviewer.h"
@@ -2694,6 +2695,56 @@ private slots:
         window->resize(600, 800);
         QTRY_VERIFY(window->property("infoBelow").toBool());
         QTRY_VERIFY(view->center().y() + view->source().height() * view->scale() / 2 < info->y());
+    }
+
+    void cameraDraws()
+    {
+        const auto art = [](const QString &drawing, const QString &name) {
+            const auto read = Imaging::cameraArt(drawing);
+            return QVariantMap{{"maker", "Sony"}, {"name", name}, {"bounds", read.bounds},
+                               {"lines", QStringList(read.lines.begin(), read.lines.end())}};
+        };
+        const auto first = art("sony/a7-iv", "A7 IV"), other = art("sony/zv-e10", "ZV-E10");
+        QQmlComponent component(engine.get(), QUrl::fromLocalFile(
+                                                  QStringLiteral(SAMPLE_DIR "/../../src/ui/CameraDrawing.qml")));
+        std::unique_ptr<QObject> made(component.createWithInitialProperties({{"art", first}}));
+        auto *drawing = qobject_cast<QQuickItem *>(made.get());
+        QVERIFY2(drawing, qPrintable(component.errorString()));
+        drawing->setParentItem(window->contentItem());
+        auto *drawn = drawing->findChild<QQuickItem *>("cameraDrawn");
+        auto *gone = drawing->findChild<QQuickItem *>("cameraGone");
+        QVERIFY(drawn && gone);
+        QCOMPARE(drawing->implicitWidth(), 180.);
+        // A new camera draws itself.
+        QVERIFY(drawn->property("progress").toReal() < 1);
+        QVERIFY(!gone->isVisible());
+        QTRY_COMPARE(drawn->property("progress").toReal(), 1.);
+        // It keeps its proportions, inside the item.
+        const auto box = first.value("bounds").toRectF();
+        const auto shown = drawn->mapRectToItem(drawing, box);
+        QVERIFY(QRectF(-.5, -.5, 181, 151).contains(shown));
+        QVERIFY(qAbs(shown.width() / shown.height() - box.width() / box.height()) < .001);
+        QVERIFY(qAbs(shown.width() - 180) < .5 || qAbs(shown.height() - 150) < .5);
+        // The same camera never draws again, whatever else the photo changed.
+        drawing->setProperty("art", art("sony/a7-iv", "A7 IV"));
+        QCOMPARE(drawn->property("progress").toReal(), 1.);
+        QVERIFY(!gone->isVisible());
+        // Another draws itself while the last one fades.
+        drawing->setProperty("art", other);
+        QVERIFY(drawn->property("progress").toReal() < 1);
+        QVERIFY(gone->isVisible());
+        QCOMPARE(gone->property("art").toMap().value("name").toString(), "A7 IV");
+        QTRY_VERIFY(!gone->isVisible());
+        QTRY_COMPARE(drawn->property("progress").toReal(), 1.);
+        // In a rush and with reduced motion it is there at once.
+        drawing->setProperty("animate", false);
+        drawing->setProperty("art", first);
+        QCOMPARE(drawn->property("progress").toReal(), 1.);
+        QCOMPARE(drawn->opacity(), 1.);
+        QVERIFY(!gone->isVisible());
+        // A camera without a drawing leaves nothing.
+        drawing->setProperty("art", QVariantMap{{"maker", "Apple"}, {"name", "iPhone"}, {"lines", QStringList()}});
+        QVERIFY(!drawn->isVisible() && !gone->isVisible());
     }
 
     void photoInfoColors()

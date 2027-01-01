@@ -611,7 +611,8 @@ private slots:
             QFile file(dir.filePath(name));
             return file.open(QFile::WriteOnly) && file.write(bytes) == bytes.size();
         };
-        QVERIFY(write("1.jpg", exifJpeg({{57, 1}, {0, 1}, {0, 1}}, "N", {{6, 1}, {0, 1}, {0, 1}}, "W")));
+        QVERIFY(write("1.jpg", exifJpeg({{57, 1}, {0, 1}, {0, 1}}, "N", {{6, 1}, {0, 1}, {0, 1}}, "W",
+                                          "SONY", "ILCE-7M4")));
         QVERIFY(write("2.jpg", plainJpeg({4, 4}, Qt::red)));
         ViewerSession session;
         QList<std::pair<QString, QPointF>> changes;
@@ -621,10 +622,18 @@ private slots:
         session.openPath(dir.filePath("1.jpg"));
         QTRY_COMPARE(changes.size(), 1);
         QCOMPARE(session.property("place").toPointF(), QPointF(-6, 57));
+        // The camera's drawing is there when the details are.
+        auto camera = session.property("camera").toMap();
+        QCOMPARE(camera.value("maker").toString(), "Sony");
+        QCOMPARE(camera.value("name").toString(), "A7 IV");
+        QCOMPARE(camera.value("lines").toStringList().size(), 3);
+        QVERIFY(!camera.value("bounds").toRectF().isEmpty());
         QTRY_COMPARE(session.count(), 2);
         session.step(1);
         QTRY_COMPARE(changes.size(), 2);
         QCOMPARE(changes, (QList<std::pair<QString, QPointF>>{{"1.jpg", {-6, 57}}, {"2.jpg", {}}}));
+        camera = session.property("camera").toMap();
+        QVERIFY(camera.value("name").toString().isEmpty() && camera.value("lines").toStringList().isEmpty());
     }
 
     void zoomedRawThatCannotBeDeveloped_data()

@@ -39,6 +39,8 @@ class ViewerSession : public QAbstractListModel
     Q_PROPERTY(QString imageSource READ imageSource NOTIFY frameChanged)
     Q_PROPERTY(QString details READ details NOTIFY detailsChanged)
     Q_PROPERTY(QPointF place READ place NOTIFY detailsChanged)
+    // maker, name, and the bounds and three lines of its drawing; no lines without one.
+    Q_PROPERTY(QVariantMap camera READ camera NOTIFY detailsChanged)
     Q_PROPERTY(QString error READ error NOTIFY stateChanged)
     Q_PROPERTY(QString errorAction READ errorAction NOTIFY stateChanged)
     Q_PROPERTY(QSize imageSize READ imageSize NOTIFY stateChanged)
@@ -96,6 +98,7 @@ public:
     QString imageSource() const { return m_source; }
     QString details() const { return m_details; }
     QPointF place() const { return m_place; }
+    QVariantMap camera() const { return m_camera; }
     QString error() const { return m_error; }
     QString errorAction() const { return m_errorAction; }
     QSize imageSize() const { return m_size; }
@@ -223,6 +226,7 @@ private:
     QHash<QString, int> m_angles;
     QString m_folder, m_source, m_error, m_errorAction, m_details;
     QPointF m_place;
+    QVariantMap m_camera;
     std::function<void()> m_resolve;
     QByteArray m_digest;
     QSize m_size;

@@ -439,6 +439,75 @@ private slots:
         }
     }
 
+    void cameraArt()
+    {
+        // Every drawing in the folder, also those added later.
+        int files = 0, drawn = 0;
+        const QDir folder(SAMPLE_DIR "/../../assets/cameras");
+        for (const auto &maker : folder.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+            files += QDir(folder.filePath(maker)).entryList({"*.svg"}).size();
+        const QDir root(":/cameras");
+        for (const auto &maker : root.entryList(QDir::Dirs))
+            for (const auto &file : QDir(root.filePath(maker)).entryList({"*.svg"})) {
+                const auto art = Imaging::cameraArt(maker + '/' + file.chopped(4));
+                QVERIFY2(!art.lines[0].isEmpty() && !art.lines[1].isEmpty() && !art.lines[2].isEmpty(),
+                         qPrintable(file));
+                QVERIFY2(QRectF(0, 0, 202, 153).contains(art.bounds) && art.bounds.width() > 100,
+                         qPrintable(file));
+                ++drawn;
+            }
+        QVERIFY(files > 0);
+        QCOMPARE(drawn, files);
+        QVERIFY(Imaging::cameraArt("sony/none").bounds.isNull());
+        QVERIFY(Imaging::cameraArt({}).lines[0].isEmpty());
+    }
+
+    void cameraArtShapes_data()
+    {
+        QTest::addColumn<QByteArray>("shapes");
+        QTest::addColumn<QRectF>("bounds"); // Null when nothing may be drawn.
+        const auto group = [](const char *shape) {
+            return QByteArray("<g stroke-width=\"2\">") + shape + "</g>";
+        };
+        QTest::newRow("circle") << group("<circle cx=\"50\" cy=\"40\" r=\"10\"/>") << QRectF(40, 30, 20, 20);
+        QTest::newRow("empty path")
+            << group("<path d=\"\"/><circle cx=\"50\" cy=\"40\" r=\"10\"/>") << QRectF(40, 30, 20, 20);
+        QTest::newRow("turned ellipse")
+            << group("<ellipse cx=\"50\" cy=\"40\" rx=\"20\" ry=\"5\" transform=\"rotate(90 40 40)\"/>")
+            << QRectF(35, 30, 10, 40);
+        const auto nothing = [&](const char *name, const char *shape) {
+            QTest::newRow(name) << group("<path d=\"M1 1 L9 9\"/>") + group(shape) << QRectF();
+        };
+        nothing("unknown element", "<rect width=\"4\" height=\"4\"/>");
+        nothing("unknown transform", "<path d=\"M1 1 L9 9\" transform=\"scale(2)\"/>");
+        nothing("relative start", "<path d=\"m1 1 9 9\"/>");
+        nothing("not a number", "<circle cx=\"x\" cy=\"40\" r=\"10\"/>");
+        QTest::newRow("unknown width") << QByteArray("<g stroke-width=\"3\"><path d=\"M1 1 L9 9\"/></g>")
+                                       << QRectF();
+        QTest::newRow("outside a group") << QByteArray("<path d=\"M1 1 L9 9\"/>") << QRectF();
+        QTest::newRow("cut off") << QByteArray("<g stroke-width=\"2\"><path d=\"M1 1 L9 9\"/>") << QRectF();
+    }
+
+    void cameraArtShapes()
+    {
+        QFETCH(QByteArray, shapes);
+        QFETCH(QRectF, bounds);
+        QTemporaryDir dir;
+        QFile file(dir.filePath("camera.svg"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        file.write("<svg xmlns=\"http://www.w3.org/2000/svg\">" + shapes + "</svg>");
+        file.close();
+        const auto art = Imaging::cameraArt("camera", dir.path());
+        if (bounds.isNull()) {
+            QVERIFY(art.bounds.isNull() && art.lines[0].isEmpty());
+            return;
+        }
+        QVERIFY(!art.lines[0].isEmpty() && art.lines[1].isEmpty() && art.lines[2].isEmpty());
+        for (const auto gap : {art.bounds.x() - bounds.x(), art.bounds.y() - bounds.y(),
+                               art.bounds.width() - bounds.width(), art.bounds.height() - bounds.height()})
+            QVERIFY2(qAbs(gap) < .1, qPrintable(art.lines[0]));
+    }
+
     void findsCamera_data()
     {
         QTest::addColumn<QString>("make");

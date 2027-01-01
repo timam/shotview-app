@@ -12,8 +12,8 @@ if(MSVC)
     add_compile_options(/utf-8 /permissive-)
 endif()
 include(CTest)
-find_package(Qt6 6.9 REQUIRED COMPONENTS Core Gui Quick QuickControls2 Concurrent Sql Svg Network)
-qt_standard_project_setup(REQUIRES 6.9)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Quick QuickControls2 Concurrent Sql Svg Network)
+qt_standard_project_setup(REQUIRES 6.10)
 
 qt_add_library(shotviewcore STATIC
     src/app/viewersession.cpp src/app/viewersession.h
@@ -22,6 +22,7 @@ qt_add_library(shotviewcore STATIC
 )
 target_include_directories(shotviewcore PUBLIC src)
 target_link_libraries(shotviewcore PUBLIC Qt6::Quick Qt6::Concurrent Qt6::Sql Qt6::Network)
+target_link_libraries(shotviewcore PRIVATE Qt6::Svg)
 include(src/imaging/imaging.cmake)
 
 qt_add_executable(ShotView MACOSX_BUNDLE WIN32 src/app/main.cpp)

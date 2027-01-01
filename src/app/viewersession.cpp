@@ -1,4 +1,5 @@
 #include "viewersession.h"
+#include "imaging/cameras.h"
 #include "platform/fileversion.h"
 #include "platform/folderaccess.h"
 #include "platform/motion.h"
@@ -93,6 +94,17 @@ DecodedPhoto decode(const Photo &photo, QSize bounds, const QColorSpace &target,
     }
     result.image = displayImage(std::move(result.image), target);
     return result;
+}
+
+std::pair<Imaging::Details, QVariantMap> detailsAndCamera(const QString &path)
+{
+    const auto details = Imaging::details(path);
+    const auto camera = Imaging::findCamera(details.make, details.model);
+    const auto art = Imaging::cameraArt(camera.drawing);
+    const auto lines = art.bounds.isNull() ? QStringList()
+                                           : QStringList(art.lines.begin(), art.lines.end());
+    return {details,
+            {{"maker", camera.maker}, {"name", camera.name}, {"bounds", art.bounds}, {"lines", lines}}};
 }
 }
 
@@ -482,12 +494,15 @@ void ViewerSession::load(bool full)
         return;
     const auto photo = m_photos.at(m_index);
     // The details are ready long before the photo. Until then the last ones stand, so the text never goes blank.
-    (void)QtConcurrent::run(&m_detailsPool, Imaging::details, photo.path)
-        .then(this, [this, revision](const Imaging::Details &details) {
-            if (revision != m_revision || (details.text == m_details && details.place == m_place))
+    (void)QtConcurrent::run(&m_detailsPool, detailsAndCamera, photo.path)
+        .then(this, [this, revision](const std::pair<Imaging::Details, QVariantMap> &found) {
+            const auto &[details, camera] = found;
+            if (revision != m_revision
+                || (details.text == m_details && details.place == m_place && camera == m_camera))
                 return;
             m_details = details.text;
             m_place = details.place;
+            m_camera = camera;
             emit detailsChanged();
         });
     const auto key = photo.key();

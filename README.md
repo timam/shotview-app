@@ -4,7 +4,7 @@ ShotView opens local photos over a dimmed desktop on macOS and Windows. Browse t
 
 ## Build the desktop viewer
 
-Use C11 and C++20 compilers, CMake 3.25+, Ninja and Qt 6.9+ with Qt Quick, Quick Controls, SVG, image formats, Qt Test and the SQLite driver. The tested development toolchain is Apple Clang 21, Qt 6.12.1, CMake 4.5.1 and LibRaw 0.22.3 on an Apple silicon Mac. Windows also needs Exiv2 and libheif. On macOS, Image I/O reads HEIC, AVIF and photo details.
+Use C11 and C++20 compilers, CMake 3.25+, Ninja and Qt 6.10+ with Qt Quick, Quick Controls, SVG, image formats, Qt Test and the SQLite driver. The tested development toolchain is Apple Clang 21, Qt 6.12.1, CMake 4.5.1 and LibRaw 0.22.3 on an Apple silicon Mac. Windows also needs Exiv2 and libheif. On macOS, Image I/O reads HEIC, AVIF and photo details.
 
 On first configuration, CMake downloads the pinned [GoPro GPR SDK](https://github.com/gopro/gpr/tree/446c736a38fb14f51343605c0780d347dc602f89) and verifies its SHA-256 hash. For an offline build, use `cmake --preset release -DFETCHCONTENT_SOURCE_DIR_GOPRO=/absolute/path/to/extracted/gpr` with the complete source tree, including test samples. The install step packages the VC-5 decoder helper beside the ShotView executable and includes the SDK’s MIT license.
 
