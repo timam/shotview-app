@@ -2902,7 +2902,7 @@ private slots:
         QTest::addColumn<QString>("details");
         QTest::addColumn<QVariantMap>("camera");
         QTest::addColumn<QPointF>("place");
-        QTest::addColumn<QString>("drawing"); // Which of the two shows.
+        QTest::addColumn<bool>("drawn");
         QTest::addColumn<QString>("name");
         QTest::addColumn<QRectF>("map");
         QTest::addColumn<int>("rule"); // 0 for none.
@@ -2914,16 +2914,16 @@ private slots:
         const auto r5 = camera("Canon", "EOS R5", "canon/eos-r5"), iphone = camera({}, "iPhone 16 Pro");
         const QPointF skye(-6.2905, 57.6282);
         const QRectF below(0, 410, 360, 410), whole(0, 104, 360, 716);
-        QTest::newRow("camera and place") << taken + file + canon + settings + gps << r5 << skye << "infoDrawing"
+        QTest::newRow("camera and place") << taken + file + canon + settings + gps << r5 << skye << true
                                           << "Canon\nEOS R5" << below << 296 << 634;
-        QTest::newRow("camera") << taken + file + canon + settings << r5 << QPointF() << "infoLargeDrawing"
-                                << "Canon EOS R5" << QRectF() << 642 << 0;
-        QTest::newRow("phone and place") << taken + file + phone + settings + gps << iphone << skye << ""
+        QTest::newRow("camera") << taken + file + canon + settings << r5 << QPointF() << true
+                                << "Canon\nEOS R5" << QRectF() << 296 << 0;
+        QTest::newRow("phone and place") << taken + file + phone + settings + gps << iphone << skye << false
                                          << "iPhone\n16 Pro" << below << 296 << 634;
-        QTest::newRow("phone") << taken + file + phone + settings << iphone << QPointF() << ""
-                               << "iPhone\n16 Pro" << QRectF() << 502 << 0;
-        QTest::newRow("place") << taken + file + gps << QVariantMap() << skye << "" << "" << whole << 0 << 490;
-        QTest::newRow("neither") << taken + file << QVariantMap() << QPointF() << "" << "" << QRectF() << 502 << 0;
+        QTest::newRow("phone") << taken + file + phone + settings << iphone << QPointF() << false
+                               << "iPhone\n16 Pro" << QRectF() << 296 << 0;
+        QTest::newRow("place") << taken + file + gps << QVariantMap() << skye << false << "" << whole << 0 << 490;
+        QTest::newRow("neither") << taken + file << QVariantMap() << QPointF() << false << "" << QRectF() << 502 << 0;
     }
 
     void infoStates()
@@ -2931,7 +2931,7 @@ private slots:
         QFETCH(QString, details);
         QFETCH(QVariantMap, camera);
         QFETCH(QPointF, place);
-        QFETCH(QString, drawing);
+        QFETCH(bool, drawn);
         QFETCH(QString, name);
         QFETCH(QRectF, map);
         QFETCH(int, rule);
@@ -2943,8 +2943,7 @@ private slots:
         QTRY_COMPARE(said(info, "infoName"), "IMG_2841");
         QCOMPARE(info->property("mapArea").toRectF(), map);
         QCOMPARE(QRectF(info->position(), info->size()), QRectF(1037, 0, 360, 980));
-        for (const auto *each : {"infoDrawing", "infoLargeDrawing"})
-            QCOMPARE(visualItem(visualItem(info, each), "cameraDrawn") != nullptr, drawing == each);
+        QCOMPARE(visualItem(visualItem(info, "infoDrawing"), "cameraDrawn") != nullptr, drawn);
         QCOMPARE(said(info, "infoCamera"), name);
         const bool bare = camera.isEmpty() && place.isNull(), settings = !camera.isEmpty();
         // The close button's cross is 16 high.
@@ -3270,9 +3269,47 @@ private slots:
         }
         QTRY_COMPARE(said(info, "infoName"), "c");
         QCOMPARE(light(visualItem(info, "infoName")), 1.);
-        const auto *large = visualItem(visualItem(info, "infoLargeDrawing"), "cameraDrawn");
-        QVERIFY(large);
-        QCOMPARE(large->property("progress").toReal(), 1.);
+        const auto *now = visualItem(visualItem(info, "infoDrawing"), "cameraDrawn");
+        QVERIFY(now);
+        QCOMPARE(now->property("progress").toReal(), 1.);
+    }
+
+    // Only the map comes and goes between photos.
+    void cameraKeepsItsPlace()
+    {
+        auto *info = openInfo(QStringLiteral(SAMPLE_DIR "/IMG_2841.jpg"), {1440, 980});
+        QVERIFY(info);
+        const QString file = "IMG_2841.jpg\nTaken  14 Sep 2025, 18:42\nPixels  8192 × 4884\nSize  42.6 MB"
+                             "\nLens  RF24-105mm F4 L IS USM\nShutter  1/320 s\nAperture  F5.6\nISO  100",
+                      gps = "\nGPS  57.6282 N, 6.2905 W";
+        for (const auto &size : {QSize(1440, 980), QSize(1080, 700), QSize(600, 800), QSize(440, 800)}) {
+            window->resize(size);
+            QTRY_COMPARE(window->size(), size);
+            for (const auto &art : {camera("Canon", "EOS R5", "canon/eos-r5"), camera({}, "iPhone 16 Pro"),
+                                    camera("Hasselblad", "Lunar Limited Edition")}) {
+                const auto places = [&] {
+                    QTest::qWait(150);
+                    QList<QRectF> all;
+                    for (const auto *each : {"infoDrawing", "infoCamera", "infoLENS", "infoRule", "infoSHUTTER", "infoISO",
+                                             "infoTAKEN", "infoFootRule", "infoName"}) {
+                        const auto *item = visualItem(info, each);
+                        all << (item ? item->mapRectToScene(item->boundingRect()) : QRectF());
+                    }
+                    return all;
+                };
+                tell(info, file + gps, art, {-6.2905, 57.6282}, "Highland, Scotland");
+                QTRY_VERIFY(visualItem(info, "infoGPS"));
+                const auto mapped = places();
+                session->setMaps(false);
+                const auto hidden = places();
+                session->setMaps(true);
+                tell(info, file, art);
+                QTRY_VERIFY(!visualItem(info, "infoGPS"));
+                QCOMPARE(hidden, mapped);
+                QCOMPARE(places(), mapped);
+                QVERIFY(!mapped[1].isEmpty() && !mapped[4].isEmpty());
+            }
+        }
     }
 
     void photoInfoFromFiles()
@@ -3308,13 +3345,13 @@ private slots:
         QTest::keyClick(window, Qt::Key_Right);
         QTRY_COMPARE(said(info, "infoCamera"), "iPhone\n16 Pro");
         QVERIFY(!visualItem(info, "infoGPS"));
-        // In a rush it is there at once, also where it is large.
+        // In a rush it is there at once, also without a place.
         QTest::qWait(350);
         QTest::keyClick(window, Qt::Key_Left);
         QTest::keyClick(window, Qt::Key_Right);
         QTest::keyClick(window, Qt::Key_Right);
-        QTRY_COMPARE(said(info, "infoCamera"), "Canon EOS R5");
-        QCOMPARE(drawn("infoLargeDrawing"), 1.);
+        QTRY_COMPARE(said(info, "infoCamera"), "Canon\nEOS R5");
+        QCOMPARE(drawn("infoDrawing"), 1.);
     }
 
     void loadsByItself()
@@ -3635,8 +3672,6 @@ private slots:
                         QVERIFY2(!all[i].second.adjusted(1, 1, -1, -1).intersects(all[j].second),
                                  qPrintable(all[i].first + " | " + all[j].first));
                 }
-                if (size == QSize(1440, 980) && !art.isEmpty())
-                    QCOMPARE(visualItem(visualItem(info, "infoLargeDrawing"), "cameraDrawn") != nullptr, art == r5);
                 if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
                     QTest::qWait(600);
                     QVERIFY(window->grabWindow().save(QString("hidden-%1x%2-%3.png").arg(size.width()).arg(size.height())

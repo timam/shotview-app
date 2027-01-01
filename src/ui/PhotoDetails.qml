@@ -91,22 +91,19 @@ Item {
     // Only the file is known, so its name stands on top and its size is large.
     readonly property bool bare: lone && !mapped
 
-    // Without a map, the camera grows into its room, and words alone stand in the middle.
-    readonly property bool large: drawn && !mapped && !below && (located ? lowestRule >= 372 : page.height >= 560)
-    readonly property bool centered: !drawn && !mapped
+    // Below the photo and wide enough for the map at the right. Its room stays free without one.
+    readonly property bool split: below && !bare && width >= 456
     readonly property int air: compact || below ? 18 : 24
     readonly property real closeTop: below ? 0 : Math.max(compact ? 24 : 78, header ? header + 4 : 0)
-    // The line above the settings, with a place. Where neither camera nor lens stands above, the close button ends there.
+    // The line above the settings. Where neither camera nor lens stands above, the close button ends there.
     readonly property real upperRule: !titled ? closeTop + 16 : compact ? 196 : 296
     readonly property real rule: {
         if (below)
             return bare ? 160 : 148;
-        if (large || centered) {
-            const middle = page.height / 2;
-            const free = Math.round(compact ? Math.min(middle + (large ? 130 : 12), page.height - 215) : middle + (large ? 152 : 12));
-            return located ? Math.max(upperRule, Math.min(free, lowestRule)) : free;
-        }
-        return upperRule;
+        if (!bare)
+            return upperRule;
+        const free = Math.round(compact ? Math.min(page.height / 2 + 12, page.height - 215) : page.height / 2 + 12);
+        return located ? Math.max(upperRule, Math.min(free, lowestRule)) : free;
     }
     // Region and coordinates need their length below the line, the same for every photo.
     readonly property real lowestRule: footFigures - air - 360
@@ -380,66 +377,46 @@ Item {
                 onClicked: info.closed()
             }
 
-            // One beside its name and one large, so that each draws itself when the other fades.
             CameraDrawing {
                 id: drawing
                 objectName: "infoDrawing"
                 y: (info.below ? 72.5 : info.compact ? 117 : 195) - height / 2
                 width: Math.min(info.below ? 150 : info.compact ? 158 : 180, page.width * (info.compact ? .44 : .5))
                 height: info.below ? 125 : info.compact ? 130 : 150
-                art: info.large ? null : info.seen.camera
-                animate: info.moves
-            }
-            CameraDrawing {
-                objectName: "infoLargeDrawing"
-                y: info.rule - (info.compact ? 110 : 120) - height
-                width: page.width
-                height: Math.min(270, info.rule - (info.compact ? 172 : 222))
-                large: true
-                art: info.large ? info.seen.camera : null
+                art: info.seen.camera
                 animate: info.moves
             }
 
             Item {
                 id: title
-                readonly property bool aside: info.drawn && !info.large
                 readonly property int textHeight: nameText.contentHeight + (lensText.words ? 6 + lensText.contentHeight : 0)
-                x: aside ? drawing.width + (info.below ? 18 : info.compact ? 24 : 30) : 0
-                y: {
-                    if (info.large)
-                        return info.rule - (info.compact ? 80 : 90);
-                    if (info.centered && (!info.below || info.bare))
-                        return info.rule - 22 - textHeight;
-                    return drawing.y + (drawing.height - textHeight) / 2;
-                }
+                x: info.drawn ? drawing.width + (info.below ? 18 : info.compact ? 24 : 30) : 0
+                y: info.bare ? info.rule - 22 - textHeight : drawing.y + (drawing.height - textHeight) / 2
                 width: {
-                    const room = (info.below && info.mapArea.width ? 318 : page.width - (info.below ? 32 : 0)) - x;
-                    return aside ? Math.min(room, 150) : room;
+                    const room = (info.split ? 318 : page.width - (info.below ? 32 : 0)) - x;
+                    return info.drawn ? Math.min(room, 150) : room;
                 }
 
                 PhotoText {
                     id: nameText
                     readonly property string thin: "font-family:'" + thinFace + "';font-weight:300"
-                    readonly property int least: info.large ? 22 : 20
                     // A file name has the room between the close button and its date.
                     readonly property int lines: Math.max(1, Math.floor((info.rule - 22 - (lensText.words ? 6 + lensText.contentHeight : 0) - info.closeTop - 24) / spacing))
                     readonly property bool crowded: info.bare && wholeName.lineCount > lines
                     objectName: info.bare ? "infoName" : "infoCamera"
-                    x: title.aside ? 0 : -2
+                    x: info.drawn ? 0 : -2
                     // The letters stand in the middle of a line's room.
                     base: font.pixelSize + (spacing - font.pixelSize * 1.366) / 2
                     width: title.width - x
                     wrapMode: crowded ? TextEdit.WrapAnywhere : TextEdit.Wrap
                     font.pixelSize: {
-                        if (title.aside)
+                        if (info.drawn)
                             return info.compact || info.below ? 20 : 24;
-                        if (info.large)
-                            return info.fitting(strongMetrics, info.heading.join(" "), 28, least, title.width);
                         const longest = info.bare ? info.stem : info.heading[info.heading[0].length > info.heading[1].length ? 0 : 1];
                         const long = longest.length;
                         const size = info.bare && long <= 20 ? 36 : long <= 13 ? 44 : long <= 16 ? 38 : long <= 26 ? 26 : 20;
                         const part = info.below && !info.bare ? .72 : info.below || info.compact ? .84 : 1;
-                        return info.fitting(strongMetrics, longest, Math.round(size * part), least, title.width);
+                        return info.fitting(strongMetrics, longest, Math.round(size * part), 20, title.width);
                     }
                     font.weight: info.drawn ? Font.DemiBold : Font.Medium
                     font.letterSpacing: -.2
@@ -453,7 +430,7 @@ Item {
                         }
                     ] : [
                         {
-                            text: info.heading[0] + (info.heading[0] ? (info.large ? " " : "\n") : ""),
+                            text: info.heading[0] + (info.heading[0] ? "\n" : ""),
                             css: thin
                         },
                         {
@@ -470,7 +447,7 @@ Item {
                 PhotoText {
                     id: lensText
                     readonly property string said: !info.bare ? shortLens.elidedText : info.values.TAKEN ?? (info.values.MODIFIED ? qsTr("Modified %1").arg(info.values.MODIFIED) : "")
-                    readonly property real room: title.aside ? Math.min(title.width, info.compact || info.below ? 130 : 150) : title.width
+                    readonly property real room: info.drawn ? Math.min(title.width, info.compact || info.below ? 130 : 150) : title.width
                     objectName: info.bare ? "infoDate" : "infoLENS"
                     base: (nameText.words ? nameText.contentHeight + 6 : 0) + font.pixelSize + 1
                     width: info.balanced(said, room) + 1
@@ -492,7 +469,7 @@ Item {
             Rule {
                 objectName: "infoRule"
                 y: info.rule
-                visible: !info.below && (info.bare || (info.titled || info.centered) && info.measured)
+                visible: !info.below && (info.bare || info.titled && info.measured)
             }
             PhotoFigures {
                 objectName: "infoSettings"
@@ -505,7 +482,7 @@ Item {
                 smallAlpha: .88
                 letterSpacing: -.5
                 column: info.bare ? (info.below ? 200 : page.width * 2 / 3) : info.below ? 84 : page.width / 3
-                width: info.below && info.mapArea.width ? 250 : page.width - (info.located ? 20 : 0)
+                width: info.split ? 250 : page.width - (info.located ? 20 : 0)
                 height: page.height
                 labelBase: info.rule + info.air + 7
                 figureBase: info.rule + (info.below ? 57 : info.compact ? 58 : 70)

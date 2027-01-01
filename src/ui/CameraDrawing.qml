@@ -11,7 +11,6 @@ Item {
     property var art
     // False in a rush and with reduced motion: the camera is there at once.
     property bool animate: true
-    property bool large: false
     // Empty without a drawing.
     readonly property string camera: art?.lines?.length ? art.maker + " " + art.name : ""
     property string shown
@@ -33,8 +32,8 @@ Item {
             draw.start();
     }
 
-    implicitWidth: large ? 360 : 180
-    implicitHeight: large ? 270 : 150
+    implicitWidth: 180
+    implicitHeight: 150
     onCameraChanged: show()
     Component.onCompleted: show()
     Accessible.role: Accessible.Graphic
@@ -45,7 +44,7 @@ Item {
         property real thickness
         property alias data: outline.path
         strokeColor: "white"
-        strokeWidth: thickness * (root.large ? .62 : 1)
+        strokeWidth: thickness
         fillColor: "transparent"
         capStyle: ShapePath.RoundCap
         joinStyle: ShapePath.RoundJoin
@@ -65,9 +64,9 @@ Item {
         preferredRendererType: Shape.CurveRenderer
         transformOrigin: Item.TopLeft
         scale: Math.min(root.width / box.width, root.height / box.height)
-        // At the left edge, as the lines and words below it. The large one stands on the words.
+        // At the left edge, as the lines and words below it.
         x: -box.x * scale
-        y: (root.height - box.height * scale) / (root.large ? 1 : 2) - box.y * scale
+        y: (root.height - box.height * scale) / 2 - box.y * scale
 
         Line {
             thickness: 2
