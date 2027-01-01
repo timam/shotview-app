@@ -1,4 +1,6 @@
 target_sources(shotviewcore PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}/mappicture.h
+    ${CMAKE_CURRENT_LIST_DIR}/mappicture.cpp
     ${CMAKE_CURRENT_LIST_DIR}/maptiles.h
     ${CMAKE_CURRENT_LIST_DIR}/maptiles.cpp
     ${CMAKE_CURRENT_LIST_DIR}/regions.h

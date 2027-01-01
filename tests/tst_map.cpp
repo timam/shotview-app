@@ -1,3 +1,4 @@
+#include "map/mappicture.h"
 #include "map/maptiles.h"
 #include "map/regions.h"
 #include "map/vectortile.h"
@@ -19,6 +20,7 @@
 #include <QtEndian>
 #include <QtTest>
 
+#include <cmath>
 #include <functional>
 #include <optional>
 
@@ -245,6 +247,114 @@ struct Fetcher {
     QSignalSpy ready{&tiles, &MapTiles::ready};
     QSignalSpy failed{&tiles, &MapTiles::failed};
 };
+// Land from heights at meters east and south of the place, in tiles that meet at the given corner.
+std::vector<MapData::Land> landOf(const std::function<double(double, double)> &height, QPointF corner = {})
+{
+    constexpr double step = 20; // meters between two heights
+    constexpr double side = MapData::landSize * step;
+    std::vector<MapData::Land> land;
+    for (const QPointF &at : {QPointF(-1, -1), QPointF(0, -1), QPointF(-1, 0), QPointF(0, 0)}) {
+        MapData::Land tile{{corner + at * side, QSizeF(side, side)}, {}};
+        for (int y = 0; y < MapData::landSize; ++y) {
+            for (int x = 0; x < MapData::landSize; ++x)
+                tile.heights.push_back(float(height(tile.area.x() + (x + .5) * step, tile.area.y() + (y + .5) * step)));
+        }
+        land.push_back(std::move(tile));
+    }
+    return land;
+}
+
+// Beside the photo at 1440x980, with a camera above the map.
+MapView panelView(double metersPerPoint = 24)
+{
+    return {{}, {450, 410}, {200, 224}, metersPerPoint};
+}
+
+constexpr double tileSide = 4000; // meters
+
+MapData::Tile mapTile(QPoint at, const std::vector<MapFeature> &features = {}, int zoom = 13)
+{
+    return {{zoom, at.x(), at.y()}, {QPointF(at) * tileSide, QSizeF(tileSide, tileSide)}, features};
+}
+
+// A feature in meters from the place, as a part of the tile that starts there.
+MapFeature feature(MapFeature::Shape shape, const QString &layer, const QString &kind, QList<QPointF> line,
+                   QPoint tile = {})
+{
+    for (auto &point : line)
+        point = point / tileSide - tile;
+    return {shape, layer, kind, {}, 0, {line}};
+}
+
+QPolygonF circle(QPointF middle, double radius)
+{
+    QPolygonF ring;
+    for (int i = 0; i <= 120; ++i)
+        ring += middle + radius * QPointF(std::cos(i * M_PI / 60), std::sin(i * M_PI / 60));
+    return ring;
+}
+
+// The same area in four tiles that meet at the place, each with only its own part.
+std::vector<MapData::Tile> cutAtTiles(const MapFeature &area)
+{
+    std::vector<MapData::Tile> tiles;
+    for (const QPoint &at : {QPoint(-1, -1), QPoint(0, -1), QPoint(-1, 0), QPoint(0, 0)}) {
+        auto cut = area;
+        cut.parts = {area.parts.front().intersected(QPolygonF(QRectF(at, QSizeF(1, 1)))).translated(-at)};
+        tiles.push_back(mapTile(at, {cut}));
+    }
+    return tiles;
+}
+
+// Hills, a coast in the east, a lake, a glacier, a river and roads.
+MapData landscape()
+{
+    MapData data{panelView()};
+    data.land = landOf([](double x, double y) {
+        return 250 + 200 * std::sin(x / 900) * std::cos(y / 1100) + 120 * std::sin((x + y) / 500) - x / 20;
+    });
+    data.tiles = cutAtTiles(feature(MapFeature::Area, "water", "lake", circle({-900, 300}, 700)));
+    data.tiles.back().features.push_back(feature(MapFeature::Area, "water", "ocean",
+                                          QPolygonF(QRectF(2600, 0, 1400, 4000))));
+    data.tiles.back().features.push_back(feature(MapFeature::Area, "landcover", "ice", circle({1200, 2000}, 500)));
+    data.tiles.back().features.push_back(feature(MapFeature::Line, "waterway", "river", {{0, 900}, {2600, 1500}}));
+    data.tiles.back().features.push_back(feature(MapFeature::Line, "transportation", "primary", {{0, 0}, {2400, 3900}}));
+    data.tiles.back().features.push_back(feature(MapFeature::Line, "transportation", "minor", {{0, 500}, {2400, 300}}));
+    return data;
+}
+
+int alphaAt(const QImage &picture, QPointF point)
+{
+    return qAlpha(picture.pixel((point * picture.devicePixelRatio()).toPoint()));
+}
+
+// The mean over an area in points.
+double brightness(const QImage &picture, const QRectF &area)
+{
+    const double ratio = picture.devicePixelRatio();
+    const QRect pixels(QPointF(area.topLeft() * ratio).toPoint(), QSizeF(area.size() * ratio).toSize());
+    double sum = 0;
+    for (int y = pixels.top(); y <= pixels.bottom(); ++y) {
+        for (int x = pixels.left(); x <= pixels.right(); ++x)
+            sum += qAlpha(picture.pixel(x, y));
+    }
+    return sum / (pixels.width() * pixels.height());
+}
+
+double brightness(const QImage &picture)
+{
+    return brightness(picture, QRectF({}, picture.deviceIndependentSize()));
+}
+
+int largestDifference(const QImage &a, const QImage &b)
+{
+    int most = 0;
+    for (int y = 0; y < a.height(); ++y) {
+        for (int x = 0; x < a.width(); ++x)
+            most = qMax(most, qAbs(qAlpha(a.pixel(x, y)) - qAlpha(b.pixel(x, y))));
+    }
+    return most;
+}
 } // namespace
 
 class MapTest : public QObject
@@ -1008,6 +1118,254 @@ private slots:
             names.sort();
             QCOMPARE(names, (QStringList{"accept-encoding", "accept-language", "connection", "host", "user-agent"}));
         }
+    }
+
+    void mapIsTransparent()
+    {
+        for (const double ratio : {1., 1.5, 2.}) {
+            const auto picture = drawMap(landscape(), panelView(), ratio);
+            QCOMPARE(picture.size(), (QSizeF(450, 410) * ratio).toSize());
+            QCOMPARE(picture.devicePixelRatio(), ratio);
+            QCOMPARE(picture.format(), QImage::Format_ARGB32_Premultiplied);
+            qsizetype clear = 0;
+            for (int y = 0; y < picture.height(); ++y) {
+                const auto *line = reinterpret_cast<const QRgb *>(picture.constScanLine(y));
+                for (int x = 0; x < picture.width(); ++x) {
+                    const int alpha = qAlpha(line[x]);
+                    clear += alpha == 0;
+                    // White, as strong as its alpha.
+                    QCOMPARE(line[x], qRgba(alpha, alpha, alpha, alpha));
+                }
+            }
+            QVERIFY(clear > .6 * picture.width() * picture.height());
+            QVERIFY(clear < .95 * picture.width() * picture.height());
+        }
+    }
+
+    void landAndWater()
+    {
+        MapData data{panelView()};
+        data.land = landOf([](double x, double y) { return qMax(0., 2000 - std::hypot(x, y) / 2); });
+        const auto cone = drawMap(data, data.view, 2);
+        const double lit = brightness(cone, {130, 154, 60, 60}), shaded = brightness(cone, {210, 234, 60, 60});
+        QVERIFY2(shaded > 0 && lit > 3 * shaded, qPrintable(u"%1 %2"_s.arg(lit).arg(shaded)));
+
+        // A lake on the cone, with the place in its middle where four tiles meet.
+        const auto lake = feature(MapFeature::Area, "water", "lake", circle({}, 1900));
+        data.tiles = {mapTile({0, 0}, {lake})};
+        const auto whole = drawMap(data, data.view, 2);
+        QVERIFY(alphaAt(whole, {200 - 1900 / 24. + .25, 224}) > 90);
+        QCOMPARE(brightness(whole, {180, 204, 40, 40}), 0.);
+        QVERIFY(brightness(whole, {130, 154, 140, 140}) > 0);
+        QVERIFY(brightness(whole, {125, 100, 70, 40}) > 1);
+        // No line where the tiles cut it.
+        data.tiles = cutAtTiles(lake);
+        QVERIFY(largestDifference(drawMap(data, data.view, 2), whole) <= 3);
+        data.view.dot += QPointF(.3, .3);
+        const auto shifted = drawMap(data, data.view, 2);
+        QCOMPARE(brightness(shifted, {180, 204, 40, 40}), 0.);
+    }
+
+    void flatLand()
+    {
+        MapData data{panelView()};
+        QCOMPARE(brightness(drawMap(data, data.view, 2)), 0.); // nothing at all
+        for (const double height : {-20., 0., 7.3, 300.}) {
+            data.land = landOf([&](double, double) { return height; });
+            QCOMPARE(brightness(drawMap(data, data.view, 2)), 0.);
+        }
+        // The sea floor is no land.
+        data.land = landOf([](double x, double y) { return -500 + (x + y) / 50; });
+        QCOMPARE(brightness(drawMap(data, data.view, 2)), 0.);
+    }
+
+    void staysBesidePhoto_data()
+    {
+        QTest::addColumn<MapView>("view");
+        QTest::newRow("with a camera") << panelView();
+        QTest::newRow("city") << panelView(11);
+        QTest::newRow("without a camera") << MapView{{}, {450, 716}, {200, 386}, 24 / 1.6};
+        QTest::newRow("city without a camera") << MapView{{}, {450, 716}, {200, 386}, 11 / 1.6};
+        QTest::newRow("small window") << MapView{{}, {450, 265}, {200, 132}, 24};
+    }
+
+    void staysBesidePhoto()
+    {
+        QFETCH(MapView, view);
+        // Roads side by side leave no gap, so the picture shows its fades alone.
+        MapData data{view};
+        MapFeature roads{MapFeature::Line, "transportation", "motorway", {}, 0, {}};
+        for (double y = 0; y <= 1; y += .0005)
+            roads.parts.push_back(QPolygonF(QList<QPointF>{{0, y}, {1, y}}));
+        data.tiles = {{{13, 0, 0}, {-10000, -10000, 20000, 20000}, {roads}}};
+        const auto picture = drawMap(data, view, 2);
+        const double width = view.size.width(), height = view.size.height(), middle = height * .5;
+        // The left edge is 47 points before the panel.
+        QVERIFY(alphaAt(picture, {0, middle}) <= 1);
+        QVERIFY(qAbs(alphaAt(picture, {60, middle}) - 128) <= 2);
+        QCOMPARE(alphaAt(picture, {200, middle}), 255);
+        QVERIFY(qAbs(alphaAt(picture, {width - 60, middle}) - 64) <= 2);
+        QVERIFY(qAbs(alphaAt(picture, {width - 1, middle}) - 64) <= 2);
+        QVERIFY(alphaAt(picture, {200, 0}) <= 2);
+        QVERIFY(alphaAt(picture, {200, height - .5}) <= 2);
+        if (height > 400) {
+            QVERIFY(qAbs(alphaAt(picture, {200, 65}) - 128) <= 2);
+            QVERIFY(qAbs(alphaAt(picture, {200, height - 45}) - 128) <= 2);
+        }
+    }
+
+    void landWithoutSeams()
+    {
+        const auto height = [](double x, double y) { return 800 + 300 * std::sin(x / 700) + 300 * std::cos(y / 800); };
+        MapData data{panelView()};
+        data.land = landOf(height);
+        const auto meeting = drawMap(data, data.view, 2);
+        data.land = landOf(height, {4000, 4000});
+        QVERIFY(brightness(meeting) > 1);
+        QVERIFY(largestDifference(drawMap(data, data.view, 2), meeting) <= 2);
+
+        // Where a tile is missing the land just ends, without a cliff.
+        data.land = landOf([](double, double) { return 2500; });
+        data.land.erase(data.land.begin());
+        QCOMPARE(brightness(drawMap(data, data.view, 2)), 0.);
+    }
+
+    void wrongHeights()
+    {
+        for (const float wrong : {float(qQNaN()), float(qInf()), float(-qInf()), 1e30f, -1e30f, 30000.f}) {
+            MapData data{panelView()};
+            data.land = landOf([](double x, double y) { return 900 + (x + y) / 4; });
+            const auto good = drawMap(data, data.view, 2);
+            // One wrong height by the place leaves a hole there and nothing else.
+            data.land.back().heights[0] = wrong;
+            const auto hole = drawMap(data, data.view, 2);
+            QCOMPARE(brightness(hole, {199, 223, 3, 3}), 0.);
+            QCOMPARE(brightness(hole, {130, 100, 50, 100}), brightness(good, {130, 100, 50, 100}));
+            for (auto &land : data.land)
+                std::fill(land.heights.begin(), land.heights.end(), wrong);
+            QCOMPARE(brightness(drawMap(data, data.view, 2)), 0.);
+        }
+        MapData data{panelView()};
+        data.land = {{{-5000, -5000, 10000, 10000}, {1, 2, 3}}, {{}, {}}};
+        QCOMPARE(brightness(drawMap(data, data.view, 2)), 0.);
+
+        data = landscape();
+        for (const MapView &view : {MapView{{}, {}, {}, 24}, MapView{{}, {450, 410}, {}, 0}, MapView{{}, {450, 410}, {}, qInf()}, MapView{{}, {450, 410}, {}, qQNaN()},
+                                    MapView{{}, {qQNaN(), 410}, {}, 24}, MapView{{}, {1e9, 1e9}, {}, 24}})
+            QVERIFY(drawMap(data, view, 2).isNull());
+        QVERIFY(drawMap(data, data.view, 0).isNull());
+    }
+
+    void wrongShapes()
+    {
+        MapData data{panelView()};
+        QPolygonF far(QList<QPointF>{{-1e15, 3}, {1e15, 5}, {2e9, -1e15}});
+        data.tiles = {mapTile({0, 0}, {{MapFeature::Line, "transportation", "motorway", {}, 0, {far, {}}},
+                                       {MapFeature::Area, "water", "ocean", {}, 0, {far, {}, QPolygonF(QList<QPointF>{{.1, .1}})}},
+                                       {MapFeature::Area, "landcover", "ice", {}, 0, {far}}})};
+        QCOMPARE(brightness(drawMap(data, data.view, 2)), 0.);
+    }
+
+    void roadsAndRivers()
+    {
+        // One line down through the place, at double resolution.
+        const auto draw = [](const QString &layer, const QString &kind, double metersPerPoint = 24, int zoom = 13) {
+            MapData data{panelView(metersPerPoint)};
+            data.tiles = {mapTile({0, 0}, {feature(MapFeature::Line, layer, kind, {{0, -3000}, {0, 3000}})}, zoom)};
+            return brightness(drawMap(data, data.view, 2), {190, 200, 20, 20}) / 255 * 20; // width x opacity
+        };
+        const auto isAbout = [](double found, double wanted) { return qAbs(found - wanted) < .1 * wanted; };
+        QVERIFY(isAbout(draw("transportation", "motorway"), 2.4));
+        QVERIFY(isAbout(draw("transportation", "trunk_construction"), 2.4));
+        QVERIFY(isAbout(draw("transportation", "primary"), 2.2));
+        QVERIFY(isAbout(draw("transportation", "primary", 11), 1.9));
+        QVERIFY(isAbout(draw("transportation", "secondary"), 1.5 * .9));
+        QVERIFY(isAbout(draw("transportation", "tertiary"), 1.1 * .75));
+        QVERIFY(isAbout(draw("transportation", "minor"), .9 * .6));
+        QVERIFY(isAbout(draw("transportation", "minor", 11), .7 * .42));
+        QVERIFY(isAbout(draw("transportation", "path"), .5 * .3));
+        QCOMPARE(draw("transportation", "path", 11), 0.);
+        QCOMPARE(draw("transportation", "path", 11 / 1.6), 0.);
+        QCOMPARE(draw("transportation", "ferry"), 0.);
+        QCOMPARE(draw("transportation", "rail"), 0.);
+        QVERIFY(isAbout(draw("waterway", "river"), .3));
+        QVERIFY(isAbout(draw("waterway", "canal"), .3));
+        QCOMPARE(draw("waterway", "stream"), 0.);
+        QCOMPARE(draw("park", "national_park"), 0.);
+        // These only bring more names.
+        QCOMPARE(draw("transportation", "motorway", 24, 14), 0.);
+    }
+
+    void roadsMeetingInTwoTiles()
+    {
+        // A road that two tiles hold both is no brighter there.
+        const auto road = feature(MapFeature::Line, "transportation", "minor", {{0, -3000}, {0, 3000}});
+        MapData data{panelView()};
+        data.tiles = {mapTile({0, 0}, {road})};
+        const int once = alphaAt(drawMap(data, data.view, 2), {200, 200});
+        QVERIFY(once > 100);
+        data.tiles = {mapTile({0, 0}, {road}), mapTile({0, 0}, {road})};
+        const int twice = alphaAt(drawMap(data, data.view, 2), {200, 200});
+        QVERIFY2(twice <= qRound(.6 * 255), qPrintable(u"%1 %2"_s.arg(twice).arg(once)));
+    }
+
+    void glaciers()
+    {
+        MapData data{panelView()};
+        data.tiles = {mapTile({0, 0}, {feature(MapFeature::Area, "landcover", "ice", QPolygonF(QRectF(-1200, -1200, 2400, 2400)))})};
+        const auto picture = drawMap(data, data.view, 2);
+        QCOMPARE(brightness(picture, {160, 184, 80, 80}), 0.);
+        // Its upper edge is a line with gaps.
+        int drawn = 0, gaps = 0;
+        for (int x = 320; x < 480; ++x) {
+            int most = 0;
+            for (int y = 340; y < 356; ++y)
+                most = qMax(most, qAlpha(picture.pixel(x, y)));
+            drawn += most > 120;
+            gaps += most < 10;
+        }
+        QVERIFY2(drawn > 50 && gaps > 50, qPrintable(u"%1 %2"_s.arg(drawn).arg(gaps)));
+    }
+
+    void sameAtEveryPixelRatio()
+    {
+        const auto data = landscape();
+        const double fine = brightness(drawMap(data, data.view, 2));
+        QVERIFY(fine > 3);
+        for (const double ratio : {1., 1.5, 3.}) {
+            const double other = brightness(drawMap(data, data.view, ratio));
+            QVERIFY2(qAbs(other - fine) < .15 * fine, qPrintable(u"%1: %2, not %3"_s.arg(ratio).arg(other).arg(fine)));
+        }
+    }
+
+    void sameLinesCloser()
+    {
+        // Without a camera the map comes closer: the same height lines, further apart.
+        MapData data{panelView()};
+        data.land = landOf([](double x, double) { return 1000 + x / 4; });
+        const auto apart = [&](double metersPerPoint) {
+            const auto picture = drawMap(data, panelView(metersPerPoint), 2);
+            QList<int> lines;
+            for (int x = 250; x < 650; ++x) {
+                const int here = qAlpha(picture.pixel(x, 400));
+                if (here > qAlpha(picture.pixel(x - 1, 400)) && here >= qAlpha(picture.pixel(x + 1, 400)))
+                    lines += x;
+            }
+            return lines.size() < 3 ? 0. : double(lines.last() - lines.first()) / (lines.size() - 1);
+        };
+        // 25 m up are 100 m to the east.
+        QVERIFY(qAbs(apart(24) - 100 / 24. * 2) < .2);
+        QVERIFY(qAbs(apart(24 / 1.6) - 100 / 15. * 2) < .3);
+    }
+
+    void drawsQuickly()
+    {
+        const auto data = landscape();
+        QElapsedTimer timer;
+        timer.start();
+        drawMap(data, {{}, {435, 436}, {217, 218}, 24}, 2);
+        const auto took = timer.elapsed();
+        QVERIFY2(took < 150, qPrintable(u"%1 ms"_s.arg(took)));
     }
 };
 
