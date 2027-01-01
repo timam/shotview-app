@@ -75,6 +75,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | fujifilm/x-e5.svg | Vistek |
 | fujifilm/x-h1.svg | Shopee listing |
 | fujifilm/x-h2.svg | Foto Wolf |
+| fujifilm/x-m5.svg | Samy's Camera |
 | fujifilm/x-pro1.svg | Amazon |
 | fujifilm/x-pro2.svg | Amazon |
 | fujifilm/x-pro3.svg | Jumpseller shop |
@@ -86,6 +87,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | fujifilm/x-t30-iii.svg | Amazon |
 | fujifilm/x-t30.svg | Shopee listing |
 | fujifilm/x-t4.svg | Clifton Cameras |
+| fujifilm/x-t50.svg | Vistek |
 | fujifilm/x100t.svg | One Scene |
 | fujifilm/x100v.svg | Best Buy |
 | fujifilm/x100vi.svg | digiDirect |
@@ -118,6 +120,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | nikon/z30.svg | Specialist |
 | nikon/z5-ii.svg | Camtec Photo |
 | nikon/z5.svg | Smilecraft |
+| nikon/z50-ii.svg | Nikon photo on BigCommerce shop |
 | nikon/z50.svg | IndiaMART listing |
 | nikon/z6-ii.svg | VJShop |
 | nikon/z6-iii.svg | Photocreative |
@@ -140,16 +143,21 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | olympus/tough-tg-6.svg | Imaging Resource |
 | panasonic/lumix-dc-g9.svg | Shopee listing |
 | panasonic/lumix-dc-gh5.svg | Panasonic |
+| panasonic/lumix-dc-gh7.svg | Sweetwater |
 | panasonic/lumix-dc-gx9.svg | Canon Rumors |
+| panasonic/lumix-dc-s1rii.svg | Sweetwater |
 | panasonic/lumix-dc-s5.svg | Best Buy |
 | panasonic/lumix-dc-zs200.svg | Broadway Camera |
 | panasonic/lumix-dmc-fs15.svg | Crutchfield |
 | panasonic/lumix-dmc-gh4.svg | Panasonic |
+| panasonic/lumix-s9.svg | Avatar Shop |
 | pentax/k-1.svg | Imaging Resource |
 | pentax/k-3.svg | Camera Exchange |
 | pentax/k-70.svg | Foto de Vakman |
 | pentax/kp.svg | Media Expert |
+| ricoh/gr-iv.svg | Uncrate |
 | samsung/nx300.svg | Crutchfield |
+| sigma/bf.svg | ProVideo Coalition |
 | sony/a1.svg | Techbros |
 | sony/a6100.svg | Sony |
 | sony/a6600.svg | Bolha listing |
@@ -168,6 +176,8 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | sony/alpha-a9.svg | PClub |
 | sony/cyber-shot-dsc-rx1.svg | 1WorldSync |
 | sony/cyber-shot-dsc-tf1.svg | PC Press |
+| sony/fx2.svg | Sweetwater |
+| sony/rx1r-iii.svg | Castle Cameras |
 | sony/zv-e10.svg | digiDirect |
 
 ## Basic drawings

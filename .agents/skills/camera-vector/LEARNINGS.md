@@ -1320,3 +1320,12 @@ Outcome: Nikon Z9, Z5, Z50, D500, D7500 and D3500, Fujifilm X-T2, X-T30 and X100
 - OM-3: the mount metal blends into the housing. Draw the lens slightly smaller (213 instead of 222) so the two outlines stay apart.
 - The R6 Mark III second photo has a lens fitted and the OM-5 II one is angled.
 - Postponed: Canon R50 V. The only straight front photo found was refused.
+
+## 2027-01-01: Panasonic S1RII, S9, GH7, Ricoh GR IV, Sigma BF, Sony FX2, RX1R III, Fujifilm X-T50, X-M5, Nikon Z50 II
+
+- Nine of ten passed the first run with the body line drawn 2 to 3 photo pixels inside the edge at 1200 pixels wide. Start there.
+- The GR IV scored 72.6 only because its fixed-lens body path ended in `Z`, which leaves a gap. Close such paths with the real last point.
+- GH7: the photo has strap clips on both lugs. Remove the clips from the cut-out and draw plain lugs.
+- S9: the white body needs a threshold of 244 and a filled centre.
+- X-M5: the lens release covers part of the mount ring, so the ring is an open arc there.
+- The second photos of the Sigma BF, Sony FX2 and RX1R III, and Fujifilm X-M5 are also maker photos, so they check the shape but are not independent.
