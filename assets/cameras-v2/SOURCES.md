@@ -136,7 +136,9 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | hp/photosmart-mz67.svg | Adorama |
 | kodak/easyshare-m532.svg | Cashify |
 | leica/d-lux-8.svg | Leica Store Indonesia |
+| leica/m-typ-240.svg | asgoodasnew |
 | leica/m11.svg | Red Dot Cameras |
+| leica/q-typ-116.svg | StreetShootr |
 | leica/q2.svg | Honey |
 | leica/q3.svg | Leica Store Malaysia |
 | leica/sl2-s.svg | Leica Classic |
@@ -226,18 +228,24 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | panasonic/lumix-dc-s5.svg | Best Buy |
 | panasonic/lumix-dc-zs200.svg | Broadway Camera |
 | panasonic/lumix-dmc-fs15.svg | Crutchfield |
+| panasonic/lumix-dmc-fz1000.svg | Amazon |
+| panasonic/lumix-dmc-g7.svg | Shopee |
 | panasonic/lumix-dmc-g85.svg | XTECHZ+ |
 | panasonic/lumix-dmc-gh4.svg | Panasonic |
+| panasonic/lumix-dmc-gx85.svg | ePHOTOzine |
+| panasonic/lumix-dmc-lx100.svg | Pixinfo |
 | panasonic/lumix-s9.svg | Avatar Shop |
 | pentax/k-1-mark-ii.svg | Imaging Resource |
 | pentax/k-1.svg | Imaging Resource |
 | pentax/k-3-mark-iii.svg | satysfakcja.pl |
 | pentax/k-3.svg | Camera Exchange |
+| pentax/k-50.svg | PCMag |
 | pentax/k-70.svg | Foto de Vakman |
 | pentax/kf.svg | Foto de Vakman |
 | pentax/kp.svg | Media Expert |
 | ricoh/gr-ii.svg | Popular Photography |
 | ricoh/gr-iv.svg | Uncrate |
+| ricoh/gr.svg | PXLMAG |
 | samsung/nx300.svg | Crutchfield |
 | sigma/bf.svg | ProVideo Coalition |
 | sigma/fp-l.svg | Sigma Photo Pakistan |
@@ -278,6 +286,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | sony/cyber-shot-dsc-rx100-v.svg | Scentre |
 | sony/cyber-shot-dsc-rx100-vi.svg | Kinafoto |
 | sony/cyber-shot-dsc-rx100-vii.svg | Kinafoto |
+| sony/cyber-shot-dsc-rx100.svg | Flipkart |
 | sony/cyber-shot-dsc-tf1.svg | PC Press |
 | sony/fx2.svg | Sweetwater |
 | sony/fx30.svg | LensProToGo |

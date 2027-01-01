@@ -1407,3 +1407,11 @@ Outcome: Nikon Z9, Z5, Z50, D500, D7500 and D3500, Fujifilm X-T2, X-T30 and X100
 - When two dials stand less than 15 photo pixels apart, draw a shallow notch between them. A full-depth gap turns into a black blob.
 - `T()` already returns a path, so never wrap it in `P()`: the result is moved and shrunk, and the score barely notices.
 - The second S1 photo that shows the whole front is the same maker picture, so only a boxed shop photo with a cap fitted confirms it independently.
+
+## 2027-01-01: Leica M (Typ 240), Q (Typ 116), Panasonic FZ1000, G7, GX85, LX100, Pentax K-50, Ricoh GR, Sony RX100
+
+- These finish the list of common cameras. None of the nine shares its drawing with another model; the GR was laid over the GR II and its height is different.
+- The GX85 and K-50 source photos have a lens fitted. Their mount size comes from a second photo and the sister models, not from a direct measurement.
+- The GX85 top is nearly white on white, so its top edge in the cut-out was followed by eye. Its score is less independent than the others.
+- The Leica Q source photo has a square hood on. The lens is drawn without it, with the size taken from a photo without the hood.
+- When a shop photo shows the floor, look for a straight maker picture first. It saved repairing the G7 and RX100 cut-outs.
