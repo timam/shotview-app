@@ -30,5 +30,5 @@ struct MapName {
 std::vector<MapName> chooseNames(const MapData &data, const MapView &view, const QString &sea,
                                  const std::function<QSizeF(const QString &, MapName::Kind)> &measure);
 
-// 11 in a town and 24 elsewhere, 1.6 times closer without a camera above the map.
-double metersPerPoint(const MapData &data, bool closer);
+// 11 in a town and 24 elsewhere.
+double metersPerPoint(const MapData &data);

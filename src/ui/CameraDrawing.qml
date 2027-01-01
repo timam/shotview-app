@@ -11,34 +11,34 @@ Item {
     property var art
     // False in a rush and with reduced motion: the camera is there at once.
     property bool animate: true
-    // Empty without a drawing.
-    readonly property string camera: art?.lines?.length ? art.maker + " " + art.name : ""
+    // Empty without a drawing. Cameras may share one.
+    readonly property string drawing: art?.lines?.join("") ?? ""
     property string shown
 
     function show() {
-        if (camera === shown)
+        if (drawing === shown)
             return;
-        shown = camera;
+        shown = drawing;
         draw.stop();
         fade.stop();
         const moves = animate;
         gone.art = moves ? drawn.art : null;
-        drawn.art = camera ? art : null;
-        drawn.progress = moves && camera ? 0 : 1;
+        drawn.art = drawing ? art : null;
+        drawn.progress = moves && drawing ? 0 : 1;
         drawn.opacity = drawn.progress;
         if (gone.art)
             fade.start();
-        if (moves && camera)
+        if (moves && drawing)
             draw.start();
     }
 
     implicitWidth: 180
     implicitHeight: 150
-    onCameraChanged: show()
+    onDrawingChanged: show()
     Component.onCompleted: show()
     Accessible.role: Accessible.Graphic
-    Accessible.name: camera
-    Accessible.ignored: !camera
+    Accessible.name: drawing ? (art.maker + " " + art.name).trim() : ""
+    Accessible.ignored: !Accessible.name
 
     component Line: ShapePath {
         property real thickness

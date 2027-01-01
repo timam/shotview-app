@@ -3,8 +3,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 
-// What the camera and the file say about the open photo, beside it or below it. The camera comes first;
-// what the photo doesn't record leaves its room to the others.
+// What the camera and the file say about the open photo, beside it or below it: its name as the title,
+// the camera, the settings, the file, then the map. Between photos only the map comes and goes.
 Item {
     id: info
 
@@ -69,12 +69,19 @@ Item {
                 label: values.TAKEN.slice(0, comma).toUpperCase(),
                 text: values.TAKEN.slice(comma + 2)
             };
+        else if (values.MODIFIED)
+            found.TAKEN = {
+                label: qsTr("MODIFIED"),
+                text: values.MODIFIED.replace(/, [^,]*$/, "")
+            };
         return found;
     }
     // The camera's name in two parts, the thin one first: "Canon" and "EOS R5", "iPhone" and "16 Pro".
     readonly property list<string> heading: {
-        const name = cut(seen.camera.name || values.CAMERA || "", 48);
-        const maker = cut(seen.camera.maker || values.MAKER || "", 32);
+        const name = cut(seen.camera.name || values.CAMERA || "", 32);
+        const maker = cut(seen.camera.maker || values.MAKER || "", 24);
+        if (!name && !maker)
+            return fileName ? [qsTr("Unknown"), qsTr("camera")] : ["", ""];
         if (!name || maker)
             return [name ? maker : "", name || maker];
         const space = name.indexOf(" ");
@@ -83,50 +90,33 @@ Item {
     readonly property string lens: cut(values.LENS ?? "", 120)
     readonly property bool located: seen.place.x !== 0 || seen.place.y !== 0
     readonly property bool mapped: located && maps
-    readonly property bool drawn: (seen.camera.lines?.length ?? 0) > 0
-    readonly property bool titled: heading[1] !== "" || lens !== ""
     readonly property bool measured: !!(figures.SHUTTER || figures.APERTURE || figures.ISO)
-    // Nothing but the place, whose map then takes the whole height.
-    readonly property bool lone: !titled && !measured
-    // Only the file is known, so its name stands on top and its size is large.
-    readonly property bool bare: lone && !mapped
 
     // Below the photo and wide enough for the map at the right. Its room stays free without one.
-    readonly property bool split: below && !bare && width >= 456
-    readonly property int air: compact || below ? 18 : 24
-    readonly property real closeTop: below ? 0 : Math.max(compact ? 24 : 78, header ? header + 4 : 0)
-    // The line above the settings. Where neither camera nor lens stands above, the close button ends there.
-    readonly property real upperRule: !titled ? closeTop + 16 : compact ? 196 : 296
-    readonly property real rule: {
-        if (below)
-            return bare ? 160 : 148;
-        if (!bare)
-            return upperRule;
-        const free = Math.round(compact ? Math.min(page.height / 2 + 12, page.height - 215) : page.height / 2 + 12);
-        return located ? Math.max(upperRule, Math.min(free, lowestRule)) : free;
-    }
-    // Region and coordinates need their length below the line, the same for every photo.
-    readonly property real lowestRule: footFigures - air - 360
-    readonly property real footFigures: below ? 274 : page.height - (compact ? 92 : 107)
-    readonly property real footRule: footFigures + air
-    readonly property real sideTop: below ? 32 : rule + air
+    readonly property bool split: below && width >= 456
+    readonly property bool small: compact || below
+    readonly property real closeTop: below ? 8 : Math.max(compact ? 24 : 78, header ? header + 4 : 0)
+    // From the top: the name on the close button's line, the camera, the settings and the file, each above a line.
+    readonly property real titleRule: closeTop + (small ? 36 : 42)
+    readonly property real cameraTop: titleRule + (small ? 20 : 30)
+    readonly property real rule: cameraTop + drawing.height + (small ? 20 : 30)
+    // Without settings the file moves up, except where the coordinates stand beside them.
+    readonly property bool roomy: measured || below && located
+    readonly property real fileRule: rule + (!roomy ? 0 : small ? 72 : 88)
+    readonly property real fileBase: fileRule + (small ? 44 : 50)
+    readonly property real sideTop: below ? titleRule + 18 : fileBase + 26
+    readonly property real sideBottom: below ? fileRule - 18 : page.height - 34
     // Where the map goes, and its point for the photo. Empty without a place or without room.
     readonly property rect mapArea: {
-        if (!mapped || page.height > height && !below)
+        if (!mapped || page.height > height && !below || below && width < 456)
             return Qt.rect(0, 0, 0, 0);
-        if (below) {
-            const left = lone ? 0 : 256;
-            return width - left < 200 ? Qt.rect(0, 0, 0, 0) : Qt.rect(left, 0, width - left, 230);
-        }
-        const top = rule + (lone ? 10 : compact ? 90 : 114);
-        const bottom = page.height - (compact ? 149 : 160);
+        if (below)
+            return Qt.rect(256, titleRule + 4, width - 256, fileRule - titleRule - 8);
+        const top = fileBase + 6;
+        const bottom = page.height - 30;
         return bottom - top < 160 ? Qt.rect(0, 0, 0, 0) : Qt.rect(0, top, width, bottom - top);
     }
-    readonly property point spot: {
-        if (below)
-            return Qt.point(width - 150, 98);
-        return Qt.point(Math.round(width * .425), Math.round(!compact && lone ? page.height / 2 : mapArea.y + mapArea.height * (compact ? .5 : .5463)));
-    }
+    readonly property point spot: Qt.point(below ? width - 150 : Math.round(width * .425), Math.round(mapArea.y + mapArea.height * .52))
 
     // The map's picture goes on from there, to where the photo's room ends and past the window's edge.
     readonly property rect mapView: {
@@ -139,7 +129,7 @@ Item {
         const state = map?.state ?? "waiting";
         if (!mapArea.width)
             return "hidden";
-        return map?.isFor(seen.place, lone) ? state : "waiting";
+        return map?.isFor(seen.place) ? state : "waiting";
     }
 
     signal closed
@@ -155,7 +145,7 @@ Item {
 
     function follow() {
         if (shown && mapArea.width)
-            map?.show(seen.place, Qt.size(mapView.width, mapView.height), Qt.point(spot.x - mapView.x, spot.y - mapView.y), lone, Screen.devicePixelRatio);
+            map?.show(seen.place, Qt.size(mapView.width, mapView.height), Qt.point(spot.x - mapView.x, spot.y - mapView.y), Screen.devicePixelRatio);
         else
             map?.hide();
     }
@@ -195,11 +185,6 @@ Item {
     function cut(text: string, most: int): string {
         text = text.trim();
         return text.length > most ? text.slice(0, most - 1) + "…" : text;
-    }
-
-    // The size at which a line fits, between the given ones.
-    function fitting(metrics: FontMetrics, text: string, size: int, least: int, room: real): int {
-        return Math.max(least, Math.min(size, Math.floor(room * metrics.font.pixelSize / Math.max(1, metrics.advanceWidth(text)))));
     }
 
     // The narrowest room in which the text takes no more lines, so that they are about as long as each other.
@@ -268,52 +253,29 @@ Item {
         font: lensText.font
     }
     FontMetrics {
-        id: strongMetrics
-        font.family: fileText.face
-        font.pixelSize: 100
-        font.weight: Font.DemiBold
-    }
-    FontMetrics {
         id: thinMetrics
         font.family: fileText.thinFace
         font.pixelSize: 100
         font.weight: Font.Light
     }
-    // At most three lines.
+    FontMetrics {
+        id: sideMetrics
+        font: gpsText.font
+    }
+    // At most three lines, or two under a long name.
     TextMetrics {
         id: shortLens
         font: lensText.font
         text: info.lens
         elide: Text.ElideRight
-        elideWidth: lensText.room * 2.6
+        elideWidth: title.width * (title.crowded ? 1.6 : 2.6)
     }
     TextMetrics {
         id: shortName
         font: fileText.font
         text: info.stem
         elide: Text.ElideRight
-        elideWidth: page.width
-    }
-
-    // How many lines the file's name takes as a title, and what of it fits. Each line can lose a letter at its end.
-    Text {
-        id: wholeName
-        visible: false
-        width: nameText.width
-        text: info.stem
-        textFormat: Text.PlainText
-        wrapMode: Text.Wrap
-        font.family: nameText.thinFace
-        font.pixelSize: nameText.font.pixelSize
-        font.weight: Font.Light
-        font.letterSpacing: nameText.font.letterSpacing
-    }
-    TextMetrics {
-        id: titleName
-        font: wholeName.font
-        text: info.stem
-        elide: Text.ElideRight
-        elideWidth: nameText.lines * (nameText.width - wholeName.font.pixelSize)
+        elideWidth: fileText.room
     }
 
     // A click on the details doesn't reach a zoomed photo under them.
@@ -364,8 +326,8 @@ Item {
             objectName: "infoPage"
             x: 2
             width: scroll.width - 3
-            // In a low window the region and the coordinates still need their length.
-            height: info.below ? 340 : Math.max(scroll.height, 409, info.located ? info.upperRule + info.air + side.least + 92 : 0)
+            // In a low window the coordinates still need their length.
+            height: info.below ? 340 : Math.max(scroll.height, info.fileBase + 34, info.located ? info.sideTop + side.gpsLength + 34 : 0)
 
             PhotoButton {
                 objectName: "infoClose"
@@ -377,89 +339,89 @@ Item {
                 onClicked: info.closed()
             }
 
+            PhotoText {
+                id: fileText
+                readonly property real room: page.width - 44
+                objectName: "infoName"
+                x: -1
+                // The capitals are .708 high, and share their middle with the close button's cross.
+                base: info.closeTop + 8 + font.pixelSize * .354
+                font.family: thinFace
+                font.weight: Font.Light
+                font.letterSpacing: -.3
+                // Not below 20, which is too small for the thin typeface.
+                font.pixelSize: Math.max(20, Math.min(info.small ? 24 : 28, Math.floor(room * 100 / Math.max(1, thinMetrics.advanceWidth(info.stem)))))
+                moves: info.moves
+                Accessible.name: info.fileName
+                parts: [
+                    {
+                        text: shortName.elidedText
+                    }
+                ]
+                HoverHandler {
+                    id: fileHover
+                }
+                WholeName {
+                    visible: fileHover.hovered
+                }
+            }
+            Rule {
+                objectName: "infoTitleRule"
+                y: info.titleRule
+            }
+
             CameraDrawing {
                 id: drawing
                 objectName: "infoDrawing"
-                y: (info.below ? 72.5 : info.compact ? 117 : 195) - height / 2
-                width: Math.min(info.below ? 150 : info.compact ? 158 : 180, page.width * (info.compact ? .44 : .5))
-                height: info.below ? 125 : info.compact ? 130 : 150
+                y: info.cameraTop
+                width: Math.min(info.small ? 150 : 180, page.width * (info.compact ? .44 : .5))
+                height: info.small ? 106 : 127
                 art: info.seen.camera
                 animate: info.moves
             }
 
             Item {
                 id: title
-                readonly property int textHeight: nameText.contentHeight + (lensText.words ? 6 + lensText.contentHeight : 0)
-                x: info.drawn ? drawing.width + (info.below ? 18 : info.compact ? 24 : 30) : 0
-                y: info.bare ? info.rule - 22 - textHeight : drawing.y + (drawing.height - textHeight) / 2
-                width: {
-                    const room = (info.split ? 318 : page.width - (info.below ? 32 : 0)) - x;
-                    return info.drawn ? Math.min(room, 150) : room;
-                }
+                readonly property bool crowded: info.heading[0].length + info.heading[1].length > 24
+                x: drawing.width + (info.below ? 18 : info.compact ? 24 : 30)
+                y: drawing.y + (drawing.height - nameText.contentHeight - (lensText.words ? 6 + lensText.contentHeight : 0)) / 2
+                width: Math.min(150, page.width - x - (info.below ? 32 : 0))
 
                 PhotoText {
                     id: nameText
-                    readonly property string thin: "font-family:'" + thinFace + "';font-weight:300"
-                    // A file name has the room between the close button and its date.
-                    readonly property int lines: Math.max(1, Math.floor((info.rule - 22 - (lensText.words ? 6 + lensText.contentHeight : 0) - info.closeTop - 24) / spacing))
-                    readonly property bool crowded: info.bare && wholeName.lineCount > lines
-                    objectName: info.bare ? "infoName" : "infoCamera"
-                    x: info.drawn ? 0 : -2
+                    objectName: "infoCamera"
                     // The letters stand in the middle of a line's room.
                     base: font.pixelSize + (spacing - font.pixelSize * 1.366) / 2
-                    width: title.width - x
-                    wrapMode: crowded ? TextEdit.WrapAnywhere : TextEdit.Wrap
-                    font.pixelSize: {
-                        if (info.drawn)
-                            return info.compact || info.below ? 20 : 24;
-                        const longest = info.bare ? info.stem : info.heading[info.heading[0].length > info.heading[1].length ? 0 : 1];
-                        const long = longest.length;
-                        const size = info.bare && long <= 20 ? 36 : long <= 13 ? 44 : long <= 16 ? 38 : long <= 26 ? 26 : 20;
-                        const part = info.below && !info.bare ? .72 : info.below || info.compact ? .84 : 1;
-                        return info.fitting(strongMetrics, longest, Math.round(size * part), 20, title.width);
-                    }
-                    font.weight: info.drawn ? Font.DemiBold : Font.Medium
+                    width: title.width
+                    wrapMode: TextEdit.Wrap
+                    font.pixelSize: (info.small ? 20 : 24) - (title.crowded ? info.small ? 2 : 4 : 0)
                     font.letterSpacing: -.2
-                    spacing: Math.round(font.pixelSize * (info.drawn ? 1.22 : 1.12))
+                    spacing: Math.round(font.pixelSize * 1.22)
                     moves: info.moves
-                    Accessible.name: info.bare ? info.fileName : words.replace("\n", " ")
-                    parts: info.bare ? [
-                        {
-                            text: nameText.crowded ? titleName.elidedText : info.stem,
-                            css: thin
-                        }
-                    ] : [
+                    parts: [
                         {
                             text: info.heading[0] + (info.heading[0] ? "\n" : ""),
-                            css: thin
+                            css: "font-family:'" + thinFace + "';font-weight:300"
                         },
                         {
                             text: info.heading[1]
                         }
                     ]
-                    HoverHandler {
-                        id: nameHover
-                    }
-                    WholeName {
-                        visible: info.bare && nameHover.hovered
-                    }
                 }
                 PhotoText {
                     id: lensText
-                    readonly property string said: !info.bare ? shortLens.elidedText : info.values.TAKEN ?? (info.values.MODIFIED ? qsTr("Modified %1").arg(info.values.MODIFIED) : "")
-                    readonly property real room: info.drawn ? Math.min(title.width, info.compact || info.below ? 130 : 150) : title.width
-                    objectName: info.bare ? "infoDate" : "infoLENS"
-                    base: (nameText.words ? nameText.contentHeight + 6 : 0) + font.pixelSize + 1
-                    width: info.balanced(said, room) + 1
+                    objectName: "infoLENS"
+                    base: nameText.contentHeight + 6 + font.pixelSize + 1
+                    width: info.balanced(words, title.width) + 1
                     wrapMode: TextEdit.Wrap
-                    font.pixelSize: info.compact || info.below ? 12 : 13
+                    font.pixelSize: info.small ? 12 : 13
                     font.weight: Font.Medium
-                    spacing: info.compact || info.below ? 17 : 20
-                    label: info.bare ? "" : "LENS"
+                    spacing: info.small ? 17 : 20
+                    label: "LENS"
                     moves: info.moves
                     parts: [
                         {
-                            text: said,
+                            text: shortLens.elidedText,
                             alpha: .82
                         }
                     ]
@@ -469,23 +431,42 @@ Item {
             Rule {
                 objectName: "infoRule"
                 y: info.rule
-                visible: !info.below && (info.bare || info.titled && info.measured)
+                // Short of the map, or of the coordinates.
+                width: !info.below || !info.roomy ? page.width : info.split ? 232 : page.width - 28
             }
             PhotoFigures {
                 objectName: "infoSettings"
-                names: info.bare ? ["PIXELS", "SIZE"] : ["SHUTTER", "APERTURE", "ISO"]
+                names: ["SHUTTER", "APERTURE", "ISO"]
                 values: info.figures
                 moves: info.moves
                 thin: true
                 size: info.below ? 28 : info.compact ? 30 : 36
-                smallSize: info.compact || info.below ? 17 : 20
+                smallSize: info.small ? 17 : 20
                 smallAlpha: .88
                 letterSpacing: -.5
-                column: info.bare ? (info.below ? 200 : page.width * 2 / 3) : info.below ? 84 : page.width / 3
-                width: info.split ? 250 : page.width - (info.located ? 20 : 0)
+                column: info.below ? 84 : page.width / 3
+                width: info.split ? 250 : page.width - (info.below ? 20 : 0)
                 height: page.height
-                labelBase: info.rule + info.air + 7
-                figureBase: info.rule + (info.below ? 57 : info.compact ? 58 : 70)
+                labelBase: info.rule + (info.small ? 25 : 31)
+                figureBase: info.rule + (info.small ? 54 : 64)
+            }
+            Rule {
+                objectName: "infoFileRule"
+                y: info.fileRule
+                visible: info.roomy
+            }
+            PhotoFigures {
+                objectName: "infoFile"
+                names: ["TAKEN", "PIXELS", "SIZE"]
+                values: info.figures
+                moves: info.moves
+                size: 17
+                smallSize: 12
+                column: info.below ? Math.min(200, page.width * .3623) : page.width / 3
+                width: page.width
+                height: page.height
+                labelBase: info.fileBase - 19
+                figureBase: info.fileBase
             }
 
             PhotoText {
@@ -516,10 +497,10 @@ Item {
                 y: info.spot.y
                 stage: info.mapStage
                 animate: info.animate
-                west: info.below && !info.lone ? 113 : x - 13
+                west: info.below ? 113 : x - 13
                 east: page.width - x - 14
-                north: y - info.mapArea.y - (info.below ? 24 : info.compact ? 33 : info.lone ? 16 : 0)
-                south: info.mapArea.y + info.mapArea.height - y - (info.below ? 7 : info.compact ? 1 : 2)
+                north: y - info.mapArea.y - (info.below ? 6 : 10)
+                south: info.mapArea.y + info.mapArea.height - y - 4
                 coordinates: info.values.GPS ?? ""
                 region: info.cut(info.seen.region, 60)
                 compact: info.compact
@@ -571,16 +552,20 @@ Item {
             // opens, they are written from below.
             Item {
                 x: page.width - 20
-                y: info.footFigures + 3 - height
+                y: info.sideBottom + 3 - height
                 width: 24
                 height: (side.long + 6) * placeMap.opened
                 clip: placeMap.opening
                 Item {
                     id: side
-                    readonly property real long: info.footFigures - info.sideTop
+                    readonly property real long: info.sideBottom - info.sideTop
                     // The last letter's spacing stands outside.
                     readonly property real gpsLength: gpsText.implicitWidth - 1.5
-                    readonly property real least: gpsLength + (regionText.words ? Math.min(regionText.implicitWidth, 220) + 48 : 0)
+                    // The whole region, or its country, or neither: what fits.
+                    readonly property string region: {
+                        const whole = info.below ? "" : info.cut(info.seen.region, 60).toUpperCase();
+                        return [whole, whole.replace(/^.*, /, "")].find(text => sideMetrics.advanceWidth(text) <= long - gpsLength - 36) ?? "";
+                    }
                     visible: info.located && info.mapStage !== "failed"
                     x: 20
                     y: parent.height - 3
@@ -592,11 +577,9 @@ Item {
                     SideText {
                         id: regionText
                         objectName: "infoRegion"
-                        width: Math.min(implicitWidth, Math.max(0, side.long - side.gpsLength - 36))
-                        clip: implicitWidth > width
                         parts: [
                             {
-                                text: info.below ? "" : info.cut(info.seen.region, 60).toUpperCase(),
+                                text: side.region,
                                 alpha: .88
                             }
                         ]
@@ -625,53 +608,6 @@ Item {
                     }
                 }
             }
-
-            PhotoFigures {
-                objectName: "infoFile"
-                visible: !info.bare
-                names: ["TAKEN", "PIXELS", "SIZE"]
-                values: info.bare ? {} : info.figures
-                moves: info.moves
-                size: 17
-                smallSize: 12
-                column: info.below ? Math.min(200, page.width * .3623) : page.width / 3
-                width: page.width - (info.located ? 20 : 0)
-                height: page.height
-                labelBase: info.footFigures - (info.compact ? 26 : 25)
-                figureBase: info.footFigures
-            }
-            Rule {
-                objectName: "infoFootRule"
-                y: info.footRule
-                visible: !info.bare
-            }
-            PhotoText {
-                id: fileText
-                // Too small for the thin typeface below 20.
-                readonly property int size: info.fitting(thinMetrics, info.stem, Math.min(info.compact || info.below ? 30 : 36, page.width / (Math.max(1, info.stem.length) * .62)), 18, page.width)
-                objectName: info.bare ? "" : "infoName"
-                visible: !info.bare && words !== ""
-                x: -2
-                // The capitals are .708 high.
-                base: info.footRule + info.air + Math.ceil(size * .708)
-                font.family: size < 20 ? face : thinFace
-                font.weight: size < 20 ? Font.Normal : Font.Light
-                font.letterSpacing: -.5
-                font.pixelSize: size
-                moves: info.moves
-                Accessible.name: info.fileName
-                parts: [
-                    {
-                        text: shortName.elidedText
-                    }
-                ]
-                HoverHandler {
-                    id: fileHover
-                }
-                WholeName {
-                    visible: fileHover.hovered
-                }
-            }
         }
     }
 
@@ -687,7 +623,7 @@ Item {
     }
 
     component WholeName: ToolTip {
-        y: -implicitHeight - 6
+        y: parent.height + 4
         delay: 600
         padding: 5
         horizontalPadding: 9

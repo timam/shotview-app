@@ -107,7 +107,7 @@ About about(const QString &path)
 {
     const auto details = Imaging::details(path);
     const auto camera = Imaging::findCamera(details.make, details.model);
-    const auto art = Imaging::cameraArt(camera.drawing);
+    const auto art = Imaging::cameraArt(camera.drawing.isEmpty() ? "generic" : camera.drawing);
     const auto lines = art.bounds.isNull() ? QStringList()
                                            : QStringList(art.lines.begin(), art.lines.end());
     // Zero and zero is no place.

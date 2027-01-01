@@ -30,6 +30,7 @@ if(WIN32)
 endif()
 
 # A drawing added to assets/cameras is packed by the next build.
-file(GLOB drawings CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/cameras/*/*.svg")
+file(GLOB drawings CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/cameras/*/*.svg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/cameras/generic.svg")
 qt_add_resources(shotviewcore cameras PREFIX /cameras BASE assets/cameras
     FILES ${drawings} assets/cameras/names.tsv)

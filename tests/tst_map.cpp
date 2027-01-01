@@ -1292,7 +1292,7 @@ private slots:
         TileServer server;
         QTemporaryDir folder;
         PlaceMap map(server.url("/planet"), server.url("/land"), folder.path(), 10s);
-        const auto show = [&](double height) { map.show(skye, {450, height}, {200, 224}, false, 1); };
+        const auto show = [&](double height) { map.show(skye, {450, height}, {200, 224}, 1); };
         show(410);
         QTRY_COMPARE(map.state(), "ready");
         // The window grows while the network is gone. The map stays, and grows once it is back.
@@ -1328,17 +1328,17 @@ private slots:
         TileServer server;
         QTemporaryDir folder;
         PlaceMap map(server.url("/planet"), server.url("/land"), folder.path(), 10s);
-        map.show(skye, {450, 410}, {200, 224}, false, 1);
+        map.show(skye, {450, 410}, {200, 224}, 1);
         QTRY_COMPARE(map.state(), "ready");
         // Without its files, only tiles in memory could draw another size.
         QVERIFY(QDir(folder.path()).removeRecursively());
         auto asked = server.requests.size();
-        map.show(skye, {450, 400}, {200, 220}, false, 1);
+        map.show(skye, {450, 400}, {200, 220}, 1);
         QTRY_COMPARE(map.frame().height(), 400.);
         QCOMPARE(server.requests.size(), asked);
         map.hide();
         QCOMPARE(map.state(), "ready"); // The picture stays for the next look.
-        map.show(skye, {450, 410}, {200, 224}, false, 1);
+        map.show(skye, {450, 410}, {200, 224}, 1);
         QTRY_COMPARE(map.frame().height(), 410.);
         QVERIFY(server.requests.size() > asked);
     }
@@ -1349,7 +1349,7 @@ private slots:
         QTemporaryDir folder;
         const auto start = [&] {
             auto map = std::make_unique<PlaceMap>(server.url("/planet"), server.url("/land"), folder.path(), 10s);
-            map->show(skye, {450, 716}, {200, 386}, true, 2);
+            map->show(skye, {450, 716}, {200, 386}, 2);
             return map;
         };
         start().reset(); // during the wait
@@ -1457,7 +1457,7 @@ private slots:
 
     void sameLinesCloser()
     {
-        // Without a camera the map comes closer: the same height lines, further apart.
+        // The same height lines, further apart.
         MapData data{panelView()};
         data.land = landOf([](double x, double) { return 1000 + x / 4; });
         const auto apart = [&](double metersPerPoint) {
@@ -1833,15 +1833,13 @@ private slots:
 
     void scale()
     {
-        QCOMPARE(metersPerPoint(withNames({}), false), 24.);
-        QCOMPARE(metersPerPoint(withNames({}), true), 15.);
+        QCOMPARE(metersPerPoint(withNames({})), 24.);
         for (const QString kind : {"city", "town", "suburb", "quarter", "neighbourhood"}) {
-            QCOMPARE(metersPerPoint(withNames({{"place", kind, "Near", {1000, 1100}}}), false), 11.);
-            QCOMPARE(metersPerPoint(withNames({{"place", kind, "Far", {1100, 1100}}}), false), 24.);
+            QCOMPARE(metersPerPoint(withNames({{"place", kind, "Near", {1000, 1100}}})), 11.);
+            QCOMPARE(metersPerPoint(withNames({{"place", kind, "Far", {1100, 1100}}})), 24.);
         }
-        QCOMPARE(metersPerPoint(withNames({{"place", "city", "Near", {0, 0}}}), true), 11 / 1.6);
         for (const QString kind : {"village", "hamlet"})
-            QCOMPARE(metersPerPoint(withNames({{"place", kind, "Near", {0, 0}}}), false), 24.);
+            QCOMPARE(metersPerPoint(withNames({{"place", kind, "Near", {0, 0}}})), 24.);
     }
 
     void tooManyNames_data()

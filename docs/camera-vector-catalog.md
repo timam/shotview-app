@@ -10,6 +10,8 @@ The app finds a drawing by its file name, so the next build picks up a new SVG w
 
 Name a new Panasonic Lumix file with the `dc-` or `dmc-` its model has, as in `panasonic/lumix-dc-g9` for `DC-G9`. Without it the app doesn’t find the drawing, unless `names.tsv` lists the model.
 
+`assets/cameras/generic.svg` shows no camera in particular and stands in for every camera without a drawing.
+
 The `camera-vector` skill in `.agents/skills/camera-vector/` describes how to draw, check and accept one.
 
 ## Retired Flickr matching

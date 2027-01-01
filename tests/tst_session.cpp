@@ -1,4 +1,5 @@
 #include "app/viewersession.h"
+#include "imaging/cameras.h"
 #include "models/photoprovider.h"
 #include "rawfixture.h"
 #include <QTemporaryDir>
@@ -758,7 +759,9 @@ private slots:
         // No place is not a place at zero and zero, in the Atlantic.
         QCOMPARE(session.property("region"), QVariant(QString()));
         camera = session.property("camera").toMap();
-        QVERIFY(camera.value("name").toString().isEmpty() && camera.value("lines").toStringList().isEmpty());
+        // No camera is named, so the generic one is drawn.
+        QVERIFY(camera.value("name").toString().isEmpty());
+        QCOMPARE(camera.value("lines").toStringList().value(0), Imaging::cameraArt("generic").lines[0]);
     }
 
     void zoomedRawThatCannotBeDeveloped_data()
