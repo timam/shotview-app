@@ -46,6 +46,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | canon/eos-1300d.svg | Foto de Vakman |
 | canon/eos-1d-x-mark-iii.svg | Amazon |
 | canon/eos-250d.svg | SRS Microsystems |
+| canon/eos-5d-mark-ii.svg | Preloved Tech |
 | canon/eos-5d-mark-iii.svg | Amazon |
 | canon/eos-5d-mark-iv.svg | eBay listing |
 | canon/eos-5ds.svg | EOS magazine |
@@ -69,9 +70,11 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | canon/eos-r6-mark-iii.svg | Amazon |
 | canon/eos-r6.svg | Wall Street Photo |
 | canon/eos-rebel-sl2.svg | Shop.by |
+| canon/eos-rebel-t3i.svg | dslr.pk |
 | canon/eos-rebel-t7i.svg | Atehno |
 | canon/eos-rp.svg | Backscatter |
 | canon/powershot-a720-is.svg | Mercari Japan listing |
+| canon/powershot-g7-x-mark-iii.svg | CineD |
 | canon/powershot-sx240-hs.svg | Photography Blog |
 | canon/powershot-v1.svg | Amazon |
 | casio/exilim-ex-z5.svg | Etsy UK listing |
@@ -98,6 +101,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | fujifilm/x-t30.svg | Shopee listing |
 | fujifilm/x-t4.svg | Clifton Cameras |
 | fujifilm/x-t50.svg | Vistek |
+| fujifilm/x100s.svg | PhotographyReview |
 | fujifilm/x100t.svg | One Scene |
 | fujifilm/x100v.svg | Best Buy |
 | fujifilm/x100vi.svg | digiDirect |
@@ -112,6 +116,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | leica/sl3-s.svg | Vogue China |
 | leica/sl3.svg | Vogue China |
 | nikon/coolpix-l28.svg | Crutchfield |
+| nikon/d3100.svg | Amazon |
 | nikon/d3300.svg | Thanh Mai |
 | nikon/d3500.svg | Blumaple |
 | nikon/d4.svg | Yarkiy |
@@ -127,6 +132,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | nikon/d7500.svg | FA-BT |
 | nikon/d780.svg | My Nikon Life |
 | nikon/d800.svg | Crutchfield |
+| nikon/d90.svg | Thanh Mai |
 | nikon/df.svg | NShot |
 | nikon/z-fc.svg | Digital Camera Warehouse |
 | nikon/z30.svg | Specialist |
@@ -181,6 +187,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | pentax/k-70.svg | Foto de Vakman |
 | pentax/kf.svg | Foto de Vakman |
 | pentax/kp.svg | Media Expert |
+| ricoh/gr-ii.svg | Popular Photography |
 | ricoh/gr-iv.svg | Uncrate |
 | samsung/nx300.svg | Crutchfield |
 | sigma/bf.svg | ProVideo Coalition |
@@ -197,6 +204,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | sony/a7r-v.svg | Mtunda |
 | sony/a7s-iii.svg | TK Foto |
 | sony/a9-iii.svg | Amazon |
+| sony/alpha-7-ii.svg | 1WorldSync |
 | sony/alpha-a5100.svg | Thanh Mai |
 | sony/alpha-a6000.svg | ePrice |
 | sony/alpha-a6300.svg | Dslr.pk |
@@ -206,6 +214,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | sony/alpha-a7r-iii.svg | shop product image |
 | sony/alpha-a9.svg | PClub |
 | sony/cyber-shot-dsc-rx1.svg | 1WorldSync |
+| sony/cyber-shot-dsc-rx100-vii.svg | Kinafoto |
 | sony/cyber-shot-dsc-tf1.svg | PC Press |
 | sony/fx2.svg | Sweetwater |
 | sony/fx30.svg | LensProToGo |

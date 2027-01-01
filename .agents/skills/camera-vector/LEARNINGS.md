@@ -1357,3 +1357,11 @@ Outcome: Nikon Z9, Z5, Z50, D500, D7500 and D3500, Fujifilm X-T2, X-T30 and X100
 - The 850D, D6 badge and function labels are lettering or logos. Leave them out.
 - The 850D, G100 and X-T200 second photos are also maker photos with a lens fitted, so they are not independent.
 - The user decided to stop once the common cameras are covered, not the whole catalog.
+
+## 2027-01-01: Canon 5D Mark II, T3i, G7 X Mark III, Nikon D90 and D3100, Sony A7 II and RX100 VII, Ricoh GR II, Fujifilm X100S
+
+- A photo can be the right model and look front-on, and still be wrong to draw from. The first T3i photo was taken from too close: the lens mount was too large, the body bulged and the mode dial hid behind the viewfinder. Check that the mount looks the same size as on sister models.
+- After a crop, check that all four body edges are inside it. The first T3i crop cut off the base.
+- To separate a dark base from its floor shadow, brighten the photo (gamma 0.45) and read the edge from that. Trim the cut-out along the edge in the photo, never along the drawing.
+- Imaging Resource review pages often have a straight front photo of a body without a lens (file names start with ZYFRONT).
+- The D90, D3100 and RX100 VII second photos are angled, so they confirm the parts and layout, not the exact outline. The G7 X Mark III second photo is also a maker photo.
