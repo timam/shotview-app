@@ -19,7 +19,9 @@ COAST = 3  # cells, 0.06 degrees: this close to land, a place is on land.
 
 def land_name(p):
     region = p.get("name_en") or p.get("name")
-    country = p.get("geonunit")
+    country = p.get("geonunit") or p.get("admin")
+    if not country:
+        sys.exit(f"Province without a country: {p.get('adm1_code')}")
     if country == "United States of America":
         country = "United States"
     return ", ".join(dict.fromkeys(name for name in (region, country) if name))

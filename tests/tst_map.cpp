@@ -19,6 +19,9 @@ private slots:
         QTest::newRow("Dhaka") << QPointF(90.41, 23.81) << "Dhaka, Bangladesh" << "";
         QTest::newRow("harbor of Reine") << QPointF(13.0906, 67.9324) << "Nordland, Norway" << "";
         QTest::newRow("off the Golden Gate") << QPointF(-122.6, 37.75) << "" << "Pacific Ocean";
+        // Natural Earth gives these only the country they belong to, not a unit of it.
+        QTest::newRow("Amsterdam") << QPointF(4.9041, 52.3676) << "North Holland, Netherlands" << "";
+        QTest::newRow("Seville") << QPointF(-5.9845, 37.3891) << "Seville, Spain" << "";
         QTest::newRow("name said once") << QPointF(7.42, 43.735) << "Monaco" << "";
     }
 
@@ -74,6 +77,29 @@ private slots:
             at += 2 + 4 * runs;
         }
         QVERIFY(empty(wrong));
+    }
+
+    void wrongRuns()
+    {
+        // One name, and the same runs in every row.
+        const auto made = [](int runs, quint16 cells, quint16 name) {
+            QByteArray row(2 + 4 * runs, Qt::Uninitialized);
+            qToLittleEndian(quint16(runs), row.data());
+            for (int run = 0; run < runs; ++run) {
+                qToLittleEndian(cells, row.data() + 2 + 4 * run);
+                qToLittleEndian(name, row.data() + 4 + 4 * run);
+            }
+            return QByteArray("RGN1\1\0\0\0\4\0\0\0Here", 16) + row.repeated(9000);
+        };
+        QCOMPARE(regionIn(made(1, 18000, 1), {}).land, "Here");
+        // A name past the end of the list.
+        QVERIFY(regionIn(made(1, 18000, 2), {}).land.isEmpty());
+        QVERIFY(regionIn(made(1, 18000, 65535), {}).land.isEmpty());
+        // More cells than an int counts. One such row is enough, and 9000 would take gigabytes.
+        auto wrong = made(1, 18000, 1);
+        QByteArray row(2 + 4 * 65535, '\xff');
+        wrong.replace(16 + 4500 * 6, 6, row);
+        QVERIFY(regionIn(wrong, {}).land.isEmpty());
     }
 };
 

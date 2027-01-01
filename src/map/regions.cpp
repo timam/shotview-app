@@ -31,7 +31,8 @@ Region regionIn(const QByteArray &table, QPointF place)
             return {};
         if (i == row) {
             int end = 0;
-            for (int run = 0; run < runs; ++run) {
+            // Runs past the row's end are wrong already, and many more would overflow.
+            for (int run = 0; run < runs && end <= columns; ++run) {
                 const int start = end;
                 end += u16(at + 4 * run);
                 if (column >= start && column < end)
