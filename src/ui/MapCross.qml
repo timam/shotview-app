@@ -4,7 +4,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 
 // Stands in for a map that didn't load: two lines that cross at the photo's point, its coordinates on them,
-// and the words that try again. The item lies at the point.
+// and the words that show the map. The item lies at the point.
 Item {
     id: cross
 
@@ -26,25 +26,13 @@ Item {
     readonly property list<string> numbers: coordinates.split(", ")
     readonly property string latitude: numbers[0]
     readonly property string longitude: numbers[1] ?? ""
-    readonly property real size: {
-        const most = below ? 25 : flat ? 36 : 42;
-        if (!flat)
-            return Math.min(most, (east - 1) / (latitude.length * .56), 212 / (longitude.length * .56));
-        return Math.min(most, west / natural(longitude, 1), east / natural(latitude, 1));
-    }
+    // Smaller only where a long number would leave its room.
+    readonly property int size: Math.min(flat ? 20 : 26, 100 * east / metrics.advanceWidth(latitude), 100 * (flat ? west - 1 : north - 14) / metrics.advanceWidth(longitude))
     readonly property bool lit: again.hovered || again.visualFocus
 
     signal retried
     // The words had the keyboard focus and are gone.
     signal focusLeft
-
-    function natural(text: string, size: real): real {
-        return metrics.advanceWidth(text) * size / metrics.font.pixelSize;
-    }
-    // What goes between the letters to make a number this long.
-    function spread(text: string, length: real): real {
-        return (length - natural(text, size)) / Math.max(1, text.length - 1);
-    }
 
     onStageChanged: {
         const shows = stage === "failed";
@@ -71,9 +59,10 @@ Item {
 
     FontMetrics {
         id: metrics
-        font.family: level.thinFace
+        font.family: level.font.family
         font.pixelSize: 100
-        font.weight: Font.Light
+        font.weight: level.font.weight
+        font.letterSpacing: 6
     }
 
     component Arm: Rectangle {
@@ -89,9 +78,10 @@ Item {
         }
     }
     component Number: PhotoText {
-        font.family: thinFace
-        font.weight: Font.Light
+        // Windows has no thinner one than Light and takes that.
+        font.weight: Font.ExtraLight
         font.pixelSize: cross.size
+        font.letterSpacing: cross.size * .06
         activeFocusOnTab: false
     }
 
@@ -116,8 +106,7 @@ Item {
         id: level
         objectName: "mapLatitude"
         x: 14
-        base: cross.flat ? -11 : -13
-        font.letterSpacing: cross.flat ? upright.font.letterSpacing : cross.spread(words, cross.east + 1)
+        base: -11
         label: [qsTr("Place"), cross.region].join(" ").trim()
         Accessible.name: label + " " + cross.coordinates
         parts: [
@@ -127,15 +116,13 @@ Item {
         ]
     }
     Item {
-        x: cross.flat ? -13 - upright.implicitWidth + upright.font.letterSpacing : -13
-        y: cross.flat ? 0 : -12
+        x: cross.flat ? -14 - upright.implicitWidth + upright.font.letterSpacing : -11
+        y: cross.flat ? 0 : -14
         rotation: cross.flat ? 0 : -90
         Number {
             id: upright
             objectName: "mapLongitude"
             base: cross.flat ? -11 : 0
-            // Short numbers stay together.
-            font.letterSpacing: cross.flat ? Math.min(cross.size * .08, cross.spread(words, cross.west)) : cross.spread(words, Math.min(213, (cross.east + 1) / cross.latitude.length * words.length))
             Accessible.ignored: true
             parts: [
                 {
@@ -171,10 +158,10 @@ Item {
         x: -15
         y: -15
         width: Math.min(222, cross.east + 29)
-        height: cross.flat ? 96 : 134
+        height: cross.flat ? 55 : 63
         focusPolicy: Qt.TabFocus
         text: qsTr("SHOW THE MAP")
-        Accessible.name: qsTr("Show the map. It didn’t load. Try again.")
+        Accessible.name: qsTr("Show the map")
         onClicked: cross.retried()
         Keys.onReturnPressed: event => {
             if (!event.isAutoRepeat)
@@ -240,14 +227,6 @@ Item {
                 visible: again.visualFocus
                 color: "transparent"
                 border.color: "white"
-            }
-            Words {
-                base: cross.flat ? 53 : 70
-                text: qsTr("IT DIDN’T LOAD")
-            }
-            Words {
-                base: cross.flat ? 68 : 88
-                text: qsTr("TRY AGAIN")
             }
         }
     }

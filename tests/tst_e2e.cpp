@@ -3587,15 +3587,28 @@ private slots:
         QCOMPARE(said(info, "mapLatitude"), "46.6943 N");
         QCOMPARE(said(info, "mapLongitude"), "12.0854 E");
         QCOMPARE(said(info, "mapRegion"), "SOUTH TYROL, ITALY");
-        // As on the board: the numbers stand 13 above and 13 left of the lines, and reach their ends.
-        QCOMPARE(letters(info, "mapLatitude"), 621.);
+        // The numbers stand 11 above and left of the lines, and start 14 from the point, which is at 153, 634.
+        QCOMPARE(letters(info, "mapLatitude"), 623.);
         auto *level = visualItem(info, "mapLatitude"), *upright = visualItem(info, "mapLongitude");
-        const double end = level->property("contentWidth").toReal() - level->property("font").value<QFont>().letterSpacing();
-        QVERIFY2(qAbs(level->x() + end - 208) < 1.5, qPrintable(QString::number(end)));
-        QCOMPARE(upright->mapToItem(info, {0, upright->baselineOffset()}), QPointF(140, 622));
+        QCOMPARE(level->mapToItem(info, QPointF()).x(), 167.);
+        QCOMPARE(upright->mapToItem(info, {0, upright->baselineOffset()}), QPointF(142, 620));
+        for (const auto *number : {level, upright}) {
+            const auto font = number->property("font").value<QFont>();
+            QCOMPARE(font.pixelSize(), 26);
+            QVERIFY(qAbs(font.letterSpacing() - 1.56) < .02);
+#ifdef Q_OS_MACOS
+            QCOMPARE(QFontInfo(font).styleName(), "Ultra Light");
+#endif
+        }
         auto *words = visualItem(info, "mapWords");
         QCOMPARE(words->property("text").toString(), "SHOW THE MAP");
         QCOMPARE(words->mapToItem(info, {0, words->baselineOffset()}), QPointF(167, 667));
+        // Nothing else is said, and the button ends below the words' line.
+        auto *again = visualItem(info, "mapAgain");
+        const auto parts = again->findChildren<QQuickItem *>();
+        QCOMPARE(std::ranges::count_if(parts, [](const auto *part) { return !part->property("text").toString().isEmpty(); }), 1);
+        QCOMPARE(again->height(), 63.);
+        QCOMPARE(QAccessible::queryAccessibleInterface(again)->text(QAccessible::Name), "Show the map");
         // A second failure keeps the cross, and the words keep the keyboard.
         auto asked = server.requests.size();
         click("mapAgain");
@@ -3603,7 +3616,6 @@ private slots:
         QTest::qWait(150);
         QCOMPARE(map->state(), "failed");
         QCOMPARE(cross->opacity(), 1.);
-        auto *again = visualItem(info, "mapAgain");
         again->forceActiveFocus(Qt::TabFocusReason);
         // A key that is held down tries once.
         asked = server.requests.size();
@@ -3639,6 +3651,45 @@ private slots:
         QCOMPARE(map->state(), "failed");
         map->networkChanged(QNetworkInformation::Reachability::Online);
         QTRY_COMPARE(map->state(), "ready");
+    }
+
+    void failedMapHasRoom()
+    {
+        TileServer server;
+        server.answer = [](const QByteArray &) {
+            return std::optional("HTTP/1.1 500 Broken\r\nContent-Length: 0\r\n\r\n"_ba);
+        };
+        const auto map = useMap(server);
+        auto *info = openInfo(QStringLiteral(SAMPLE_DIR "/IMG_2841.jpg"), {1440, 980});
+        QVERIFY(info);
+        int photo = 0;
+        for (const auto &[size, most] : {std::pair(QSize(1440, 980), 26), {QSize(1080, 700), 20}, {QSize(600, 800), 20}}) {
+            window->resize(size);
+            QTRY_COMPARE(window->size(), size);
+            for (const auto *gps : {"1.0000 N, 2.0000 E", "48.0000 N, 179.9999 W"}) {
+                tell(info, QString("%1.jpg\nShutter  1/320 s\nGPS  %2").arg(++photo).arg(gps), camera({}, "iPhone 16 Pro"), peak(photo),
+                     "South Tyrol, Italy");
+                QTRY_VERIFY(visualItem(info, "mapLatitude") && said(info, "mapLongitude") == QString(gps).section(", ", 1));
+                QVERIFY(QQuickTest::qWaitForPolish(window));
+                auto *cross = visualItem(info, "mapCross");
+                const auto room = [cross](const char *side) { return cross->property(side).toReal(); };
+                const QRectF all(-13 - room("west"), -room("north"), 27 + room("west") + room("east"), room("north") + room("south"));
+                const auto box = [&](const char *name) {
+                    auto *item = visualItem(info, name);
+                    return item->mapRectToItem(cross, QRectF(0, 0, item->property("contentWidth").toReal(), item->height()));
+                };
+                const auto level = box("mapLatitude"), other = box("mapLongitude");
+                QVERIFY2(level.left() == 14 && level.right() <= all.right() + 1.6, gps);
+                if (most == 26)
+                    QVERIFY2(qAbs(other.bottom() + 14) < .01 && other.top() >= all.top(), gps);
+                else
+                    QVERIFY2(other.left() >= all.left() && qAbs(other.right() + 14) < 1.7, gps);
+                const int letters = visualItem(info, "mapLongitude")->property("font").value<QFont>().pixelSize();
+                QVERIFY2(letters <= most && letters >= 16, qPrintable(QString::number(letters)));
+                if (gps[0] == '1')
+                    QCOMPARE(letters, most);
+            }
+        }
     }
 
     void mapHidden()
