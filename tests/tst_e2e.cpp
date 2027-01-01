@@ -1107,10 +1107,10 @@ private slots:
             QVERIFY(!window->property("modalOpen").toBool());
         }
         pause();
-        QTest::mouseClick(window, Qt::LeftButton, {}, beside); // At the start it closes.
-        QCOMPARE(closed.count(), 1);
+        QTest::mouseClick(window, Qt::LeftButton, {}, beside); // Nothing is there to click.
+        QCOMPARE(closed.count(), 0);
         QTest::keyClick(window, Qt::Key_Escape);
-        QCOMPARE(closed.count(), 2);
+        QCOMPARE(closed.count(), 1);
         click("openPhoto");
         QCOMPARE(opens.count(), 1);
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("openPhotoDialog"), "close"));
@@ -1162,7 +1162,7 @@ private slots:
         QTest::keyClick(window, Qt::Key_Right);
         QCOMPARE(lesson(), 0);
         QTest::keyClick(window, Qt::Key_Escape); // The keys still reach the viewer.
-        QCOMPARE(closed.count(), 3);
+        QCOMPARE(closed.count(), 2);
         QObject *menu = nullptr;
         for (auto *action : window->findChildren<QObject *>()) {
             if (action->inherits("QQuickAction") && action->property("text") == "Drag a Photo In")
@@ -2522,7 +2522,7 @@ private slots:
         QVERIFY(!window->findChild<QQuickItem *>("openPhotos")->isVisible());
         QSignalSpy closed(session.get(), &ViewerSession::closeRequested);
         QTest::mouseClick(window, Qt::LeftButton, {}, {4, window->height() / 2});
-        QCOMPARE(closed.count(), 1); // Beside the landscape is backdrop.
+        QCOMPARE(closed.count(), 0);
         desktop.reset(); // It would resize the window to fill the display again.
         for (const auto size : {QSize(440, 340), QSize(700, 900), QSize(1024, 640)}) {
             window->setGeometry({{}, size});
@@ -2740,9 +2740,10 @@ private slots:
         QTRY_VERIFY(last->isVisible() && photo->width() > 0);
         QVERIFY(center() < beside.x());
         QTRY_COMPARE(name->property("words").toString(), "2");
-        // A click on them doesn't close the viewer, as one on the backdrop does.
+        // Only Esc and × close the viewer, not a click on the details or beside the photo.
         QSignalSpy close(session.get(), &ViewerSession::closeRequested);
         QTest::mouseClick(window, Qt::LeftButton, {}, info->mapToScene({40, info->height() - 4}).toPoint());
+        QTest::mouseClick(window, Qt::LeftButton, {}, {4, window->height() / 2});
         QCOMPARE(close.count(), 0);
         window->grabWindow(); // New lines take their places with the next frame.
         click("infoClose");

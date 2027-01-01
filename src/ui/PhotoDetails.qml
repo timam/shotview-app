@@ -316,7 +316,7 @@ Item {
         elideWidth: nameText.lines * (nameText.width - wholeName.font.pixelSize)
     }
 
-    // A click beside the photo closes the viewer, but not one on its details.
+    // A click on the details doesn't reach a zoomed photo under them.
     MouseArea {
         anchors.fill: parent
         anchors.topMargin: info.header

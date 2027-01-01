@@ -817,9 +817,7 @@ ApplicationWindow {
                         onPhoto = false; // Its second click doesn't zoom the photo that is back.
                         return;
                     }
-                    if (!onPhoto && !stage.overImage(eventPoint.position.x, eventPoint.position.y))
-                        window.session.closeViewer();
-                    else if (!window.zoomed || point.device.type === PointerDevice.TouchScreen)
+                    if (!window.zoomed || point.device.type === PointerDevice.TouchScreen)
                         view.wake();
                 }
                 onDoubleTapped: (eventPoint, button) => {

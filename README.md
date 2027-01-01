@@ -121,7 +121,7 @@ To add a development build to the current user's Open With menu, run `.\src\plat
 | Take a photo back from the Trash | **UNDO** in the filmstrip, or ⌘Z (Mac), until ShotView closes |
 | Minimize | ⌘M (Mac) |
 | Shortcuts | ?, or **SHORTCUTS** in Preferences |
-| Close | Esc, × in the top-right corner, or click the exposed backdrop |
+| Close | Esc or × in the top-right corner. On Mac, also **Quit** in the ShotView menu or the Dock |
 
 The bottom row shows the thumbnails in the center, with previous and next at their ends. The slideshow, share and Open in buttons sit in the top-left corner, and the favorite star and × in the top-right. Share opens the macOS share menu; nothing is sent until you pick a destination. All of them fade with the controls. The selected photo has a thin outline in one of its own colors, chosen to stand out from it. Hover over a thumbnail to enlarge it or click to open it. On narrow screens the thumbnails move above the row.
 
