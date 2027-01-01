@@ -1365,3 +1365,12 @@ Outcome: Nikon Z9, Z5, Z50, D500, D7500 and D3500, Fujifilm X-T2, X-T30 and X100
 - To separate a dark base from its floor shadow, brighten the photo (gamma 0.45) and read the edge from that. Trim the cut-out along the edge in the photo, never along the drawing.
 - Imaging Resource review pages often have a straight front photo of a body without a lens (file names start with ZYFRONT).
 - The D90, D3100 and RX100 VII second photos are angled, so they confirm the parts and layout, not the exact outline. The G7 X Mark III second photo is also a maker photo.
+
+## 2027-01-01: Canon SL1, T2i, T3, T5i, T6i, Nikon D300, D700, D3200, D5200, and two shared bodies
+
+- Shared bodies: T4i uses the T5i drawing (checked by eye against two T4i photos). T7 uses the 1300D drawing (checked by laying the drawing over a straight T7 photo).
+- To test for a shared body, crop the new photo and the old drawing to the body, scale both to the same width and lay one over the other. This showed that the T5 is not the 1300D body: its right shoulder is lower and its name plate has a different shape.
+- A drawing can pass the score and still be wrong, because the score only compares it with its own photo. The first T5 drawing passed, but its photo was taken from above, so the mount and the base sat too low. Compare the mount position with a second straight photo before saving.
+- A pale prism top can drop out of the cut-out (D300). Raise the threshold before changing the drawing.
+- Hot-shoe feet that are less than about 10 photo pixels high close up into blobs. Leave them out.
+- The SL1 second photo shows only the lower body, and the D300, D700 and D3200 second photos are angled, so these confirm parts and layout, not the exact outline.

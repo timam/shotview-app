@@ -69,8 +69,15 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | canon/eos-r6-mark-ii.svg | Amazon |
 | canon/eos-r6-mark-iii.svg | Amazon |
 | canon/eos-r6.svg | Wall Street Photo |
+| canon/eos-rebel-sl1.svg | Imaging Resource |
 | canon/eos-rebel-sl2.svg | Shop.by |
+| canon/eos-rebel-t2i.svg | dslr.pk |
+| canon/eos-rebel-t3.svg | eBay |
 | canon/eos-rebel-t3i.svg | dslr.pk |
+| canon/eos-rebel-t4i.svg | Imaging Resource |
+| canon/eos-rebel-t5i.svg | Imaging Resource |
+| canon/eos-rebel-t6i.svg | Imaging Resource |
+| canon/eos-rebel-t7.svg | Foto de Vakman |
 | canon/eos-rebel-t7i.svg | Atehno |
 | canon/eos-rp.svg | Backscatter |
 | canon/powershot-a720-is.svg | Mercari Japan listing |
@@ -116,16 +123,20 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | leica/sl3-s.svg | Vogue China |
 | leica/sl3.svg | Vogue China |
 | nikon/coolpix-l28.svg | Crutchfield |
+| nikon/d300.svg | Yahoo Auctions |
 | nikon/d3100.svg | Amazon |
+| nikon/d3200.svg | Ozon |
 | nikon/d3300.svg | Thanh Mai |
 | nikon/d3500.svg | Blumaple |
 | nikon/d4.svg | Yarkiy |
 | nikon/d5.svg | Giang Nam Camera |
 | nikon/d500.svg | Nikon Middle East |
+| nikon/d5200.svg | Ken Rockwell |
 | nikon/d5300.svg | Telemart |
 | nikon/d5600.svg | Auction listing |
 | nikon/d6.svg | Foto Attualita Cesni |
 | nikon/d600.svg | Camera Club |
+| nikon/d700.svg | Thanh Mai |
 | nikon/d7000.svg | Crutchfield |
 | nikon/d7100.svg | Thanh Mai Store |
 | nikon/d750.svg | Grays of Westminster |
