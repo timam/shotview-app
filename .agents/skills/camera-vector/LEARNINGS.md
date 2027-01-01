@@ -1311,3 +1311,12 @@ Outcome: Nikon Z9, Z5, Z50, D500, D7500 and D3500, Fujifilm X-T2, X-T30 and X100
 - Straps hide the lugs on the three Olympus bodies, so the lugs are plain rings. The RX1 flash is raised in the photo and is left out.
 - The second photos of the 250D, X100T, SL2, E-M5 and A7R III are angled or from above. They confirm the model and parts, not the outline.
 - Still without a usable photo: Panasonic GX85 and Nikon D810.
+
+## 2027-01-01: Newest large-sensor bodies (Canon R6 Mark III, V1, Fujifilm X-T30 III, X-E5, Leica SL3 and SL3-S, Nikon ZR, Z5 II, OM System OM-5 II, OM-3)
+
+- Six of nine drawings failed the first run because the body line sat 5 to 6 photo pixels inside the edge. About 3 is right at 1200 pixels wide. Moving only the body line out by 1.5 to 3.5 pixels brought all nine over the limits.
+- Silver and beige bodies need a cut-out threshold near 240 plus filled top plates, or the pale metal is lost.
+- The SL3 and SL3-S share one body, so they share one drawing. The main photo shows the SL3; the second photo shows the SL3-S.
+- OM-3: the mount metal blends into the housing. Draw the lens slightly smaller (213 instead of 222) so the two outlines stay apart.
+- The R6 Mark III second photo has a lens fitted and the OM-5 II one is angled.
+- Postponed: Canon R50 V. The only straight front photo found was refused.

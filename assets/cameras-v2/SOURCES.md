@@ -59,17 +59,20 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | canon/eos-r3.svg | Walmart |
 | canon/eos-r5-mark-ii.svg | AC-Foto |
 | canon/eos-r6-mark-ii.svg | Amazon |
+| canon/eos-r6-mark-iii.svg | Amazon |
 | canon/eos-r6.svg | Wall Street Photo |
 | canon/eos-rebel-sl2.svg | Shop.by |
 | canon/eos-rebel-t7i.svg | Atehno |
 | canon/eos-rp.svg | Backscatter |
 | canon/powershot-a720-is.svg | Mercari Japan listing |
 | canon/powershot-sx240-hs.svg | Photography Blog |
+| canon/powershot-v1.svg | Amazon |
 | casio/exilim-ex-z5.svg | Etsy UK listing |
 | fujifilm/finepix-av105.svg | PicClick listing |
 | fujifilm/finepix-z20fd.svg | Imaging Resource |
 | fujifilm/x-e3.svg | Canosa |
 | fujifilm/x-e4.svg | Zshop |
+| fujifilm/x-e5.svg | Vistek |
 | fujifilm/x-h1.svg | Shopee listing |
 | fujifilm/x-h2.svg | Foto Wolf |
 | fujifilm/x-pro1.svg | Amazon |
@@ -80,6 +83,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | fujifilm/x-t1.svg | Adorama |
 | fujifilm/x-t2.svg | Komehyo |
 | fujifilm/x-t20.svg | DPReview |
+| fujifilm/x-t30-iii.svg | Amazon |
 | fujifilm/x-t30.svg | Shopee listing |
 | fujifilm/x-t4.svg | Clifton Cameras |
 | fujifilm/x100t.svg | One Scene |
@@ -92,6 +96,8 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | leica/q2.svg | Honey |
 | leica/q3.svg | Leica Store Malaysia |
 | leica/sl2.svg | Leica Classic |
+| leica/sl3-s.svg | Vogue China |
+| leica/sl3.svg | Vogue China |
 | nikon/coolpix-l28.svg | Crutchfield |
 | nikon/d3300.svg | Thanh Mai |
 | nikon/d3500.svg | Blumaple |
@@ -110,6 +116,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | nikon/df.svg | NShot |
 | nikon/z-fc.svg | Digital Camera Warehouse |
 | nikon/z30.svg | Specialist |
+| nikon/z5-ii.svg | Camtec Photo |
 | nikon/z5.svg | Smilecraft |
 | nikon/z50.svg | IndiaMART listing |
 | nikon/z6-ii.svg | VJShop |
@@ -118,7 +125,10 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | nikon/z8.svg | IndiaMART listing (photo by Ken Rockwell) |
 | nikon/z9.svg | Vistek |
 | nikon/zf.svg | Digital Camera World |
+| nikon/zr.svg | Nikon Asia |
 | olympus/fe-3010.svg | Green Mountain Camera |
+| olympus/om-3.svg | Vistek |
+| olympus/om-5-ii.svg | Samy's Camera |
 | olympus/om-d-e-m1.svg | Anh Duc Digital |
 | olympus/om-d-e-m10-mark-iv.svg | Backscatter |
 | olympus/om-d-e-m10.svg | ePHOTOzine |
