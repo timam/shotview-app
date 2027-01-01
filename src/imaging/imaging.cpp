@@ -357,13 +357,21 @@ bool brokenPlace(const QString &path)
     QFile file(path);
     if (!file.open(QFile::ReadOnly))
         return false;
-    // shortcut: looks in the first MiB, where cameras put EXIF. Later EXIF is trusted to Image I/O.
+    // shortcut: checks TIFF files, and EXIF marked "Exif" in the first MiB, as in JPEG and HEIC. Later
+    // EXIF and unmarked EXIF (CR3, JXL, PNG, most WebP) are trusted to Image I/O.
     auto tiff = file.read(1 << 20);
     if (!tiff.startsWith("II") && !tiff.startsWith("MM")) {
-        const auto exif = tiff.indexOf(QByteArrayView("Exif\0\0", 6));
-        if (exif < 0)
-            return false;
-        tiff.remove(0, exif + 6);
+        // HEIC also says "Exif" in its table of items, so the marker counts only before a TIFF header.
+        const QByteArrayView marker("Exif\0\0", 6), little("II*\0", 4), big("MM\0*", 4);
+        qsizetype at = -1;
+        QByteArrayView next;
+        do {
+            at = tiff.indexOf(marker, at + 1);
+            if (at < 0)
+                return false;
+            next = QByteArrayView(tiff).sliced(at + marker.size());
+        } while (!next.startsWith(little) && !next.startsWith(big));
+        tiff.remove(0, at + marker.size());
     }
     QBuffer buffer(&tiff);
     buffer.open(QIODevice::ReadOnly);
@@ -430,7 +438,8 @@ PhotoInfo readPhotoInfo(const QString &path)
             info.lens = QString::fromUtf8(lens, qstrnlen(lens, sizeof lens)).trimmed();
         }
         const auto &gps = shot.parsed_gps;
-        if (info.place.isNull() && gps.gpsparsed) {
+        // Not one that was just found broken.
+        if (info.place.isNull() && gps.gpsparsed && !brokenPlace(path)) {
             const auto degrees = [](const float (&angle)[3]) {
                 return angle[0] + angle[1] / 60. + angle[2] / 3600.;
             };

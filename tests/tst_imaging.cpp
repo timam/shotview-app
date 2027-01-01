@@ -12,6 +12,7 @@
 #include <QImageReader>
 #include <QImageWriter>
 #include <QOperatingSystemVersion>
+#include <QProcess>
 #include <qfloat16.h>
 #include <QTemporaryDir>
 #include <QScopeGuard>
@@ -386,6 +387,33 @@ private slots:
                  qPrintable(details.text));
         QVERIFY2(details.text.endsWith(line), qPrintable(details.text));
     }
+
+#ifdef Q_OS_MACOS
+    // HEIC names its EXIF in a table of items, well before the EXIF itself.
+    void placeInHeic()
+    {
+        QTemporaryDir dir;
+        const auto jpegPath = dir.filePath("place.jpg"), path = dir.filePath("place.heic");
+        QFile jpeg(jpegPath);
+        QVERIFY(jpeg.open(QFile::WriteOnly));
+        QVERIFY(jpeg.write(exifJpeg({{57, 1}, {37, 1}, {0, 1}}, "N", {{6, 1}, {0, 1}, {0, 1}}, "W")) > 0);
+        jpeg.close();
+        QCOMPARE(QProcess::execute("/usr/bin/sips", {"-s", "format", "heic", jpegPath, "--out", path}), 0);
+        QVERIFY(!Imaging::details(path).place.isNull());
+        // Converting rewrites a broken fraction, so break the 37 minutes in the HEIC itself.
+        QFile file(path);
+        QVERIFY(file.open(QFile::ReadWrite));
+        auto bytes = file.readAll();
+        const auto minutes = bytes.indexOf(QByteArray::fromHex("0000002500000001"));
+        QVERIFY(minutes > 0);
+        bytes[minutes + 7] = 0;
+        QVERIFY(file.seek(0));
+        QCOMPARE(file.write(bytes), bytes.size());
+        file.close();
+        const auto details = Imaging::details(path);
+        QVERIFY2(details.place.isNull(), qPrintable(details.text));
+    }
+#endif
 
     void makerName_data()
     {
