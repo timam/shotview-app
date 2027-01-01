@@ -30,6 +30,7 @@ The photos themselves are not in the repository. Clear the rights before shippin
 | olympus/om-system-om-1-mark-ii.svg | [OM System OM-1 front.jpg](https://commons.wikimedia.org/wiki/File:OM_System_OM-1_front.jpg) | Eric Gaba (Sting – fr:Sting) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | pentax/k10d.svg | [Pentax K10D front.jpg](https://commons.wikimedia.org/wiki/File:Pentax_K10D_front.jpg) | Bill Bertram | [CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5) |
 | ricoh/gr-iii.svg | [Ricoh GR III (5).jpg](https://commons.wikimedia.org/wiki/File:Ricoh_GR_III_%285%29.jpg) | Stephan van Helden | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
+| ricoh/gr-iiix.svg | [Ricoh GR III (5).jpg](https://commons.wikimedia.org/wiki/File:Ricoh_GR_III_%285%29.jpg) | Stephan van Helden | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | sony/a7-iv.svg | [Sony product photo, Alpha Universe](https://alphauniverse.com/stories/sony-announces-33-megapixel-alpha-7-iv-fullframe-camera/) | Sony | None stated |
 | sony/alpha-7.svg | [Sony Alpha ILCE-7 (A7) full-frame camera no body cap.jpg](https://commons.wikimedia.org/wiki/File:Sony_Alpha_ILCE-7_%28A7%29_full-frame_camera_no_body_cap.jpg) | Jürgen Matern | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) |
 | sony/cyber-shot-dsc-p200.svg | [Sony Cyber-shot DSC-P200.jpg](https://commons.wikimedia.org/wiki/File:Sony_Cyber-shot_DSC-P200.jpg) | Chopin599 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
@@ -42,6 +43,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 |---|---|
 | benq/dc-c40.svg | Etsy listing |
 | canon/eos-1300d.svg | Foto de Vakman |
+| canon/eos-1d-x-mark-iii.svg | Amazon |
 | canon/eos-250d.svg | SRS Microsystems |
 | canon/eos-5d-mark-iii.svg | Amazon |
 | canon/eos-5d-mark-iv.svg | eBay listing |
@@ -58,6 +60,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | canon/eos-m6.svg | Amazon |
 | canon/eos-r1.svg | PetaPixel |
 | canon/eos-r3.svg | Walmart |
+| canon/eos-r5-c.svg | 428.ua |
 | canon/eos-r5-mark-ii.svg | AC-Foto |
 | canon/eos-r6-mark-ii.svg | Amazon |
 | canon/eos-r6-mark-iii.svg | Amazon |
@@ -76,6 +79,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | fujifilm/x-e5.svg | Vistek |
 | fujifilm/x-h1.svg | Shopee listing |
 | fujifilm/x-h2.svg | Foto Wolf |
+| fujifilm/x-h2s.svg | Foto Wolf |
 | fujifilm/x-m5.svg | Samy's Camera |
 | fujifilm/x-pro1.svg | Amazon |
 | fujifilm/x-pro2.svg | Amazon |
@@ -133,18 +137,22 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | olympus/fe-3010.svg | Green Mountain Camera |
 | olympus/om-3.svg | Vistek |
 | olympus/om-5-ii.svg | Samy's Camera |
+| olympus/om-5.svg | Croma |
 | olympus/om-d-e-m1.svg | Anh Duc Digital |
 | olympus/om-d-e-m10-mark-iv.svg | Backscatter |
 | olympus/om-d-e-m10.svg | ePHOTOzine |
 | olympus/om-d-e-m5-mark-ii.svg | Camera Boy |
 | olympus/om-d-e-m5-mark-iii.svg | Croma |
 | olympus/om-d-e-m5.svg | ePHOTOzine |
+| olympus/pen-e-p7.svg | dtz3um9jw7ngl.cloudfront.net (shop not confirmed) |
 | olympus/pen-f.svg | DPReview |
 | olympus/stylus-400.svg | Crutchfield |
 | olympus/tough-tg-6.svg | Imaging Resource |
+| panasonic/lumix-dc-g9-ii.svg | Sweetwater |
 | panasonic/lumix-dc-g9.svg | Shopee listing |
 | panasonic/lumix-dc-g97.svg | Syntex |
 | panasonic/lumix-dc-gh5.svg | Panasonic |
+| panasonic/lumix-dc-gh6.svg | Sweetwater |
 | panasonic/lumix-dc-gh7.svg | Sweetwater |
 | panasonic/lumix-dc-gx9.svg | Canon Rumors |
 | panasonic/lumix-dc-s1ii.svg | Sweetwater |
@@ -158,12 +166,15 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | panasonic/lumix-dmc-gh4.svg | Panasonic |
 | panasonic/lumix-s9.svg | Avatar Shop |
 | pentax/k-1.svg | Imaging Resource |
+| pentax/k-3-mark-iii.svg | satysfakcja.pl |
 | pentax/k-3.svg | Camera Exchange |
 | pentax/k-70.svg | Foto de Vakman |
+| pentax/kf.svg | Foto de Vakman |
 | pentax/kp.svg | Media Expert |
 | ricoh/gr-iv.svg | Uncrate |
 | samsung/nx300.svg | Crutchfield |
 | sigma/bf.svg | ProVideo Coalition |
+| sigma/fp-l.svg | Sigma Photo Pakistan |
 | sony/a1-ii.svg | Amazon |
 | sony/a1.svg | Techbros |
 | sony/a6100.svg | Sony |

@@ -1338,3 +1338,13 @@ Outcome: Nikon Z9, Z5, Z50, D500, D7500 and D3500, Fujifilm X-T2, X-T30 and X100
 - Where a mount ring sits outside the lens, end panel lines and lens-release lines at the ring radius. `B` clips at the lens and leaves the line crossing the ring.
 - Leave out tally lamps and base seams this small: at 144 pixels they become blobs or a thick edge.
 - Sony's second photos of the ZV-E10 II, A7C II and ZV-E1 are also maker photos, so they are not independent. The G97, A1 II and FX30 second photos have a lens fitted.
+
+## 2027-01-01: Panasonic G9 II, Canon R5 C, 1D X Mark III, Olympus E-P7, Pentax K-3 Mark III, Sigma fp L, and five shared bodies
+
+- All six new drawings passed the first run.
+- Shared bodies, each compared by eye with a photo of the second camera: GH6 (GH7), X-H2S (X-H2), OM-5 (E-M5 Mark III), KF (K-70), GR IIIx (GR III). The X-H2S has an extra "S" badge, left out as lettering.
+- The OM-5 does not share the OM-5 Mark II body. The grip is different.
+- Where a button housing joins the mount ring (Sigma fp L), draw both as open arcs that end where the two circles cross.
+- A hand-written `A` command inside `B(...)` is dropped without an error. Use the `A(x,y,r,a0,a1)` helper.
+- A tall body such as the 1D X Mark III is drawn at a smaller scale, so leave out parts under about 13 photo pixels, not 9.
+- The G9 II second photo is angled. The R5 C, E-P7, fp L and 1D X Mark III second photos are also maker photos, so they are not independent.
