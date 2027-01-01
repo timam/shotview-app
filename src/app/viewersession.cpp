@@ -234,7 +234,7 @@ void ViewerSession::openFolder(const QUrl &url)
         return fail(tr("Couldn’t open that folder"));
     m_timer.stop();
     emit viewerRequested();
-    m_onlyStars = false;
+    m_onlyStars = m_starsShown = false;
     m_folder = QDir(url.toLocalFile()).absolutePath();
     rememberFolder();
     resetAlbum({}, -1);
@@ -252,13 +252,24 @@ void ViewerSession::openPath(const QString &file)
         return fail(tr("This file type isn’t supported"));
     m_timer.stop();
     emit viewerRequested();
-    m_onlyStars = false;
-    m_folder = info.absolutePath();
-    m_folderPending = true;
+    Photo photo(info.absoluteFilePath());
+    const auto known = std::ranges::find(m_photos, photo.path, &Photo::path);
+    if (!m_onlyStars && m_folder == info.absolutePath() && known != m_photos.end()) {
+        // The filmstrip already shows this folder, so only the photo changes.
+        photo.alternate = known->alternate;
+        const int row = int(known - m_photos.begin());
+        auto photos = m_photos;
+        photos[row] = photo;
+        resetAlbum(std::move(photos), row);
+    } else {
+        m_onlyStars = m_starsShown = false;
+        m_folder = info.absolutePath();
+        m_folderPending = true;
+        resetAlbum({photo}, 0);
+    }
     if (info.isFile())
         rememberFolder();
-    resetAlbum({Photo(info.absoluteFilePath())}, 0);
-    scan();
+    scan(false, photo.path);
 }
 
 void ViewerSession::resetAlbum(QList<Photo> photos, int target)
@@ -274,7 +285,7 @@ void ViewerSession::resetAlbum(QList<Photo> photos, int target)
     load();
 }
 
-void ViewerSession::scan(bool restoring)
+void ViewerSession::scan(bool restoring, const QString &opened)
 {
     const auto request = ++m_scan;
     if (m_folder.isEmpty())
@@ -283,6 +294,7 @@ void ViewerSession::scan(bool restoring)
     emit stateChanged();
     struct Scan {
         bool asked;
+        bool readable;
         QList<Photo> photos;
     };
     // Off the GUI thread, because macOS may ask about the folder before it answers.
@@ -292,20 +304,22 @@ void ViewerSession::scan(bool restoring)
         timer.start();
 #ifdef Q_OS_MACOS
         // macOS asks about the folder here, apart from the time it takes to read a large one.
-        if (DIR *directory = opendir(QFile::encodeName(folder).constData()))
-            closedir(directory);
+        DIR *directory = opendir(QFile::encodeName(folder).constData());
+        const bool readable = directory && closedir(directory) == 0;
+#else
+        const bool readable = QDir(folder).isReadable();
 #endif
         // macOS doesn't report its question, but only a person takes this long to answer.
         const bool asked = timer.elapsed() > 500;
-        return Scan{asked, scanFolder(folder, sort, group, stars, favorites)};
-    }).then(this, [this, request, restoring](Scan result) {
+        return Scan{asked, readable, scanFolder(folder, sort, group, stars, favorites)};
+    }).then(this, [this, request, restoring, opened, stars = m_onlyStars](Scan result) {
             --m_scansRunning;
             m_folderAsked |= result.asked;
             if (request != m_scan) {
                 emit stateChanged();
                 return;
             }
-            m_folderPending = false;
+            const bool pending = std::exchange(m_folderPending, false);
             const auto announce = qScopeGuard([this] { emit stateChanged(); });
             auto photos = std::move(result.photos);
             if (restoring) {
@@ -315,6 +329,15 @@ void ViewerSession::scan(bool restoring)
                 }
                 emit viewerRequested();
             }
+            // What trash() said while the folder was still read, which the new album must not hide.
+            const bool said = pending && !count() && !m_error.isEmpty();
+            if (!result.readable) {
+                m_onlyStars = m_starsShown;
+                if (!count() && !said)
+                    fail(tr("Couldn’t open that folder"));
+                return;
+            }
+            m_starsShown = stars;
             const auto selected = path();
             int row = -1;
             for (int i = 0; i < photos.size(); ++i) {
@@ -329,13 +352,15 @@ void ViewerSession::scan(bool restoring)
                 }
             }
             if (row == -1) {
-                if (!selected.isEmpty() && !m_onlyStars && count() == 1) {
-                    // Keep the requested file open even when sibling access is denied.
+                if (!selected.isEmpty() && !m_onlyStars && (count() == 1 || selected == opened))
                     return;
-                }
                 const int next = photos.isEmpty() ? -1 : qBound(0, m_index, int(photos.size()) - 1);
+                const auto message = m_error, action = m_errorAction;
+                const auto resolve = m_resolve;
                 resetAlbum(std::move(photos), next);
-                if (!count() && !m_onlyStars)
+                if (said)
+                    fail(message, action, resolve);
+                else if (!count() && !m_onlyStars)
                     fail(tr("No photos found in this folder"));
                 return;
             }
@@ -843,7 +868,10 @@ void ViewerSession::trash()
         items.removeAt(m_index);
     const int next = qMin(m_index, int(items.size()) - 1);
     resetAlbum(std::move(items), next);
-    ++m_scan;
+    if (m_folderPending)
+        scan(); // The folder's other photos are still unknown.
+    else
+        ++m_scan;
     if (starFailed)
         return fail(tr("Moved to Trash, but still in favorites"));
     if (!canUndoTrash())

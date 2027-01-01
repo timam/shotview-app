@@ -7,13 +7,49 @@
 #include <QImageReader>
 #include <QSignalSpy>
 #include <QStandardPaths>
+#include <QSemaphore>
 #include <QSettings>
+#include <QThreadPool>
 #include <QClipboard>
 #include <QMimeData>
 #include <QOperatingSystemVersion>
 #include <atomic>
 #include <thread>
 #include <vector>
+
+#ifdef Q_OS_MACOS
+// Replaces Qt's call only for the code linked into this test, so nothing reaches the real Trash.
+bool QFile::moveToTrash(const QString &fileName, QString *pathInTrash)
+{
+    static QTemporaryDir trash;
+    const auto place = trash.filePath(QFileInfo(fileName).fileName());
+    if (pathInTrash)
+        *pathInTrash = place;
+    return QFile::rename(fileName, place);
+}
+#endif
+
+// While it lives, no folder is read.
+class FoldersWait
+{
+    QThreadPool *pool = QThreadPool::globalInstance();
+    int threads = pool->maxThreadCount();
+    QSemaphore answer;
+
+public:
+    FoldersWait()
+    {
+        pool->waitForDone();
+        pool->setMaxThreadCount(1);
+        pool->start([this] { answer.acquire(); });
+    }
+    ~FoldersWait()
+    {
+        answer.release();
+        pool->waitForDone();
+        pool->setMaxThreadCount(threads);
+    }
+};
 
 class SessionTest : public QObject
 {
@@ -83,7 +119,117 @@ private slots:
         QVERIFY(session.folderReading() && !session.folderPending());
     }
 
+    void anotherPhotoOfTheFolderKeepsTheAlbum()
+    {
+        QTemporaryDir album;
+        for (auto name : {"a.jpg", "b.jpg", "b.cr3"})
+            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), album.filePath(name)));
+        ViewerSession session;
+        session.setGroupRaw(true);
+        const auto cleanup = qScopeGuard([&] { session.setGroupRaw(false); });
+        session.openPath(album.filePath("b.jpg"));
+        QTRY_COMPARE(session.count(), 2);
+        QTRY_VERIFY(!session.busy() && !session.imageSource().isEmpty());
+        const auto size = session.imageSize();
+        session.rotate(90);
+        session.openPath(album.filePath("a.jpg"));
+        QTRY_VERIFY(!session.folderReading());
+
+        // Another app replaces the photo meanwhile.
+        QImage other(40, 20, QImage::Format_RGB32);
+        other.fill(Qt::blue);
+        QVERIFY(QFile::remove(album.filePath("b.jpg")) && other.save(album.filePath("b.jpg")));
+        {
+            const FoldersWait wait;
+            session.openPath(album.filePath("b.jpg"));
+            QVERIFY(session.folderReading() && !session.folderPending());
+            QCOMPARE(session.count(), 2);
+            QCOMPARE(session.fileName(), "b.jpg");
+            QCOMPARE(session.pair(), "JPEG");
+            QCOMPARE(session.rotation(), 0);
+            QTRY_COMPARE(session.imageSize(), QSize(40, 20));
+            QVERIFY(size != session.imageSize());
+        }
+        // The folder is still read again.
+        QVERIFY(QFile::copy(album.filePath("a.jpg"), album.filePath("c.jpg")));
+        session.openPath(album.filePath("a.jpg"));
+        QTRY_COMPARE(session.count(), 3);
+
+        // Another app may be replacing the opened photo just while the folder is read.
+        {
+            const FoldersWait wait;
+            session.openPath(album.filePath("b.jpg"));
+            QVERIFY(QFile::remove(album.filePath("b.jpg")));
+        }
+        QTRY_VERIFY(!session.folderReading());
+        QCOMPARE(session.fileName(), "b.jpg");
+    }
+
 #ifdef Q_OS_MACOS
+    void unreadableFolderKeepsTheAlbum()
+    {
+        QTemporaryDir album;
+        for (auto name : {"a.jpg", "b.jpg", "c.jpg"})
+            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), album.filePath(name)));
+        const auto all = QFile::permissions(album.path());
+        const auto unlock = qScopeGuard([&] { QFile::setPermissions(album.path(), all); });
+        ViewerSession session;
+        session.openPath(album.filePath("b.jpg"));
+        QTRY_COMPARE(session.count(), 3);
+        session.toggleFavorite();
+
+        QVERIFY(QFile::setPermissions(album.path(), QFile::ExeOwner));
+        session.setSortMode(1);
+        QTRY_VERIFY(!session.folderReading());
+        session.setSortMode(0);
+        QTRY_VERIFY(!session.folderReading());
+        QCOMPARE(session.count(), 3);
+        session.toggleFavorites();
+        QTRY_VERIFY(!session.folderReading());
+        QCOMPARE(session.count(), 3);
+        QVERIFY(!session.favoritesOnly()); // All three still show.
+
+        QVERIFY(QFile::setPermissions(album.path(), all));
+        session.toggleFavorites();
+        QTRY_COMPARE(session.count(), 1);
+        QVERIFY(QFile::setPermissions(album.path(), QFile::ExeOwner));
+        session.toggleFavorites();
+        QTRY_VERIFY(!session.folderReading());
+        QCOMPARE(session.count(), 1);
+        QVERIFY(session.favoritesOnly()); // Only favorites still show.
+        QCOMPARE(session.fileName(), "b.jpg");
+        QVERIFY(session.error().isEmpty());
+        session.toggleFavorite();
+    }
+
+    void trashWhileTheFolderIsRead()
+    {
+        for (const bool alone : {false, true}) {
+            QTemporaryDir album;
+            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), album.filePath("b.jpg")));
+            if (!alone)
+                QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), album.filePath("a.jpg")));
+            ViewerSession session;
+            {
+                const FoldersWait wait;
+                session.openPath(album.filePath("b.jpg"));
+                QTRY_VERIFY(!session.busy() && !session.imageSource().isEmpty());
+                session.trash();
+                QCOMPARE(session.count(), 0);
+                QCOMPARE(session.errorAction(), "Undo");
+            }
+            QTRY_VERIFY(!session.folderReading());
+            QVERIFY(!session.folderPending());
+            QCOMPARE(session.count(), alone ? 0 : 1);
+            QCOMPARE(session.error(), "Moved to Trash");
+            session.resolveError();
+            QCOMPARE(session.fileName(), "b.jpg");
+            QTRY_VERIFY(!session.folderReading());
+            QCOMPARE(session.count(), alone ? 1 : 2);
+            QVERIFY(!session.folderPending() && session.error().isEmpty());
+        }
+    }
+
     void declinedFolderKeepsThePhoto()
     {
         QTemporaryDir locked;
@@ -101,6 +247,16 @@ private slots:
         QTRY_VERIFY(!session.imageSource().isEmpty());
         QCOMPARE(session.count(), 1);
         QVERIFY(session.error().isEmpty());
+
+        for (int i = 0; i < 2; ++i) {
+            session.toggleFavorites();
+            QTRY_VERIFY(!session.folderReading());
+            QCOMPARE(session.fileName(), "b.jpg");
+            QVERIFY(session.error().isEmpty() && !session.favoritesOnly());
+        }
+        ViewerSession recent;
+        recent.openRecentFolder(locked.path());
+        QTRY_COMPARE(recent.error(), "Couldn’t open that folder");
 
         // Allowed in System Settings meanwhile.
         QVERIFY(QFile::setPermissions(locked.path(), all));

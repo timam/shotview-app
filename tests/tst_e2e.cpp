@@ -2150,6 +2150,16 @@ private slots:
         QVERIFY(opacities.constFirst() < 1);
         QVERIFY(std::ranges::is_sorted(opacities));
         QVERIFY2(away <= 1, qPrintable(QString::number(away)));
+
+        // Another photo of the same folder, opened from Finder, leaves the filmstrip where it is.
+        int hidden = 0;
+        const auto later = connect(window, &QQuickWindow::beforeRendering, window,
+                                   [&] { hidden += !film->isVisible() || frame->opacity() < 1; }, Qt::DirectConnection);
+        open(folder.filePath("31.jpg"));
+        QTRY_VERIFY(!session->folderReading());
+        QTest::qWait(50);
+        disconnect(later);
+        QCOMPARE(hidden, 0);
     }
 
     void declinedFolderShowsThePhotoAlone()

@@ -198,7 +198,8 @@ signals:
 
 private:
     void rememberFolder();
-    void scan(bool restoring = false);
+    // A photo that was just opened stays, even when the folder doesn't list it.
+    void scan(bool restoring = false, const QString &opened = {});
     void resetAlbum(QList<Photo> photos, int target);
     void load(bool full = false);
     void startDecode(const Photo &photo, bool full);
@@ -229,6 +230,7 @@ private:
     int m_direction = 0;
     int m_sort = 0;
     bool m_onlyStars = false, m_group = false, m_shuffle = false;
+    bool m_starsShown = false; // Whether m_photos holds only favorites. Until a scan ends, m_onlyStars may differ.
     bool m_loop = false;
     bool m_confirmTrash = true;
     bool m_reopenLastFolder = false;
