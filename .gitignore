@@ -96,3 +96,6 @@ Desktop.ini
 *.key
 *.log
 .superpowers/
+/work/
+/docs/superpowers/
+__pycache__/

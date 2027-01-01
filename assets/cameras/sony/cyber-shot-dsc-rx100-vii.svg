@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 202 153" fill="none" stroke="#111827" stroke-linecap="round" stroke-linejoin="round">
+ <g stroke-width="2">
+  <!-- body -->
+  <path d="M5.5 22.8 Q5.7 21.6 6.9 21.6 L40 21.5 H193.9 Q196.1 21.8 196.3 23.1 V129 Q196 130.4 193.9 131.2 H7.9 Q5.9 130.4 5.5 129 Z"/>
+  <!-- lens -->
+  <circle cx="113.9" cy="77.3" r="51.2"/><circle cx="113.9" cy="77.3" r="41"/>
+ </g>
+ <g stroke-width="1.1">
+  <!-- front seams -->
+  <path d="M5.5 53.6 L67.1 53.6 M160.8 53.6 L196.3 53.6 M5.5 57.1 L65.5 57.1 M162.4 57.1 L196.3 57.1"/>
+  <!-- zoom lever -->
+  <path d="M40.5 21.6 V28.6 H64 V21.6 M48.8 21.6 V28.6 M56.9 21.6 V28.6"/>
+  <!-- lamp -->
+  <circle cx="70.6" cy="29.4" r="3.6"/><circle cx="70.6" cy="29.4" r="1.9"/>
+  <!-- strap lugs -->
+  <path d="M5.5 54.1 H4.2 Q3.3 54.3 3.3 54.9 V56.3 Q3.3 57.1 4.2 57.1 H5.5 M196.3 53.8 H197.6 Q198.5 53.9 198.5 54.6 V55.8 Q198.5 56.6 197.6 56.6 H196.3"/>
+  <!-- lens rim and glass elements -->
+  <circle cx="113.9" cy="77.3" r="45.6"/><circle cx="113.9" cy="77.3" r="21.7"/><circle cx="113.9" cy="77.3" r="10.9"/>
+  <!-- glass reflections -->
+  <path d="M80.8 72.6A33.5 33.5 0 0 1 109.3 44.1"/><path d="M87.3 67.6A28.3 28.3 0 0 1 98.9 53.2"/><path d="M143.5 93A33.5 33.5 0 0 1 129.6 106.8"/>
+ </g>
+ <g stroke-width="0.7">
+  <!-- inner elements -->
+  <circle cx="113.9" cy="77.3" r="16.3"/><path d="M107.6 76.7A6.3 6.3 0 0 1 113.4 71"/>
+ </g>
+</svg>

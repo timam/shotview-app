@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 202 153" fill="none" stroke="#111827" stroke-linecap="round" stroke-linejoin="round">
+ <g stroke-width="2">
+  <!-- body -->
+  <path d="M8.7 24.7 C9 19.3 13.3 17 18.7 16.7 L43.3 14.3 C96.7 13 150 13 173.3 13.7 C187.3 14.7 198 23.3 198 37.3 V132.7 Q198 139 192 139 H16 Q8.7 138.7 8.7 132 Z"/>
+  <!-- lens ring -->
+  <circle cx="148.7" cy="92" r="43.3"/>
+  <!-- front ring -->
+  <circle cx="148.7" cy="94" r="28.7"/>
+ </g>
+ <g stroke-width="1.1">
+  <!-- shutter button -->
+  <path d="M35.3 14.7 Q36 12.3 38.7 12.3 H58.7 Q61.3 12.3 62.3 13.7"/>
+  <!-- flash -->
+  <path d="M82 22 H109.7 C112.4 22 114.7 24.2 114.7 27 V27.3 C114.7 30.1 112.4 32.3 109.7 32.3 H82 C79.2 32.3 77 30.1 77 27.3 V27 C77 24.2 79.2 22 82 22 Z"/>
+  <!-- focus lamp -->
+  <circle cx="177" cy="31" r="3"/>
+  <!-- microphone -->
+  <circle cx="182.3" cy="44.3" r="1.3"/>
+  <!-- grip crease -->
+  <path d="M52 61.3 C45.3 82.7 47.3 106 57.3 124.7"/>
+  <!-- base door -->
+  <path d="M9 133.3 H82.7 Q85.3 133.3 85.7 138.7"/>
+  <!-- strap lug -->
+  <path d="M8.3 64 C4 66 3.3 70 3.3 74.7 C3.3 80 4.3 84.7 8.3 86"/>
+  <!-- barrel -->
+  <circle cx="148.7" cy="92.7" r="36.7"/>
+  <!-- lens window -->
+  <path d="M137.3 79.3 H160 C164.8 79.3 168.7 83.2 168.7 88 V101.3 C168.7 106.1 164.8 110 160 110 H137.3 C132.5 110 128.7 106.1 128.7 101.3 V88 C128.7 83.2 132.5 79.3 137.3 79.3 Z"/>
+ </g>
+ <g stroke-width="0.7">
+  <!-- inner elements -->
+  <circle cx="148.7" cy="94.7" r="9"/>
+  <!-- reflection -->
+  <path d="M116.2 86.9A33 33 0 0 1 137.4 61.7"/>
+ </g>
+</svg>
