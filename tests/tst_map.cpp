@@ -1,3 +1,4 @@
+#include "map/mapnames.h"
 #include "map/mappicture.h"
 #include "map/maptiles.h"
 #include "map/regions.h"
@@ -362,6 +363,82 @@ int largestDifference(const QImage &a, const QImage &b)
     }
     return most;
 }
+struct Named {
+    QString layer, kind, name;
+    QPointF at; // meters
+    int height = 0;
+};
+
+// Names as points, each in the tile it lies in.
+MapData withNames(const QList<Named> &names)
+{
+    MapData data{panelView()};
+    for (const auto &name : names) {
+        const QPoint at(qFloor(name.at.x() / tileSide), qFloor(name.at.y() / tileSide));
+        auto point = feature(MapFeature::Point, name.layer, name.kind, {name.at}, at);
+        point.name = name.name;
+        point.height = name.height;
+        data.tiles.push_back(mapTile(at, {point}));
+    }
+    return data;
+}
+
+// About what Avenir Next takes.
+QSizeF measured(const QString &text, MapName::Kind kind)
+{
+    const bool place = kind == MapName::Place;
+    qsizetype longest = 0;
+    const auto lines = text.split(u'\n');
+    for (const auto &line : lines)
+        longest = qMax(longest, line.size());
+    return {longest * (place ? 10.5 : 6.5), lines.size() * (place ? 26. : 16.)};
+}
+
+// Where a name and its mark stand.
+QRectF areaOf(const MapName &name)
+{
+    const auto size = measured(name.height.isEmpty() ? name.text : name.text + u' ' + name.height, name.kind);
+    if (name.kind == MapName::Water)
+        return {name.at - QPointF(size.width(), size.height()) / 2, size};
+    if (name.kind == MapName::Place)
+        return {name.at + QPointF(name.left ? -14 - size.width() : 14, 2), size};
+    const double wide = size.width() + 13;
+    return {name.at + QPointF(name.left ? 4 - wide : -4, -size.height() / 2), QSizeF(wide, size.height())};
+}
+
+// Says what touches another name, the dot, the photo, the side text or the ends of the map.
+QString touching(const std::vector<MapName> &names, const MapView &view = panelView())
+{
+    const QRectF map(47, 20, view.size.width() - 47 - 64, view.size.height() - 40);
+    QList<std::pair<QString, QRectF>> taken{{"dot", QRectF(view.dot - QPointF(9, 9), QSizeF(18, 18))}};
+    for (const auto &name : names) {
+        if (name.text.isEmpty())
+            continue;
+        const auto area = areaOf(name);
+        if (!map.contains(area))
+            return name.text + " leaves the map";
+        for (const auto &[other, there] : taken) {
+            if (there.intersects(area))
+                return name.text + " touches " + other;
+        }
+        taken.append({name.text, area});
+    }
+    return {};
+}
+
+QStringList texts(const std::vector<MapName> &names)
+{
+    QStringList texts;
+    for (const auto &name : names)
+        texts += name.height.isEmpty() ? name.text : name.text + u' ' + name.height;
+    return texts;
+}
+
+const MapName *find(const std::vector<MapName> &names, const QString &text)
+{
+    const auto found = std::find_if(names.begin(), names.end(), [&](const MapName &name) { return name.text == text; });
+    return found == names.end() ? nullptr : &*found;
+}
 } // namespace
 
 class MapTest : public QObject
@@ -377,12 +454,14 @@ private slots:
         QTest::newRow("Quiraing") << QPointF(-6.2905, 57.6282) << "Highland, Scotland" << "";
         QTest::newRow("San Francisco") << QPointF(-122.4075, 37.788) << "California, United States" << "";
         QTest::newRow("Dhaka") << QPointF(90.41, 23.81) << "Dhaka, Bangladesh" << "";
-        QTest::newRow("harbor of Reine") << QPointF(13.0906, 67.9324) << "Nordland, Norway" << "";
+        QTest::newRow("harbor of Reine") << QPointF(13.0906, 67.9324) << "Nordland, Norway" << "Norwegian Sea";
         QTest::newRow("off the Golden Gate") << QPointF(-122.6, 37.75) << "" << "Pacific Ocean";
+        QTest::newRow("beach of Cox's Bazar") << QPointF(91.95, 21.41) << "Chattogram, Bangladesh" << "Bay of Bengal";
+        QTest::newRow("San Francisco Bay") << QPointF(-122.37, 37.79) << "California, United States" << "San Francisco Bay";
         // Natural Earth gives these only the country they belong to, not a unit of it.
         QTest::newRow("Amsterdam") << QPointF(4.9041, 52.3676) << "North Holland, Netherlands" << "";
         QTest::newRow("Seville") << QPointF(-5.9845, 37.3891) << "Seville, Spain" << "";
-        QTest::newRow("name said once") << QPointF(7.42, 43.735) << "Monaco" << "";
+        QTest::newRow("name said once") << QPointF(7.42, 43.735) << "Monaco" << "Mediterranean Sea";
     }
 
     void regionAt()
@@ -1581,6 +1660,318 @@ private slots:
         const auto took = timer.elapsed();
         qInfo("%lld ms", took);
         QVERIFY(took < 1500);
+    }
+
+    void placeName_data()
+    {
+        QTest::addColumn<QList<Named>>("names");
+        QTest::addColumn<QString>("sea");
+        QTest::addColumn<QString>("expected");
+        // Real names and distances.
+        QTest::newRow("Skye") << QList<Named>{{"poi", "attraction", "Quiraing Vista", {61, -9}},
+            {"place", "hamlet", "Sartle", {1935, 43}}, {"place", "village", "Flodigarry", {2328, -3713}},
+            {"mountain_peak", "cliff", "The Shark Fin", {20, -10}}, {"mountain_peak", "peak", "Cleat", {733, 977}, 336}}
+            << "" << "Quiraing Vista";
+        QTest::newRow("Braies") << QList<Named>{{"water_name", "lake", "Pragser Wildsee", {34, -47}},
+            {"poi", "attraction", u"Großer Apostel"_s, {516, -186}}, {"place", "hamlet", "Oberhaus", {938, -1977}}}
+            << "" << "Pragser Wildsee";
+        QTest::newRow("Yosemite") << QList<Named>{{"place", "hamlet", "Yosemite Lodge", {-513, -251}},
+            {"place", "village", "Yosemite Village", {538, -688}}, {"poi", "attraction", "Lower Yosemite Fall View", {-286, -423}}}
+            << "" << "Yosemite Village";
+        QTest::newRow("San Francisco") << QList<Named>{{"place", "city", "San Francisco", {-2, 7}},
+            {"place", "neighbourhood", "Union Square", {30, 54}}, {"place", "quarter", "Tenderloin", {-571, 418}},
+            {"water_name", "lake", "San Francisco Fountain", {37, -98}}} << "" << "Union Square";
+        QTest::newRow("Oia") << QList<Named>{{"place", "village", "Oia", {38, -46}},
+            {"poi", "attraction", "Blue Dome", {7, 5}}, {"place", "hamlet", "Armenioi", {49, 13}}} << "" << "Oia";
+        QTest::newRow("Reine") << QList<Named>{{"poi", "attraction", "Hanna Mathilde", {-37, -81}},
+            {"place", "village", "Reine", {-10, 115}}} << "" << "Reine";
+        QTest::newRow("Gornergrat") << QList<Named>{{"mountain_peak", "peak", "Gornergrat", {22, 29}, 3135},
+            {"poi", "attraction", "Golden Spot", {-225, -20}}, {"place", "hamlet", "Bord", {-1342, -3115}}}
+            << "" << "Gornergrat";
+        QTest::newRow("Uluru") << QList<Named>{{"mountain_peak", "peak", "Uluru", {2, -16}, 863},
+            {"place", "village", "Mutitjulu", {3196, 456}}} << "" << "Uluru";
+        QTest::newRow("open sea") << QList<Named>{} << "Inner Seas" << "Inner Seas";
+        QTest::newRow("nothing") << QList<Named>{{"place", "hamlet", "Sartle", {20, 0}},
+            {"poi", "restaurant", u"Café"_s, {5, 5}}, {"place", "town", "Far", {1400, 800}}} << "" << "";
+        QTest::newRow("only a city") << QList<Named>{{"place", "city", "Venice", {100, 0}}} << "" << "Venice";
+        QTest::newRow("name of spaces") << QList<Named>{{"place", "town", " \n\t", {1, 0}},
+            {"place", "town", u" Old\n Town\u202e "_s, {9, 0}}} << "" << "Old Town";
+    }
+
+    void placeName()
+    {
+        QFETCH(QList<Named>, names);
+        QFETCH(QString, sea);
+        QFETCH(QString, expected);
+        const auto chosen = chooseNames(withNames(names), panelView(), sea, measured);
+        QVERIFY(!chosen.empty());
+        QCOMPARE(chosen.front().text, expected);
+        QCOMPARE(chosen.front().kind, MapName::Place);
+        QCOMPARE(chosen.front().at, panelView().dot);
+        QCOMPARE(touching(chosen), QString());
+    }
+
+    void parkAroundThePhoto()
+    {
+        auto park = feature(MapFeature::Area, "park", "national_park", circle({}, 3000));
+        park.name = "Yosemite National Park";
+        MapData data{panelView()};
+        data.tiles = {mapTile({0, 0}, {park})};
+        QCOMPARE(chooseNames(data, data.view, "Sea", measured).front().text.simplified(), "Yosemite National Park");
+        // The photo lies in a hole of it.
+        data.tiles[0].features[0].parts.push_back(feature(MapFeature::Area, "", "", circle({}, 900)).parts[0]);
+        QCOMPARE(chooseNames(data, data.view, "Sea", measured).front().text, "Sea");
+    }
+
+    void namesAround()
+    {
+        // Each comes in two tiles, as at their borders.
+        QList<Named> names{{"poi", "attraction", "Quiraing Vista", {61, -9}},
+            {"poi", "viewpoint", "Best view point", {-1500, 0}}, {"place", "hamlet", "Sartle", {1935, 43}},
+            {"place", "village", "Flodigarry", {1900, -3200}}, {"place", "village", "Kilmaluag", {-900, -3800}},
+            {"place", "village", "Staffin", {2400, -900}}, {"place", "village", "Uig", {-3000, 2000}},
+            {"mountain_peak", "peak", "Cleat", {733, 977}, 336}, {"mountain_peak", "peak", "Meall na Suiramach", {500, -1500}, 543},
+            {"mountain_peak", "peak", "Bioda Buidhe", {41, 1900}, 466}, {"mountain_peak", "peak", "No height", {-2000, -900}}};
+        QLocale::setDefault(QLocale(QLocale::English, QLocale::Germany));
+        const auto reset = qScopeGuard([] { QLocale::setDefault(QLocale::c()); });
+        const auto chosen = chooseNames(withNames(names + names), panelView(), {}, measured);
+        QCOMPARE(texts(chosen), QStringList({"Quiraing Vista", "Staffin", "Uig", "Flodigarry",
+                                             "Meall na Suiramach 543 m", "Bioda Buidhe 466 m"}));
+        QCOMPARE(touching(chosen), QString());
+        QCOMPARE(chosen[4].at, panelView().dot + QPointF(500, -1500) / 24);
+
+        // In a town its districts, but not the city and the villages around it.
+        names = {{"place", "city", "San Francisco", {1000, 1000}}, {"place", "quarter", "Chinatown", {99, -701}},
+                 {"place", "neighbourhood", "Union Square", {30, 54}}, {"place", "village", "Village", {-900, 900}}};
+        QCOMPARE(texts(chooseNames(withNames(names), panelView(11), {}, measured)),
+                 QStringList({"Union Square", "Chinatown"}));
+    }
+
+    void peakHeights_data()
+    {
+        QTest::addColumn<QLocale>("locale");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("Germany") << QLocale(QLocale::German, QLocale::Germany) << "3.135 m";
+        QTest::newRow("United States") << QLocale(QLocale::English, QLocale::UnitedStates) << "10,285 ft";
+        QTest::newRow("Scotland") << QLocale(QLocale::English, QLocale::UnitedKingdom) << "3,135 m";
+    }
+
+    void peakHeights()
+    {
+        QFETCH(QLocale, locale);
+        QFETCH(QString, expected);
+        QLocale::setDefault(locale);
+        const auto reset = qScopeGuard([] { QLocale::setDefault(QLocale::c()); });
+        const auto chosen = chooseNames(withNames({{"mountain_peak", "peak", "Gornergrat", {1000, -1000}, 3135}}),
+                                        panelView(), {}, measured);
+        QCOMPARE(chosen.size(), 2u);
+        QCOMPARE(chosen[1].height, expected);
+    }
+
+    void namesKeepApart()
+    {
+        const auto check = [](const QList<Named> &names, size_t atLeast) {
+            const auto chosen = chooseNames(withNames(names), panelView(), {}, measured);
+            QCOMPARE(touching(chosen), QString());
+            QVERIFY2(chosen.size() >= atLeast, qPrintable(texts(chosen).join(u'|')));
+        };
+        // In one spot, which has room for one.
+        QList<Named> crowd;
+        for (int i = 0; i < 200; ++i) {
+            crowd += {i % 2 ? "place" : "mountain_peak", i % 2 ? "village" : "peak", u"Name %1"_s.arg(i), {500, -2000}, i};
+        }
+        check(crowd, 2);
+        const QString sixty = "Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch-un";
+        for (const QString &name : {u"ইসলামপুর শাখারি বাজার"_s, u"إسطنبول القديمة على البحر"_s, sixty})
+            check({{"place", "village", name, {10, 10}}, {"place", "village", name, {900, -1500}},
+                   {"place", "village", u"কক্সবাজার"_s, {-1200, 1500}}, {"mountain_peak", "peak", u"جبل"_s, {1400, 2000}, 900}}, 3);
+        // At the photo's place and at each end of the map.
+        for (const QPointF &at : {QPointF(0, 0), QPointF(-3600, 0), QPointF(4400, 0), QPointF(0, -4700), QPointF(0, 4400)})
+            check({{"mountain_peak", "peak", "Meall na Suiramach", at, 543}, {"poi", "attraction", "Quiraing", {5, 5}}}, 1);
+    }
+
+    void leftOfItsPoint()
+    {
+        const auto chosen = chooseNames(withNames({{"place", "village", "Flodigarry", {3600, -2400}},
+                                                   {"place", "village", "Uig", {-2400, -2400}}}), panelView(), {}, measured);
+        QVERIFY(find(chosen, "Flodigarry") && find(chosen, "Flodigarry")->left);
+        QVERIFY(find(chosen, "Uig") && !find(chosen, "Uig")->left);
+    }
+
+    void longPlaceName_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("fits") << "Mather Point" << "Mather Point";
+        QTest::newRow("two lines") << "Mather Point Amphitheatre" << "Mather Point\nAmphitheatre";
+        QTest::newRow("no spaces") << u"東京都新宿区西新宿二丁目八番一号東京"_s << u"東京都新宿区西新宿\n二丁目八番一号東京"_s;
+        QTest::newRow("too long") << "Shore of the Lake of the Woods and the Hills of the North"
+                                  << u"Shore of the\nLake of the Woo…"_s;
+    }
+
+    void longPlaceName()
+    {
+        QFETCH(QString, name);
+        QFETCH(QString, expected);
+        const auto chosen = chooseNames(withNames({{"poi", "attraction", name, {1, 1}}}), panelView(), {}, measured);
+        QCOMPARE(chosen.front().text, expected);
+        QCOMPARE(touching(chosen), QString());
+    }
+
+    void ponds()
+    {
+        QList<Named> names;
+        std::vector<MapFeature> water;
+        for (int i = 0; i < 20; ++i) {
+            const QPointF at(600 + i % 5 * 600, 500 + i / 5 * 700);
+            names += {"water_name", "lake", "Pond", at};
+            water.push_back(feature(MapFeature::Area, "water", "lake", circle(at, 7 * 24)));
+        }
+        auto data = withNames(names);
+        data.tiles.push_back(mapTile({0, 0}, water));
+        QCOMPARE(texts(chooseNames(data, panelView(), {}, measured)), QStringList{""});
+        // One that is large enough has its name.
+        data.tiles.push_back(mapTile({0, 0}, {feature(MapFeature::Area, "water", "lake", circle({1800, 1200}, 9 * 24))}));
+        const auto chosen = chooseNames(data, panelView(), {}, measured);
+        QCOMPARE(texts(chosen), QStringList({"", "Pond"}));
+        QVERIFY(QLineF(chosen[1].at, panelView().dot + QPointF(1800, 1200) / 24).length() < 3);
+    }
+
+    void namesOnWater()
+    {
+        // The sea in the east with a road over it, and the middle of a bay near the shore.
+        auto data = withNames({{"water_name", "bay", "Staffin Bay", {1500, -2000}}});
+        for (const QPoint &at : {QPoint(0, -1), QPoint(0, 0)}) {
+            data.tiles.push_back(mapTile(at, {
+                feature(MapFeature::Area, "water", "ocean", QPolygonF(QRectF(1200, at.y() * tileSide, 2800, tileSide)), at),
+                feature(MapFeature::Line, "transportation", "primary", {{1200, -2200}, {4000, -2200}}, at)}));
+        }
+        auto view = panelView();
+        view.place = {91.5, 21}; // in the Bay of Bengal
+        const auto chosen = chooseNames(data, view, "Bay of Bengal", measured);
+        // At the place, so not once more on the water.
+        QCOMPARE(texts(chosen), QStringList({"Bay of Bengal", "Staffin Bay"}));
+        const auto area = areaOf(chosen[1]);
+        const double shore = panelView().dot.x() + 1200 / 24., road = panelView().dot.y() - 2200 / 24.;
+        QVERIFY(area.left() > shore && (area.top() > road || area.bottom() < road));
+
+        // The photo has a name of its own: now the sea's stands on the water.
+        data.tiles.push_back(withNames({{"place", "village", "Reine", {1, 1}}}).tiles[0]);
+        const auto both = chooseNames(data, view, "Bay of Bengal", measured);
+        QCOMPARE(texts(both), QStringList({"Reine", "Bay of Bengal", "Staffin Bay"}));
+        QVERIFY(areaOf(both[1]).left() > shore);
+        QCOMPARE(touching(both), QString());
+    }
+
+    void seaOffTheCoast()
+    {
+        // The photo stands on land, so the sea is looked up where its name stands.
+        MapData data{{{91.97, 21.4272}, {450, 410}, {200, 224}, 24}};
+        data.tiles = {mapTile({-1, 0}, {feature(MapFeature::Area, "water", "ocean",
+                                                QPolygonF(QRectF(-4000, 0, 3000, 4000)), {-1, 0})})};
+        QCOMPARE(texts(chooseNames(data, data.view, {}, measured)), QStringList({"", "Bay of Bengal"}));
+        // Closer, the table has only land there, but the sea a little further out.
+        data.view.metersPerPoint = 11 / 1.6;
+        data.tiles = {mapTile({-1, 0}, {feature(MapFeature::Area, "water", "ocean",
+                                                QPolygonF(QRectF(-4000, 0, 3800, 4000)), {-1, 0})})};
+        QCOMPARE(texts(chooseNames(data, data.view, {}, measured)), QStringList({"", "Bay of Bengal"}));
+        // Near another sea than the photo's.
+        data.view = {{13.0890, 67.9335}, {450, 410}, {200, 224}, 24};
+        data.tiles = {mapTile({0, 0}, {feature(MapFeature::Area, "water", "ocean", QPolygonF(QRectF(0, 0, 4000, 4000)))})};
+        QCOMPARE(texts(chooseNames(data, data.view, "Norwegian Sea", measured)), QStringList({"Norwegian Sea", "Vestfjorden"}));
+        // A lake near the coast is no sea.
+        data.tiles[0].features[0].kind = "lake";
+        QCOMPARE(texts(chooseNames(data, data.view, {}, measured)), QStringList{""});
+        data.tiles[0].features[0].kind = "ocean";
+        data.view.place = {12.0854, 46.6943};
+        QCOMPARE(texts(chooseNames(data, data.view, {}, measured)), QStringList{""});
+    }
+
+    void riverNames()
+    {
+        auto river = feature(MapFeature::Line, "waterway", "river", {{-3000, 1500}, {3000, 1500}});
+        river.name = "Buriganga River";
+        auto stream = feature(MapFeature::Line, "waterway", "stream", {{-3000, -1500}, {3000, -1500}});
+        stream.name = "Pipe Creek";
+        auto stub = feature(MapFeature::Line, "waterway", "canal", {{0, 2500}, {1500, 2500}});
+        stub.name = "Outlet";
+        MapData data{panelView()};
+        // Wide only in the east.
+        data.tiles = {mapTile({0, 0}, {river, stream, stub, feature(MapFeature::Area, "water", "river",
+                                                               QPolygonF(QRectF(500, 1100, 3000, 800)))})};
+        const auto chosen = chooseNames(data, panelView(), {}, measured);
+        QCOMPARE(texts(chosen), QStringList({"", "Buriganga River"}));
+        QVERIFY(areaOf(chosen[1]).left() > 200 + 500 / 24. && qAbs(chosen[1].at.y() - 224 - 1500 / 24.) < 1);
+    }
+
+    void scale()
+    {
+        QCOMPARE(metersPerPoint(withNames({}), false), 24.);
+        QCOMPARE(metersPerPoint(withNames({}), true), 15.);
+        for (const QString kind : {"city", "town", "suburb", "quarter", "neighbourhood"}) {
+            QCOMPARE(metersPerPoint(withNames({{"place", kind, "Near", {1000, 1100}}}), false), 11.);
+            QCOMPARE(metersPerPoint(withNames({{"place", kind, "Far", {1100, 1100}}}), false), 24.);
+        }
+        QCOMPARE(metersPerPoint(withNames({{"place", "city", "Near", {0, 0}}}), true), 11 / 1.6);
+        for (const QString kind : {"village", "hamlet"})
+            QCOMPARE(metersPerPoint(withNames({{"place", kind, "Near", {0, 0}}}), false), 24.);
+    }
+
+    void tooManyNames_data()
+    {
+        QTest::addColumn<QString>("layer");
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<int>("letters");
+        QTest::addColumn<int>("points");
+        QTest::newRow("villages") << "place" << "village" << 10 << 1;
+        QTest::newRow("peaks") << "mountain_peak" << "peak" << 10 << 1;
+        QTest::newRow("lakes") << "water_name" << "lake" << 10 << 1;
+        QTest::newRow("rivers") << "waterway" << "river" << 10 << 20;
+        QTest::newRow("long names") << "place" << "village" << 1000 << 1;
+    }
+
+    void tooManyNames()
+    {
+        QFETCH(QString, layer);
+        QFETCH(QString, kind);
+        QFETCH(int, letters);
+        QFETCH(int, points);
+        QRandomGenerator random(7);
+        std::vector<MapFeature> made{feature(MapFeature::Area, "water", "lake", QPolygonF(QRectF(0, 0, 4000, 2000)))};
+        for (int i = 0; i < 100'000; ++i) {
+            MapFeature one{points > 1 ? MapFeature::Line : MapFeature::Point, layer, kind,
+                           QString::number(i).rightJustified(letters, u'x'), i % 5000, {QPolygonF()}};
+            while (one.parts[0].size() < points)
+                one.parts[0] += QPointF(random.generateDouble(), random.generateDouble());
+            made.push_back(std::move(one));
+        }
+        MapData data{panelView()};
+        data.tiles = {{{13, 0, 0}, {-5200, -5200, 10400, 10400}, std::move(made)}};
+        int asked = 0;
+        QElapsedTimer timer;
+        timer.start();
+        const auto chosen = chooseNames(data, data.view, {}, [&](const QString &text, MapName::Kind of) {
+            ++asked;
+            return measured(text, of);
+        });
+        const auto took = timer.elapsed();
+        qInfo("%lld ms, %d measured", took, asked);
+        QCOMPARE(touching(chosen), QString());
+        QVERIFY(took < 1000);
+        QVERIFY(asked < 1000);
+    }
+
+    void wrongPlaces()
+    {
+        auto data = withNames({{"place", "village", "Nowhere", {}}, {"mountain_peak", "peak", "Far", {}, 9}});
+        data.tiles[0].features[0].parts = {{{qQNaN(), 0}}};
+        data.tiles[1].features[0].parts = {{{1e300, 0}}};
+        data.tiles.push_back(mapTile({0, 0}, {{MapFeature::Point, "place", "village", "Empty"},
+                                              {MapFeature::Point, "place", "village", "No point", 0, {{}}}}));
+        QCOMPARE(texts(chooseNames(data, panelView(), {}, measured)), QStringList{""});
+        for (const QSizeF &size : {QSizeF(), QSizeF(5, 5), QSizeF(1e9, 1e9)})
+            QCOMPARE(chooseNames(data, {{}, size, {2, 2}, 24}, "Sea", measured).size(), 1u);
+        QCOMPARE(chooseNames(data, {{}, {450, 410}, {200, 224}, 0}, "Sea", measured).size(), 1u);
     }
 };
 

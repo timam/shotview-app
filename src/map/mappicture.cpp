@@ -44,6 +44,18 @@ struct Budget {
     }
 };
 
+// Ten times the panel on a large display; more would only fill the memory. The app stays above 6 m.
+bool canDraw(QSizeF pixels, const MapView &view)
+{
+    return pixels.width() >= 1 && pixels.height() >= 1 && pixels.width() * pixels.height() <= 40'000'000
+        && view.metersPerPoint >= 1 && view.metersPerPoint < 1e5;
+}
+
+bool isWater(const MapFeature &feature)
+{
+    return feature.layer == u"water" && feature.kind != u"swimming_pool";
+}
+
 // How much of a pixel a line covers whose middle is this far away.
 float covered(float distance, float width)
 {
@@ -287,9 +299,7 @@ std::vector<float> landLines(const MapData &data, const MapView &view, const Can
     const int width = canvas.width, height = canvas.height;
     const float scale = canvas.scale;
     std::vector<float> lines(size_t(width) * height);
-    const auto water = depthIn(data, view, canvas, budget, [](const MapFeature &feature) {
-        return feature.layer == u"water" && feature.kind != u"swimming_pool";
-    });
+    const auto water = depthIn(data, view, canvas, budget, isWater);
     const auto ice = depthIn(data, view, canvas, budget,
                              [](const MapFeature &feature) { return feature.layer == u"landcover"; });
     const auto isLand = [&](size_t pixel) { return water.empty() || water[pixel] <= .5f; };
@@ -377,8 +387,8 @@ Stroke strokeFor(const MapFeature &feature, bool city)
     return city ? Stroke{} : Stroke{.5, .3};
 }
 
-void addRoads(std::vector<float> &lines, const MapData &data, const MapView &view, const Canvas &canvas,
-              Budget &budget)
+void addLines(std::vector<float> &lines, const MapData &data, const MapView &view, const Canvas &canvas,
+              Budget &budget, const std::function<bool(const MapFeature &)> &wanted)
 {
     const bool city = isCity(view);
     const double pixelsPerPoint = canvas.width / view.size.width();
@@ -388,7 +398,7 @@ void addRoads(std::vector<float> &lines, const MapData &data, const MapView &vie
             continue;
         for (const auto &feature : tile.features) {
             const auto stroke = strokeFor(feature, city);
-            if (stroke.width <= 0)
+            if (stroke.width <= 0 || !wanted(feature))
                 continue;
             visit(tile, feature, view, canvas, [&](Drawn &road) {
                 if (budget.allows(1 + road.points.size() * .5 + road.length * stroke.width * pixelsPerPoint * .04))
@@ -422,9 +432,7 @@ void addRoads(std::vector<float> &lines, const MapData &data, const MapView &vie
 QImage drawMap(const MapData &data, const MapView &view, qreal pixelRatio)
 {
     const QSizeF size = view.size * pixelRatio;
-    // Ten times the panel on a large display; more would only fill the memory. The app stays above 6 m.
-    if (!(size.width() >= 1 && size.height() >= 1 && size.width() * size.height() <= 40'000'000
-          && view.metersPerPoint >= 1 && view.metersPerPoint < 1e5))
+    if (!canDraw(size, view))
         return {};
     QImage picture(size.toSize(), QImage::Format_ARGB32_Premultiplied);
     if (picture.isNull())
@@ -436,10 +444,9 @@ QImage drawMap(const MapData &data, const MapView &view, qreal pixelRatio)
                         float(closer * pixelRatio / 2)};
     Budget budget;
     auto lines = landLines(data, view, canvas, budget);
-    addRoads(lines, data, view, canvas, budget);
+    addLines(lines, data, view, canvas, budget, [](const MapFeature &) { return true; });
 
-    // Lower pictures fade over less, so that something stays between.
-    const double top = std::min(130., view.size.height() / 3), bottom = std::min(90., view.size.height() / 4);
+    const auto [top, bottom] = fadeOf(view);
     for (int y = 0; y < canvas.height; ++y) {
         const double down = (y + .5) / pixelRatio;
         const double high = std::min(down / top, 1.) * std::clamp((view.size.height() - down) / bottom, 0., 1.);
@@ -452,4 +459,28 @@ QImage drawMap(const MapData &data, const MapView &view, qreal pixelRatio)
         }
     }
     return picture;
+}
+
+MapFade fadeOf(const MapView &view)
+{
+    // Lower pictures fade over less, so that something stays between.
+    return {std::min(130., view.size.height() / 3), std::min(90., view.size.height() / 4)};
+}
+
+MapGround groundOf(const MapData &data, const MapView &view)
+{
+    if (!canDraw(view.size, view))
+        return {};
+    const QSize size = view.size.toSize();
+    const Canvas canvas{size.width(), size.height(), view.metersPerPoint, view.dot, 1};
+    Budget budget;
+    MapGround ground{canvas.width, canvas.height, depthIn(data, view, canvas, budget, isWater),
+                     depthIn(data, view, canvas, budget, [](const MapFeature &feature) {
+                         return feature.layer == u"water" && feature.kind == u"ocean";
+                     }), {}};
+    for (auto *part : {&ground.water, &ground.sea, &ground.roads})
+        part->resize(size_t(canvas.width) * canvas.height);
+    addLines(ground.roads, data, view, canvas, budget,
+             [](const MapFeature &feature) { return feature.layer != u"waterway"; });
+    return ground;
 }

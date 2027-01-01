@@ -6,7 +6,8 @@
 Region regionIn(const QByteArray &table, QPointF place)
 {
     // The magic, the counts of land and sea names and the length of the names, then the names one per
-    // line, then each row from south to north: its count of runs, and each run's cells and name.
+    // line, those of coasts last as land, tab and sea, then each row from south to north: its count of
+    // runs, and each run's cells and name.
     constexpr int header = 12, rows = 9000, columns = 18000;
     const double x = place.x(), y = place.y();
     // Written so that NaN fails too.
@@ -44,9 +45,11 @@ Region regionIn(const QByteArray &table, QPointF place)
         at += 4 * runs;
     }
     const auto names = table.mid(header, length).split('\n');
-    if (at != table.size() || names.size() != lands + seas || found < 1 || found > names.size())
+    if (at != table.size() || names.size() < lands + seas || found < 1 || found > names.size())
         return {};
     const auto name = QString::fromUtf8(names[found - 1]);
+    if (found > lands + seas)
+        return {name.section(u'\t', 0, 0), name.section(u'\t', 1)};
     return found <= lands ? Region{name, {}} : Region{{}, name};
 }
 

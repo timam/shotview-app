@@ -14,7 +14,7 @@ from array import array
 
 STEP = 0.02
 ROWS, COLUMNS = 9000, 18000
-COAST = 3  # cells, 0.06 degrees: this close to land, a place is on land.
+COAST = 3  # cells, 0.06 degrees: this close to land, a place is on land, and at its sea too.
 
 
 def land_name(p):
@@ -75,8 +75,7 @@ def main(provinces, seas, out):
     land_ids, sea_ids = {}, {}
     land = layer(provinces, land_name, land_ids, 0)
     sea = layer(seas, sea_name, sea_ids, len(land_ids))
-    names = "\n".join([*land_ids, *sea_ids]).encode()
-    parts = [struct.pack("<4sHHI", b"RGN1", len(land_ids), len(sea_ids), len(names)), names]
+    names, coasts, parts = [*land_ids, *sea_ids], {}, []
     empty = array("H", [0]) * COLUMNS
     for row in range(ROWS):
         cells = empty[:]
@@ -89,21 +88,29 @@ def main(provinces, seas, out):
 
         for run in sea[row]:
             paint(*run)
+        water = cells[:]
         # The land around, farthest first, so that the nearest shows.
         for dy in sorted(range(-COAST, COAST + 1), key=abs, reverse=True):
             if 0 <= row + dy < ROWS:
                 reach = math.isqrt(COAST * COAST - dy * dy)
                 for first, end, number in land[row + dy]:
                     paint(first - reach, end + reach, number)
-        for run in land[row]:
-            paint(*run)
+        for first, end, number in land[row]:
+            paint(first, end, number)
+            water[first:end] = empty[first:end]
         runs = []
         for edge in sorted(edges - {COLUMNS}):
-            if not runs or cells[edge] != runs[-1][1]:
-                runs.append((edge, cells[edge]))
+            number = cells[edge]
+            if 0 < number <= len(land_ids) and water[edge]:
+                coast = f"{names[number - 1]}\t{names[water[edge] - 1]}"
+                number = coasts.setdefault(coast, len(names) + len(coasts) + 1)
+            if not runs or number != runs[-1][1]:
+                runs.append((edge, number))
         parts.append(struct.pack("<H", len(runs)))
         for (start, number), (end, _) in zip(runs, [*runs[1:], (COLUMNS, 0)]):
             parts.append(struct.pack("<HH", end - start, number))
+    lines = "\n".join([*names, *coasts]).encode()
+    parts[:0] = [struct.pack("<4sHHI", b"RGN1", len(land_ids), len(sea_ids), len(lines)), lines]
     with open(out, "wb") as file:
         file.write(b"".join(parts))
 
