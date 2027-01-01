@@ -17,6 +17,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QtEndian>
 #include <QtTest>
 
@@ -185,7 +186,11 @@ public:
                     requests += asked.first(end);
                     const auto path = requests.last().split(' ').at(1);
                     const auto given = answer ? answer(path) : std::nullopt;
-                    socket->write(given ? *given : good(path));
+                    const auto bytes = given ? *given : good(path);
+                    if (path == "/planet" && addressDelay > 0ms)
+                        QTimer::singleShot(addressDelay, socket, [socket, bytes] { socket->write(bytes); });
+                    else
+                        socket->write(bytes);
                     if (closes)
                         socket->disconnectFromHost();
                 }
@@ -217,6 +222,7 @@ public:
     // Nothing uses the usual answer, and an empty one never comes.
     std::function<std::optional<QByteArray>(const QByteArray &path)> answer;
     bool closes = false;
+    std::chrono::milliseconds addressDelay = 0ms;
     QString version = "week1";
     QList<QByteArray> requests;
 };
@@ -1081,6 +1087,35 @@ private slots:
         QVERIFY(app.fetch());
         QCOMPARE(server.requests.size(), 1);
         QVERIFY(!app.data().tiles.empty() && !app.data().land.empty());
+    }
+
+    void newAddressFromASlowServer()
+    {
+        QTemporaryDir folder;
+        TileServer server;
+        QVERIFY(Fetcher(server, folder).fetch());
+        QFile file(folder.filePath("address"));
+        QVERIFY(file.open(QFile::ReadWrite));
+        QVERIFY(file.setFileTime(QDateTime::currentDateTime().addDays(-31), QFile::FileModificationTime));
+        file.close();
+        // The old version is gone, and the new address takes longer than a fifth of the limit.
+        server.version = "week2";
+        server.answer = [](const QByteArray &path) {
+            return path.startsWith("/week1/") ? std::optional("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"_ba)
+                                              : std::nullopt;
+        };
+        server.addressDelay = 700ms;
+        server.requests.clear();
+        Fetcher app(server, folder, 2s);
+        QVERIFY(app.fetch({12.0854, 46.6943}));
+        QCOMPARE(server.count("/planet"), 2);
+        QCOMPARE(server.count("/week2/"), app.data().tiles.size());
+        // The new address is remembered.
+        QElapsedTimer timer;
+        timer.start();
+        QVERIFY(app.fetch({7.7847, 45.9836}));
+        QVERIFY(timer.elapsed() < 400);
+        QCOMPARE(server.count("/planet"), 2);
     }
 
     void writesNothingBeforeTheFirstFetch()

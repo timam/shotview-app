@@ -304,9 +304,16 @@ private:
             else
                 load();
         });
-        // So a silent server leaves time for that: 2 of the 10 s.
-        if (!address.isEmpty())
-            QTimer::singleShot(deadline.intervalAsDuration() / 5, reply, &QNetworkReply::abort);
+        // So a silent server leaves time for that: 2 of the 10 s. If the old address turns out to be
+        // gone, the rest of the time is for asking again.
+        if (!address.isEmpty()) {
+            QTimer::singleShot(deadline.intervalAsDuration() / 5, reply, [this, reply] {
+                if (!replies.contains(reply))
+                    return;
+                asked = false;
+                reply->abort();
+            });
+        }
     }
 
     void load()
