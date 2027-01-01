@@ -679,7 +679,8 @@ ApplicationWindow {
             readonly property bool sized: view.source.width > 0
             function leave() {
                 lay.stop();
-                colors.cross = !pace.running && !window.session.reducedMotion;
+                details.calm = !pace.running;
+                colors.cross = details.calm && !window.session.reducedMotion;
                 last.holding = window.infoShown && !pace.running && !window.session.reducedMotion && width > 0;
                 pace.restart();
                 laid = last.holding ? 0 : 1;
@@ -1507,12 +1508,17 @@ ApplicationWindow {
             objectName: "photoInfo"
             shown: window.infoShown
             details: window.session.details
+            camera: window.session.camera
+            place: window.session.place
+            tone: window.infoShown ? window.session.thumbnail.replace("thumbnails/", "thumbnails/frame-") : ""
             animate: !window.session.reducedMotion
-            compact: window.infoBelow || window.height < 620
-            maxHeight: window.infoBelow ? stage.height * .45 : stage.height - 2 * (view.dockHeight + 10)
-            width: window.infoBelow ? Math.min(stage.width - 48, 560) : Math.min(360, stage.width * (window.narrow ? .45 : .36))
-            x: window.infoBelow ? (stage.width - width) / 2 : stage.width - view.sideMargin - width
-            y: window.infoBelow ? stage.height - view.dockHeight - 10 - height : (stage.height - height) / 2
+            compact: window.height < 860
+            below: window.infoBelow
+            header: window.nativeMenus || below ? 0 : view.headerHeight
+            width: below ? Math.min(stage.width - 48, 560) : Math.min(360, stage.width * (window.narrow ? .45 : .36))
+            height: below ? Math.min(340, stage.height * .45) : stage.height
+            x: below ? (stage.width - width) / 2 : stage.width - view.sideMargin - width
+            y: below ? stage.height - view.dockHeight - 10 - height : 0
             onClosed: {
                 window.info = false;
                 stage.forceActiveFocus();

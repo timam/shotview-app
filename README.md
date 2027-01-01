@@ -129,7 +129,7 @@ The bottom row shows the thumbnails in the center, with previous and next at the
 
 On Mac, the dashed place beside Share opens the photo in another app. The first app you pick opens it and becomes your usual app; its own icon, in white, takes that place, and a click or **E** opens the next photo there. For another app, point at the icon and click the arrow, or press **⇧E**, then type or pick a name. That is for this time only; click the dot beside a name to make it the usual app. **OTHER APP** finds one that isn’t listed. RAW photos get their own usual app if yours can’t open them. The other app works on your original file, so ShotView first asks about a rotation you haven’t saved. When you come back, the photo shows your edits.
 
-Press **+** or **−** to zoom in steps. Press **I** for photo information. The photo makes room for its date, size and camera settings, which follow it as you browse; a small window shows them below it. The filmstrip moves with the photo and stays centered under it. Press **I** or Esc to close them.
+Press **+** or **−** to zoom in steps. Press **I** for photo information. The photo makes room for a drawing of its camera, the lens and settings, where it was taken, its date, size and name, which follow it as you browse; a small window shows them below it. Its values can be selected and copied. The filmstrip moves with the photo and stays centered under it. Press **I** or Esc to close them.
 
 Find rotation and photo information in the **Photo** menu on macOS or **More options** on Windows.
 

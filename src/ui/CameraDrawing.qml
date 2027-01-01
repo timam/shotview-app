@@ -65,8 +65,9 @@ Item {
         preferredRendererType: Shape.CurveRenderer
         transformOrigin: Item.TopLeft
         scale: Math.min(root.width / box.width, root.height / box.height)
-        x: (root.width - box.width * scale) / 2 - box.x * scale
-        y: (root.height - box.height * scale) / 2 - box.y * scale
+        // At the left edge, as the lines and words below it. The large one stands on the words.
+        x: -box.x * scale
+        y: (root.height - box.height * scale) / (root.large ? 1 : 2) - box.y * scale
 
         Line {
             thickness: 2

@@ -2,6 +2,7 @@
 #include "core/viewport.h"
 #include "imaging/cameras.h"
 #include "platform/desktop.h"
+#include "rawfixture.h"
 #ifdef Q_OS_MACOS
 #include "platform/macos/defaultviewer.h"
 #include "platform/macos/openin.h"
@@ -183,6 +184,73 @@ class EndToEndTest : public QObject
         session->openUrl(QUrl::fromLocalFile(path));
         QTRY_VERIFY(!session->busy() && !session->imageSource().isEmpty());
         QTRY_VERIFY(window->findChild<QQuickItem *>("mainPhoto")->isVisible());
+    }
+
+    // Opens a photo with its details, in a window of this size, and lets the test choose what they say.
+    QQuickItem *openInfo(const QString &path, QSize size)
+    {
+        open(path);
+        desktop.reset(); // Lets the window take a size of its own.
+        window->setGeometry({{}, size});
+        QTest::keyClick(window, Qt::Key_I);
+        auto *info = window->findChild<QQuickItem *>("photoInfo");
+        if (!info || !QTest::qWaitFor([&] { return info->opacity() == 1 && window->size() == size; }))
+            return nullptr;
+        QTest::qWait(300); // Calm browsing, not a rush.
+        return info;
+    }
+
+    static void tell(QQuickItem *info, const QString &details, const QVariantMap &camera = {}, QPointF place = {},
+                     const QString &region = {})
+    {
+        info->setProperty("camera", camera);
+        info->setProperty("place", place);
+        info->setProperty("region", region);
+        info->setProperty("details", details);
+    }
+
+    static QVariantMap camera(const QString &maker, const QString &name, const QString &drawing = {})
+    {
+        const auto art = Imaging::cameraArt(drawing);
+        return {{"maker", maker}, {"name", name}, {"bounds", art.bounds},
+                {"lines", drawing.isEmpty() ? QStringList() : QStringList(art.lines.begin(), art.lines.end())}};
+    }
+
+    static QString said(QQuickItem *info, const char *name, const char *part = nullptr)
+    {
+        auto *item = visualItem(info, name);
+        if (item && part)
+            item = visualItem(item, part);
+        return item ? item->property("words").toString() : QString();
+    }
+
+    // Where the letters of the first line stand.
+    static double letters(QQuickItem *info, const char *name, const char *part = nullptr)
+    {
+        auto *item = visualItem(info, name);
+        if (item && part)
+            item = visualItem(item, part);
+        return item ? item->mapToItem(info, QPointF(0, item->baselineOffset())).y() : -1;
+    }
+
+    // Everything with letters, where the letters are.
+    static QList<QPair<QString, QRectF>> texts(QQuickItem *info, QQuickItem *parent)
+    {
+        QList<QPair<QString, QRectF>> found;
+        for (auto *child : parent->childItems()) {
+            if (!child->isVisible())
+                continue;
+            const auto words = child->property("words").toString();
+            if (!words.isEmpty()) {
+                const auto size = child->property("font").value<QFont>().pixelSize();
+                const QRectF box(0, child->baselineOffset() - .7 * size, child->property("contentWidth").toReal(),
+                                 child->property("contentHeight").toReal() - child->baselineOffset() + .7 * size
+                                     - .25 * size);
+                found.append({words, child->mapRectToItem(info, box)});
+            }
+            found += texts(info, child);
+        }
+        return found;
     }
 
 private slots:
@@ -2641,10 +2709,11 @@ private slots:
         QTRY_VERIFY(qAbs(strip() - line) <= 1);
         // The photo's right edge stays clear of its details.
         QVERIFY(view->center().x() + view->source().width() * view->scale() / 2 < info->x());
-        QTRY_COMPARE(name->property("text").toString(), "1.jpg");
+        QCOMPARE(info->height(), 800.);
+        QTRY_COMPARE(name->property("words").toString(), "1");
         // The details follow the photo.
         QTest::keyClick(window, Qt::Key_Right);
-        QTRY_COMPARE(name->property("text").toString(), "2.jpg");
+        QTRY_COMPARE(name->property("words").toString(), "2");
         QVERIFY(window->property("infoShown").toBool());
         // Browsing moves nothing off the line. A tall photo is laid on the wide one from the right.
         const auto *photo = window->findChild<QQuickItem *>("mainPhoto");
@@ -2676,7 +2745,7 @@ private slots:
         QTest::keyClick(window, Qt::Key_Left);
         QTRY_VERIFY(last->isVisible() && photo->width() > 0);
         QVERIFY(center() < beside.x());
-        QTRY_COMPARE(name->property("text").toString(), "2.jpg");
+        QTRY_COMPARE(name->property("words").toString(), "2");
         // A click on them doesn't close the viewer, as one on the backdrop does.
         QSignalSpy close(session.get(), &ViewerSession::closeRequested);
         QTest::mouseClick(window, Qt::LeftButton, {}, info->mapToScene({40, info->height() - 4}).toPoint());
@@ -2791,45 +2860,345 @@ private slots:
         QVERIFY(source(soft).isEmpty());
     }
 
+    void infoStates_data()
+    {
+        QTest::addColumn<QString>("details");
+        QTest::addColumn<QVariantMap>("camera");
+        QTest::addColumn<QPointF>("place");
+        QTest::addColumn<QString>("drawing"); // Which of the two shows.
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QRectF>("map");
+        QTest::addColumn<int>("rule"); // 0 for none.
+        QTest::addColumn<int>("dot");
+        const QString file = "\nPixels  8192 × 4884\nSize  42.6 MB", taken = "\nTaken  14 Sep 2025, 18:42",
+                      canon = "\nMaker  Canon\nCamera  Canon EOS R5\nLens  RF24-105mm F4 L IS USM",
+                      phone = "\nCamera  iPhone 16 Pro\nLens  Telephoto 15.66mm f/2.8",
+                      settings = "\nShutter  1/320 s\nAperture  F5.6\nISO  100", gps = "\nGPS  57.6282 N, 6.2905 W";
+        const auto r5 = camera("Canon", "EOS R5", "canon/eos-r5"), iphone = camera({}, "iPhone 16 Pro");
+        const QPointF skye(-6.2905, 57.6282);
+        const QRectF below(0, 410, 360, 410), whole(0, 104, 360, 716);
+        QTest::newRow("camera and place") << taken + file + canon + settings + gps << r5 << skye << "infoDrawing"
+                                          << "Canon\nEOS R5" << below << 296 << 634;
+        QTest::newRow("camera") << taken + file + canon + settings << r5 << QPointF() << "infoLargeDrawing"
+                                << "Canon EOS R5" << QRectF() << 642 << 0;
+        QTest::newRow("phone and place") << taken + file + phone + settings + gps << iphone << skye << ""
+                                         << "iPhone\n16 Pro" << below << 296 << 634;
+        QTest::newRow("phone") << taken + file + phone + settings << iphone << QPointF() << ""
+                               << "iPhone\n16 Pro" << QRectF() << 502 << 0;
+        QTest::newRow("place") << taken + file + gps << QVariantMap() << skye << "" << "" << whole << 0 << 490;
+        QTest::newRow("neither") << taken + file << QVariantMap() << QPointF() << "" << "" << QRectF() << 502 << 0;
+    }
+
+    void infoStates()
+    {
+        QFETCH(QString, details);
+        QFETCH(QVariantMap, camera);
+        QFETCH(QPointF, place);
+        QFETCH(QString, drawing);
+        QFETCH(QString, name);
+        QFETCH(QRectF, map);
+        QFETCH(int, rule);
+        QFETCH(int, dot);
+        auto *info = openInfo(QStringLiteral(SAMPLE_DIR "/IMG_2843.jpg"), {1440, 980});
+        QVERIFY(info);
+        const QString region = place.isNull() ? "" : "Highland, Scotland";
+        tell(info, "IMG_2841.jpg" + details, camera, place, region);
+        QTRY_COMPARE(said(info, "infoName"), "IMG_2841");
+        QCOMPARE(info->property("mapArea").toRectF(), map);
+        QCOMPARE(QRectF(info->position(), info->size()), QRectF(1037, 0, 360, 980));
+        for (const auto *each : {"infoDrawing", "infoLargeDrawing"})
+            QCOMPARE(visualItem(visualItem(info, each), "cameraDrawn") != nullptr, drawing == each);
+        QCOMPARE(said(info, "infoCamera"), name);
+        const bool bare = camera.isEmpty() && place.isNull(), settings = !camera.isEmpty();
+        // The close button's cross is 16 high.
+        QCOMPARE(visualItem(info, "infoClose")->mapToItem(info, QPointF(0, 18)).y(), 86.);
+        auto *line = visualItem(info, "infoRule");
+        QCOMPARE(line ? qRound(line->mapToItem(info, QPointF()).y()) : 0, rule);
+        // The capitals of the 10 px labels are 7 high, and 24 from the line.
+        if (rule) {
+            QCOMPARE(letters(info, bare ? "infoPIXELS" : "infoSHUTTER", "label") - 7 - rule, 24.);
+            QCOMPARE(letters(info, bare ? "infoPIXELS" : "infoSHUTTER", "figure") - rule, 70.);
+        }
+        QCOMPARE(visualItem(info, "infoSHUTTER") != nullptr, settings);
+        auto *point = visualItem(info, "infoDot");
+        QCOMPARE(point ? point->mapToItem(info, QPointF(9, 9)) : QPointF(), dot ? QPointF(153, dot) : QPointF());
+        auto *foot = visualItem(info, "infoFootRule");
+        QCOMPARE(foot != nullptr, !bare);
+        if (foot) {
+            QCOMPARE(foot->mapToItem(info, QPointF()).y(), 980. - 83);
+            QCOMPARE(said(info, "infoTAKEN", "label"), "14 SEP 2025");
+            QCOMPARE(said(info, "infoTAKEN", "figure"), "18:42");
+            auto *file = visualItem(info, "infoFile");
+            QCOMPARE(said(file, "infoPIXELS", "figure"), QString::fromUtf8("8192 × 4884"));
+            QCOMPARE(said(file, "infoSIZE", "label"), "JPG");
+            QVERIFY(qAbs(letters(info, "infoTAKEN", "label") - 9 - (980 - 141)) <= 1);
+            QCOMPARE(letters(info, "infoTAKEN", "figure"), 980. - 83 - 24);
+            // The capitals of the name are 25.5 high.
+            QCOMPARE(letters(info, "infoName"), 980. - 83 + 24 + 26);
+            int x = 0;
+            for (const auto *each : {"infoTAKEN", "infoPIXELS", "infoSIZE"}) {
+                QCOMPARE(visualItem(file, each)->mapToItem(info, QPointF()).x(), x);
+                x += 120;
+            }
+        } else {
+            QCOMPARE(said(info, "infoDate"), "14 Sep 2025, 18:42");
+            QCOMPARE(visualItem(info, "infoSIZE")->mapToItem(info, QPointF()).x(), 240.);
+        }
+        if (settings) {
+            QCOMPARE(said(info, "infoSHUTTER", "figure"), "1/320");
+            QCOMPARE(said(info, "infoAPERTURE", "figure"), "f/5.6");
+        }
+        // Region and coordinates stand on the right end of the lines, as high as the letters around them.
+        auto *gps = visualItem(info, "infoGPS"), *land = visualItem(info, "infoRegion");
+        QCOMPARE(gps != nullptr, !place.isNull());
+        if (gps) {
+            QCOMPARE(said(info, "infoRegion"), "HIGHLAND, SCOTLAND");
+            const auto start = land->mapToItem(info, {0, land->baselineOffset()}),
+                       end = gps->mapToItem(info, {gps->width() - 1.5, gps->baselineOffset()});
+            QCOMPARE(start.toPoint(), QPoint(360, 873));
+            QCOMPARE(end.toPoint(), QPoint(360, settings ? 320 : 118));
+        }
+        if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
+            const auto picture = QString("info-%1%2.png").arg(QTest::currentDataTag());
+            QTest::qWait(900);
+            QVERIFY(window->grabWindow().save(picture.arg("").replace(' ', '-')));
+            if (gps) { // Until the region is known.
+                info->setProperty("region", "");
+                QTest::qWait(300);
+                QVERIFY(window->grabWindow().save(picture.arg(" without region").replace(' ', '-')));
+            }
+        }
+    }
+
+    void infoSmall_data()
+    {
+        QTest::addColumn<QSize>("size");
+        for (const auto size : {QSize(1080, 700), QSize(600, 800), QSize(1080, 500), QSize(440, 800), QSize(900, 620)})
+            QTest::addRow("%d x %d", size.width(), size.height()) << size;
+    }
+
+    void infoSmall()
+    {
+        QFETCH(QSize, size);
+        auto *info = openInfo(QStringLiteral(SAMPLE_DIR "/IMG_2841.jpg"), size);
+        QVERIFY(info);
+        const auto r5 = camera("Canon", "EOS R5", "canon/eos-r5"), iphone = camera({}, "iPhone 16 Pro");
+        const QPointF skye(-6.2905, 57.6282);
+        const QString file = "\nTaken  14 Sep 2025, 18:42\nPixels  8192 × 4884\nSize  42.6 MB",
+                      known = file + "\nCamera  Canon EOS R5\nLens  RF24-105mm F4 L IS USM"
+                                     "\nShutter  1/320 s\nAperture  F5.6\nISO  100";
+        const QString gps = "\nGPS  57.6282 N, 6.2905 W";
+        struct State {
+            const char *name;
+            QString details;
+            QVariantMap camera;
+            QPointF place;
+        };
+        const QString wild = QString(200, 'W') + ".jpeg" + "\nTaken  14 Sep 2025, 18:42\nPixels  14204 × 10652\nSize  142.6 MB"
+                             + "\nLens  " + QString(300, 'W')
+                             + "\nShutter  1/16000 s\nAperture  F22\nISO  102400" + gps;
+        for (const auto &state : {State{"camera-and-place", "IMG_2841.jpg" + known + gps, r5, skye},
+                                  State{"phone-and-place", "IMG_2841.jpg" + known + gps, iphone, skye},
+                                  State{"place", "IMG_2841.jpg" + file + gps, {}, skye},
+                                  State{"camera", "IMG_2841.jpg" + known, r5, {}},
+                                  State{"phone", "IMG_2841.jpg" + known, iphone, {}},
+                                  State{"neither", "IMG_2841.jpg" + file, {}, {}},
+                                  State{"wild", wild, camera("Olympus", "OM-D E-M1 Mark III", "canon/eos-r5"), skye},
+                                  State{"wild-words", wild, camera("Olympus", "OM-D E-M1 Mark III"), {}}}) {
+            tell(info, state.details, state.camera, state.place, state.place.isNull() ? "" : "Highland, Scotland");
+            QTest::qWait(250);
+            QVERIFY(!window->grabWindow().isNull());
+            auto *page = visualItem(info, "infoPage");
+            const bool scrolls = page->height() > info->height();
+            const auto map = info->property("mapArea").toRectF();
+            if (state.place.isNull())
+                QVERIFY2(map.isEmpty(), state.name);
+            else if (size == QSize(1080, 700) || size == QSize(600, 800))
+                QVERIFY2(map.width() >= 200 && map.height() >= 160, state.name);
+            else if (size.height() == 500 && scrolls)
+                QVERIFY2(map.isEmpty(), state.name);
+            // Region and coordinates need their length, also where the window is lower than they are.
+            QCOMPARE(scrolls, size.height() == 500 && !state.place.isNull() && !QByteArray(state.name).startsWith("place"));
+            const auto all = texts(page, page);
+            QVERIFY(all.size() > 4);
+            const QRectF room(-3, 0, page->width() + 6, page->height());
+            for (qsizetype i = 0; i < all.size(); ++i) {
+                QVERIFY2(room.contains(all[i].second), qPrintable(state.name + (" " + all[i].first)));
+                for (qsizetype j = 0; j < i; ++j)
+                    QVERIFY2(!all[i].second.adjusted(1, 1, -1, -1).intersects(all[j].second),
+                             qPrintable(state.name + (" " + all[i].first) + " | " + all[j].first));
+            }
+            if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
+                QTest::qWait(700);
+                QVERIFY(window->grabWindow().save(
+                    QString("info-%1x%2-%3.png").arg(size.width()).arg(size.height()).arg(state.name)));
+            }
+        }
+    }
+
+    void infoLeavesOut()
+    {
+        auto *info = openInfo(QStringLiteral(SAMPLE_DIR "/IMG_2841.jpg"), {1440, 980});
+        QVERIFY(info);
+        const auto x = [&](const char *name) { return visualItem(info, name)->mapToItem(info, QPointF()).x(); };
+        // A missing value leaves no gap. Without the camera's date, the row starts with the pixels.
+        tell(info, "scan\nModified  1 Jan 2027, 10:00\nPixels  40 × 30\nSize  1,2 kB\nCamera  Pixel 8\nAperture  F2.8\nISO  50",
+             camera("Google", "Pixel 8"));
+        QTRY_COMPARE(said(info, "infoName"), "scan");
+        QVERIFY(!visualItem(info, "infoTAKEN") && !visualItem(info, "infoSHUTTER") && !visualItem(info, "infoLENS"));
+        QCOMPARE(x("infoPIXELS"), 0.);
+        QCOMPARE(x("infoAPERTURE"), 0.);
+        QCOMPARE(x("infoISO"), 120.);
+        // No extension, no format.
+        QCOMPARE(said(info, "infoSIZE", "label"), "SIZE");
+        QCOMPARE(said(info, "infoCamera"), "Google\nPixel 8");
+        // Where only the file is known, the date says when it was changed.
+        tell(info, "scan.png\nModified  1 Jan 2027, 10:00\nPixels  40 × 30\nSize  1.2 kB");
+        QTRY_COMPARE(said(info, "infoDate"), "Modified 1 Jan 2027, 10:00");
+        QCOMPARE(said(info, "infoSIZE", "label"), "PNG");
+        // Settings without a camera's name still show.
+        tell(info, "scan.png\nPixels  40 × 30\nISO  50\nGPS  1.0000 N, 1.0000 E", {}, {1, 1});
+        QTRY_COMPARE(said(info, "infoISO", "figure"), "50");
+        QVERIFY(!visualItem(info, "infoRule"));
+        QCOMPARE(letters(info, "infoISO", "label") - 7, 118.);
+        // Names are cut only below 18 px, and read whole. Nothing in them is taken for a style.
+        const QString name = QString::fromUtf8("<b>夏&amp; עברית</b>") + QString(90, 'm');
+        tell(info, name + ".heic\nPixels  40 × 30", camera("Google", "Pixel 8"));
+        QTRY_VERIFY(said(info, "infoName").startsWith(QString::fromUtf8("<b>夏&amp;")));
+        auto *shown = visualItem(info, "infoName");
+        QCOMPARE(shown->property("font").value<QFont>().pixelSize(), 18);
+        QVERIFY(shown->property("words").toString().endsWith(QChar(0x2026)) && shown->width() <= 363);
+        QCOMPARE(QAccessible::queryAccessibleInterface(shown)->text(QAccessible::Name), name + ".heic");
+    }
+
+    void infoReadsInOrder()
+    {
+        const auto cleanup = qScopeGuard([] { QGuiApplication::clipboard()->clear(); });
+        auto *info = openInfo(QStringLiteral(SAMPLE_DIR "/IMG_2841.jpg"), {1440, 980});
+        QVERIFY(info);
+        tell(info, "IMG_2841.jpg\nTaken  14 Sep 2025, 18:42\nPixels  8192 × 4884\nSize  42.6 MB\nLens  RF24-105mm"
+                   "\nShutter  1/320 s\nAperture  F5.6\nISO  100\nGPS  57.6282 N, 6.2905 W",
+             camera("Canon", "EOS R5", "canon/eos-r5"), {-6.2905, 57.6282}, "Highland, Scotland");
+        QTRY_COMPARE(said(info, "infoCamera"), "Canon\nEOS R5");
+        QTest::qWait(250); // Brightening sets the text anew.
+        visualItem(info, "infoClose")->forceActiveFocus(Qt::TabFocusReason);
+        QStringList read;
+        for (int i = 0; i < 10; ++i) {
+            QTest::keyClick(window, Qt::Key_Tab);
+            auto *at = window->activeFocusItem();
+            QVERIFY(at && info->isAncestorOf(at));
+            QVERIFY2(!at->property("selectedText").toString().isEmpty(), qPrintable(at->objectName() + read.join('|')));
+            read << QAccessible::queryAccessibleInterface(at)->text(QAccessible::Name);
+        }
+        QCOMPARE(read, QStringList({"Canon EOS R5", "LENS RF24-105mm", "SHUTTER 1/320", "APERTURE f/5.6", "ISO 100",
+                                    "Place Highland, Scotland 57.6282 N, 6.2905 W", "14 SEP 2025 18:42",
+                                    QString::fromUtf8("PIXELS 8192 × 4884"), "JPG 42.6 MB", "IMG_2841.jpg"}));
+        // A value is copied as plain text, and browsing still works from it.
+        QTest::keySequence(window, QKeySequence::Copy);
+        QCOMPARE(QGuiApplication::clipboard()->text(), "IMG_2841");
+        QVERIFY(!QGuiApplication::clipboard()->mimeData()->html().contains("color"));
+        // Pointing selects too.
+        auto *iso = visualItem(visualItem(info, "infoISO"), "figure");
+        const auto at = [&](double x) { return iso->mapToScene({x, iso->height() / 2}).toPoint(); };
+        QTest::mousePress(window, Qt::LeftButton, {}, at(1));
+        QTest::mouseMove(window, at(iso->width() / 2));
+        QTest::mouseMove(window, at(iso->width() + 4));
+        QTest::mouseRelease(window, Qt::LeftButton, {}, at(iso->width() + 4));
+        QCOMPARE(iso->property("selectedText").toString(), "100");
+    }
+
     void photoInfoKeepsItsPlaces()
     {
+        auto *info = openInfo(QStringLiteral(SAMPLE_DIR "/IMG_2841.jpg"), {1440, 980});
+        QVERIFY(info);
+        info->setProperty("calm", true);
+        const auto r5 = camera("Canon", "EOS R5", "canon/eos-r5"), z9 = camera("Nikon", "Z9", "nikon/z9");
+        const QString gps = "\nGPS  57.6282 N, 6.2905 W";
+        tell(info, "IMG_2845.jpg\nTaken  14 Sep 2025, 18:42\nSize  42.6 MB\nISO  100" + gps, r5, {-6.2905, 57.6282});
+        QTRY_COMPARE(said(info, "infoName"), "IMG_2845");
+        auto *name = visualItem(info, "infoName");
+        const auto *iso = visualItem(visualItem(info, "infoISO"), "figure");
+        const auto light = [](const QQuickItem *item) { return item->property("light").toReal(); };
+        QVERIFY(light(name) < 1);
+        // The camera draws itself after calm browsing.
+        const auto *drawn = visualItem(visualItem(info, "infoDrawing"), "cameraDrawn");
+        QVERIFY(drawn && drawn->property("progress").toReal() < 1);
+        QTRY_COMPARE(light(name), 1.);
+        const auto places = [&] {
+            QList<QPointF> all;
+            for (const auto *each : {"infoISO", "infoTAKEN", "infoSIZE", "infoName", "infoGPS", "infoDot", "infoClose"})
+                all << visualItem(info, each)->mapToScene({});
+            return all;
+        };
+        const auto before = places();
+        QTest::qWait(250);
+        // Another camera in the same state moves nothing. Only the last digit of the name brightens.
+        tell(info, "IMG_2846.jpg\nTaken  14 Sep 2025, 18:42\nSize  42.6 MB\nISO  200" + gps, z9, {-6.2905, 57.6282});
+        QTRY_COMPARE(said(info, "infoName"), "IMG_2846");
+        QCOMPARE(name->property("fresh").value<QList<int>>(), QList<int>({7, 8}));
+        QVERIFY(light(name) < 1);
+        QCOMPARE(light(visualItem(visualItem(info, "infoTAKEN"), "figure")), 1.);
+        QCOMPARE(places(), before);
+        QTRY_COMPARE(light(name), 1.);
+        QCOMPARE(light(iso), 1.);
+        // Photos that rush past change the text less often and without movement. The last one stays.
+        info->setProperty("calm", false);
+        QTest::qWait(250);
+        tell(info, "a.jpg");
+        QTRY_COMPARE(said(info, "infoName"), "a");
+        QVERIFY(!visualItem(info, "infoISO"));
+        QCOMPARE(light(visualItem(info, "infoName")), 1.);
+        for (const auto next : {"b.jpg", "c.jpg"}) {
+            tell(info, next, r5);
+            QCoreApplication::processEvents();
+            QCOMPARE(said(info, "infoName"), "a");
+        }
+        QTRY_COMPARE(said(info, "infoName"), "c");
+        QCOMPARE(light(visualItem(info, "infoName")), 1.);
+        const auto *large = visualItem(visualItem(info, "infoLargeDrawing"), "cameraDrawn");
+        QVERIFY(large);
+        QCOMPARE(large->property("progress").toReal(), 1.);
+    }
+
+    void photoInfoFromFiles()
+    {
         QTemporaryDir folder;
-        QVERIFY(folder.isValid());
-        QVERIFY(replaceFile(folder.filePath("1.jpg"), first));
+        const GpsAngle north{{57, 1}, {37, 1}, {4152, 100}}, west{{6, 1}, {17, 1}, {258, 10}};
+        QVERIFY(replaceFile(folder.filePath("1.jpg"), exifJpeg(north, "N", west, "W", "NIKON CORPORATION", "NIKON D850")));
+        QVERIFY(replaceFile(folder.filePath("2.jpg"), exifJpeg(north, "N", west, "W", "Canon", "Canon EOS R5")));
+        QVERIFY(replaceFile(folder.filePath("3.jpg"), exifJpeg({}, "", {}, "", "Apple", "iPhone 16 Pro")));
+        QVERIFY(replaceFile(folder.filePath("4.jpg"), exifJpeg({}, "", {}, "", "Canon", "Canon EOS R5")));
+        desktop.reset(); // Lets the window take a size of its own.
+        window->setGeometry({{}, QSize(1440, 980)});
         open(folder.filePath("1.jpg"));
+        QTRY_COMPARE(session->count(), 4);
+        QTRY_VERIFY(session->details().contains("D850"));
+        QTest::qWait(100);
         QTest::keyClick(window, Qt::Key_I);
         auto *info = window->findChild<QQuickItem *>("photoInfo");
-        const auto *name = window->findChild<QQuickItem *>("infoName");
-        QVERIFY(info && name);
-        QTRY_COMPARE(name->property("text").toString(), "1.jpg");
-        QTest::qWait(250); // Calm browsing, not a rush.
-        info->setProperty("details", "IMG_2845.jpg\nTaken  Today\nCamera  R5\nISO  100");
-        QCOMPARE(name->property("text").toString(), "IMG_2845.jpg");
-        QTRY_VERIFY(visualItem(info, "infoISO"));
-        const auto *camera = visualItem(info, "infoCAMERA"), *iso = visualItem(info, "infoISO");
-        QVERIFY(camera && iso);
-        QTRY_COMPARE(iso->opacity(), 1.);
-        window->grabWindow();
-        const auto height = info->height();
-        const auto place = iso->mapToScene({});
-        QTest::qWait(250);
-        info->setProperty("details", "IMG_2846.jpg\nModified  Today\nISO  200");
-        // Only the last digit of the name brightens.
-        const auto *fresh = name->findChild<QQuickItem *>("fresh");
-        QVERIFY(fresh && fresh->width() > 0 && fresh->width() < 20 && fresh->x() > 60);
-        QTRY_VERIFY(!camera->isVisible());
-        QVERIFY(visualItem(info, "infoTAKEN"));
-        window->grabWindow();
-        QCOMPARE(info->height(), height);
-        QCOMPARE(iso->mapToScene({}), place);
-        // Photos that rush past change the text less often and without movement. The last one stays.
-        QTest::qWait(250);
-        for (const auto next : {"a.jpg", "b.jpg", "c.jpg"})
-            info->setProperty("details", next);
-        QCOMPARE(name->property("text").toString(), "a.jpg");
-        QTRY_COMPARE(name->property("text").toString(), "c.jpg");
-        QCOMPARE(fresh->opacity(), 0.);
-        QTRY_VERIFY(!iso->isVisible());
+        const auto drawn = [&](const char *name) {
+            const auto *item = visualItem(visualItem(info, name), "cameraDrawn");
+            return item ? item->property("progress").toReal() : -1;
+        };
+        QTRY_COMPARE(said(info, "infoCamera"), "Nikon\nD850");
+        QCOMPARE(said(info, "infoGPS"), "57.6282 N, 6.2905 W");
+        // Opening shows the camera at once. After calm browsing the next one draws itself.
+        QCOMPARE(drawn("infoDrawing"), 1.);
+        QTest::qWait(350);
+        QTest::keyClick(window, Qt::Key_Right);
+        QTRY_COMPARE(said(info, "infoCamera"), "Canon\nEOS R5");
+        QVERIFY(drawn("infoDrawing") < 1);
+        QTRY_COMPARE(drawn("infoDrawing"), 1.);
+        QTest::keyClick(window, Qt::Key_Right);
+        QTRY_COMPARE(said(info, "infoCamera"), "iPhone\n16 Pro");
+        QVERIFY(!visualItem(info, "infoGPS"));
+        // In a rush it is there at once, also where it is large.
+        QTest::qWait(350);
+        QTest::keyClick(window, Qt::Key_Left);
+        QTest::keyClick(window, Qt::Key_Right);
+        QTest::keyClick(window, Qt::Key_Right);
+        QTRY_COMPARE(said(info, "infoCamera"), "Canon EOS R5");
+        QCOMPARE(drawn("infoLargeDrawing"), 1.);
     }
 
     void copySaysCopied()

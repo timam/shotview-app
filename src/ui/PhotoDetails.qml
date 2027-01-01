@@ -1,76 +1,190 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls.Basic
 
-// What the file and the camera say about the open photo, beside it or below it.
+// What the camera and the file say about the open photo, beside it or below it. The camera comes first;
+// what the photo doesn't record leaves its room to the others.
 Item {
     id: info
 
     // The file name, then a label and its value on each line. Keeps the last photo's until the next are read.
     required property string details
+    // Maker and name, with the lines of its drawing if there is one.
+    required property var camera
+    // Longitude and latitude. Zero and zero without a place.
+    required property point place
+    property string region
+    // A picture with the photo's own color in its corner.
+    property string tone
     required property bool shown
     required property bool animate
+    // False in a rush: the next photo's details are there at once.
+    property bool calm: false
     required property bool compact
-    required property real maxHeight
-    readonly property string typeface: Qt.platform.os === "osx" ? "Avenir Next" : "Segoe UI"
-    // The details on screen. While photos rush past, they change at most every 90 ms and without movement.
-    property string lines
-    property bool rushed: false
-    readonly property bool moves: animate && shown && !rushed
+    required property bool below
+    // Room for the window's header, whose buttons stay free.
+    property int header: 0
+    readonly property bool moves: animate && calm && shown
+
+    // The details on screen. While photos rush past, they change at most every 90 ms.
+    property var seen: ({
+            lines: [""],
+            camera: {},
+            region: "",
+            located: false
+        })
+    readonly property string fileName: seen.lines[0]
+    readonly property string stem: fileName.replace(/(.)\.[^.]+$/, "$1")
     readonly property var values: {
         const found = {};
-        for (const line of lines.split("\n").slice(1)) {
+        for (const line of seen.lines.slice(1)) {
             const at = line.indexOf("  ");
             found[line.slice(0, at).toUpperCase()] = line.slice(at + 2);
         }
         return found;
     }
+    readonly property var figures: {
+        const found = {};
+        for (const name of ["SHUTTER", "APERTURE", "ISO", "PIXELS"])
+            if (values[name])
+                found[name] = {
+                    label: name,
+                    text: cut(values[name], 18)
+                };
+        if (values.SIZE)
+            found.SIZE = {
+                label: stem === fileName ? "SIZE" : cut(fileName.slice(stem.length + 1).toUpperCase(), 8),
+                text: values.SIZE
+            };
+        const comma = (values.TAKEN ?? "").lastIndexOf(", ");
+        if (comma > 0)
+            found.TAKEN = {
+                label: values.TAKEN.slice(0, comma).toUpperCase(),
+                text: values.TAKEN.slice(comma + 2)
+            };
+        return found;
+    }
+    // The camera's name in two parts, the thin one first: "Canon" and "EOS R5", "iPhone" and "16 Pro".
+    readonly property list<string> heading: {
+        const name = cut(seen.camera.name || values.CAMERA || "", 48);
+        const maker = cut(seen.camera.maker || values.MAKER || "", 32);
+        if (!name || maker)
+            return [name ? maker : "", name || maker];
+        const space = name.indexOf(" ");
+        return space < 0 ? ["", name] : [name.slice(0, space), name.slice(space + 1)];
+    }
+    readonly property string lens: cut(values.LENS ?? "", 120)
+    readonly property bool located: seen.located
+    readonly property bool drawn: (seen.camera.lines?.length ?? 0) > 0
+    readonly property bool titled: heading[1] !== "" || lens !== ""
+    readonly property bool measured: !!(figures.SHUTTER || figures.APERTURE || figures.ISO)
+    // Nothing but the place, whose map then takes the whole height.
+    readonly property bool lone: !titled && !measured
+    // Only the file is known, so its name stands on top and its size is large.
+    readonly property bool bare: lone && !located
+
+    // Without a place, the camera grows into its room, and words alone stand in the middle.
+    readonly property bool large: drawn && !located && !below && page.height >= 560
+    readonly property bool centered: !drawn && !located
+    readonly property int air: compact || below ? 18 : 24
+    readonly property real closeTop: below ? 0 : Math.max(compact ? 24 : 78, header ? header + 4 : 0)
+    // The line above the settings, with a place. Where neither camera nor lens stands above, the close button ends there.
+    readonly property real upperRule: !titled ? closeTop + 16 : compact ? 196 : 296
+    readonly property real rule: {
+        if (below)
+            return bare ? 160 : 148;
+        if (!located && (large || centered)) {
+            const middle = page.height / 2;
+            return Math.round(compact ? Math.min(middle + (large ? 130 : 12), page.height - 215) : middle + (large ? 152 : 12));
+        }
+        return upperRule;
+    }
+    readonly property real footFigures: below ? 274 : page.height - (compact ? 92 : 107)
+    readonly property real footRule: footFigures + air
+    readonly property real sideTop: below ? 32 : rule + air
+    // Where the map goes, and its point for the photo. Empty without a place or without room.
+    readonly property rect mapArea: {
+        if (!located || page.height > height && !below)
+            return Qt.rect(0, 0, 0, 0);
+        if (below) {
+            const left = lone ? 0 : 256;
+            return width - left < 200 ? Qt.rect(0, 0, 0, 0) : Qt.rect(left, 0, width - left, 230);
+        }
+        const top = rule + (lone ? 10 : compact ? 90 : 114);
+        const bottom = page.height - (compact ? 149 : 160);
+        return bottom - top < 160 ? Qt.rect(0, 0, 0, 0) : Qt.rect(0, top, width, bottom - top);
+    }
+    readonly property point spot: {
+        if (below)
+            return Qt.point(width - 150, 98);
+        return Qt.point(Math.round(width * .425), Math.round(!compact && lone ? page.height / 2 : mapArea.y + mapArea.height * (compact ? .5 : .5463)));
+    }
 
     signal closed
 
     function show() {
-        if (lines === details)
+        if (gap.running)
             return;
-        lines = details;
-        gap.restart();
+        seen = {
+            lines: details.split("\n"),
+            camera: camera ?? {},
+            region,
+            located: place.x !== 0 || place.y !== 0
+        };
+        gap.start();
+    }
+    function later() {
+        // All of a photo's details arrive together, but one property after another.
+        Qt.callLater(show);
     }
 
-    // Where the characters that differ start and end. Digits alone may differ inside a word;
-    // otherwise only whole words stay, on the side the text is aligned to.
-    function changed(was: string, now: string, alignedRight: bool): list<int> {
-        const most = Math.min(was.length, now.length);
-        let start = 0;
-        let kept = 0;
-        while (start < most && was[start] === now[start])
-            start++;
-        while (kept < most - start && was[was.length - 1 - kept] === now[now.length - 1 - kept])
-            kept++;
-        if (was.replace(/\d/g, "0") !== now.replace(/\d/g, "0")) {
-            while (start && (alignedRight || !" _".includes(now[start - 1])))
-                start--;
-            while (kept && (!alignedRight || now[now.length - kept] !== " "))
-                kept--;
-        }
-        return [start, now.length - kept];
+    // Files can hold names of any length.
+    function cut(text: string, most: int): string {
+        text = text.trim();
+        return text.length > most ? text.slice(0, most - 1) + "…" : text;
     }
 
-    onDetailsChanged: {
-        rushed = rush.running;
-        rush.restart();
-        if (!gap.running)
-            show();
+    // The size at which a line fits, between the given ones.
+    function fitting(metrics: FontMetrics, text: string, size: int, least: int, room: real): int {
+        return Math.max(least, Math.min(size, Math.floor(room * metrics.font.pixelSize / Math.max(1, metrics.advanceWidth(text)))));
     }
+
+    // The narrowest room in which the text takes no more lines, so that they are about as long as each other.
+    function balanced(text: string, room: real): real {
+        const words = text.split(" ").map(word => lensMetrics.advanceWidth(word));
+        const space = lensMetrics.advanceWidth(" ");
+        const lines = width => {
+            let count = 1;
+            let end = -space;
+            for (const word of words) {
+                if (end > 0 && end + space + word > width) {
+                    count++;
+                    end = -space;
+                }
+                end += space + word;
+            }
+            return count;
+        };
+        const most = lines(room);
+        const least = Math.max(...words);
+        let width = room;
+        while (width - 4 > least && lines(width - 4) === most)
+            width -= 4;
+        return width;
+    }
+
+    onDetailsChanged: later()
+    onCameraChanged: later()
+    onPlaceChanged: later()
+    onRegionChanged: later()
     Component.onCompleted: show()
-    Timer {
-        id: rush
-        interval: 200
-    }
     Timer {
         id: gap
         interval: 90
         onTriggered: info.show()
     }
-    height: Math.min(maxHeight, column.height)
+
     visible: opacity > 0
     enabled: shown
     opacity: shown ? 1 : 0
@@ -83,171 +197,362 @@ Item {
         }
     }
 
+    FontMetrics {
+        id: lensMetrics
+        font: lensText.font
+    }
+    FontMetrics {
+        id: strongMetrics
+        font.family: fileText.face
+        font.pixelSize: 100
+        font.weight: Font.DemiBold
+    }
+    FontMetrics {
+        id: thinMetrics
+        font.family: fileText.thinFace
+        font.pixelSize: 100
+        font.weight: Font.Light
+    }
+    // At most three lines.
+    TextMetrics {
+        id: shortLens
+        font: lensText.font
+        text: info.lens
+        elide: Text.ElideRight
+        elideWidth: lensText.room * 2.6
+    }
+    TextMetrics {
+        id: shortName
+        font: fileText.font
+        text: info.stem
+        elide: Text.ElideRight
+        elideWidth: page.width
+    }
+
     // A click beside the photo closes the viewer, but not one on its details.
     MouseArea {
         anchors.fill: parent
+        anchors.topMargin: info.header
     }
     Flickable {
+        id: scroll
         anchors.fill: parent
-        contentHeight: column.height
+        contentHeight: page.height
         interactive: contentHeight > height
         boundsBehavior: Flickable.StopAtBounds
-        clip: true
+        clip: interactive
 
-        Column {
-            id: column
-            width: parent.width
+        Item {
+            id: page
+            objectName: "infoPage"
+            width: scroll.width
+            // In a low window the region and the coordinates still need their length.
+            height: info.below ? 340 : Math.max(scroll.height, 409, info.located ? info.upperRule + info.air + side.least + 92 : 0)
+
+            PhotoButton {
+                objectName: "infoClose"
+                x: page.width - width + (info.below ? 2 : 10)
+                y: info.closeTop - 10
+                glyph: "close"
+                glyphSize: 16
+                hint: qsTr("Close")
+                onClicked: info.closed()
+            }
+
+            // One beside its name and one large, so that each draws itself when the other fades.
+            CameraDrawing {
+                id: drawing
+                objectName: "infoDrawing"
+                y: (info.below ? 72.5 : info.compact ? 117 : 195) - height / 2
+                width: Math.min(info.below ? 150 : info.compact ? 158 : 180, page.width * (info.compact ? .44 : .5))
+                height: info.below ? 125 : info.compact ? 130 : 150
+                art: info.large ? null : info.seen.camera
+                animate: info.moves
+            }
+            CameraDrawing {
+                objectName: "infoLargeDrawing"
+                y: info.rule - (info.compact ? 110 : 120) - height
+                width: page.width
+                height: Math.min(270, info.rule - (info.compact ? 172 : 222))
+                large: true
+                art: info.large ? info.seen.camera : null
+                animate: info.moves
+            }
 
             Item {
-                width: parent.width
-                height: info.compact ? 38 : 52
-                Text {
-                    objectName: "infoName"
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - 44
-                    text: info.lines.split("\n")[0]
-                    textFormat: Text.PlainText
-                    elide: Text.ElideMiddle
-                    color: "white"
-                    font.family: info.typeface
-                    font.pixelSize: info.compact ? 17 : 22
-                    font.weight: Font.DemiBold
-                    Fresh {
-                        now: parent.text
-                        face: parent.font
+                id: title
+                readonly property bool aside: info.drawn && !info.large
+                readonly property int textHeight: nameText.contentHeight + (lensText.words ? 6 + lensText.contentHeight : 0)
+                x: aside ? drawing.width + (info.below ? 18 : info.compact ? 24 : 30) : 0
+                y: {
+                    if (info.large)
+                        return info.rule - (info.compact ? 80 : 90);
+                    if (info.centered && (!info.below || info.bare))
+                        return info.rule - 22 - textHeight;
+                    return drawing.y + (drawing.height - textHeight) / 2;
+                }
+                width: {
+                    const room = (info.below && info.mapArea.width ? 318 : page.width - (info.below ? 32 : 0)) - x;
+                    return aside ? Math.min(room, 150) : room;
+                }
+
+                PhotoText {
+                    id: nameText
+                    readonly property string thin: "font-family:'" + thinFace + "';font-weight:300"
+                    readonly property int least: info.large ? 22 : 20
+                    objectName: info.bare ? "infoName" : "infoCamera"
+                    x: title.aside ? 0 : -2
+                    // The letters stand in the middle of a line's room.
+                    base: font.pixelSize + (spacing - font.pixelSize * 1.366) / 2
+                    width: title.width - x
+                    wrapMode: TextEdit.Wrap
+                    font.pixelSize: {
+                        if (title.aside)
+                            return info.compact || info.below ? 20 : 24;
+                        if (info.large)
+                            return info.fitting(strongMetrics, info.heading.join(" "), 28, least, title.width);
+                        const longest = info.bare ? info.stem : info.heading[info.heading[0].length > info.heading[1].length ? 0 : 1];
+                        const long = longest.length;
+                        const size = info.bare && long <= 20 ? 36 : long <= 13 ? 44 : long <= 16 ? 38 : long <= 26 ? 26 : 20;
+                        const part = info.below && !info.bare ? .72 : info.below || info.compact ? .84 : 1;
+                        return info.fitting(strongMetrics, longest, Math.round(size * part), least, title.width);
+                    }
+                    font.weight: info.drawn ? Font.DemiBold : Font.Medium
+                    font.letterSpacing: -.2
+                    spacing: Math.round(font.pixelSize * (info.drawn ? 1.22 : 1.12))
+                    moves: info.moves
+                    Accessible.name: info.bare ? info.fileName : words.replace("\n", " ")
+                    parts: info.bare ? [
+                        {
+                            text: info.cut(info.stem, 120),
+                            css: thin
+                        }
+                    ] : [
+                        {
+                            text: info.heading[0] + (info.heading[0] ? (info.large ? " " : "\n") : ""),
+                            css: thin
+                        },
+                        {
+                            text: info.heading[1]
+                        }
+                    ]
+                    HoverHandler {
+                        id: nameHover
+                    }
+                    WholeName {
+                        visible: info.bare && nameHover.hovered
                     }
                 }
-                PhotoButton {
-                    objectName: "infoClose"
-                    anchors.right: parent.right
-                    anchors.rightMargin: -10
-                    anchors.verticalCenter: parent.verticalCenter
-                    glyph: "close"
-                    glyphSize: 16
-                    hint: qsTr("Close")
-                    onClicked: info.closed()
+                PhotoText {
+                    id: lensText
+                    readonly property string said: !info.bare ? shortLens.elidedText : info.values.TAKEN ?? (info.values.MODIFIED ? qsTr("Modified %1").arg(info.values.MODIFIED) : "")
+                    readonly property real room: title.aside ? Math.min(title.width, info.compact || info.below ? 130 : 150) : title.width
+                    objectName: info.bare ? "infoDate" : "infoLENS"
+                    base: (nameText.words ? nameText.contentHeight + 6 : 0) + font.pixelSize + 1
+                    width: info.balanced(said, room) + 1
+                    wrapMode: TextEdit.Wrap
+                    font.pixelSize: info.compact || info.below ? 12 : 13
+                    font.weight: Font.Medium
+                    spacing: info.compact || info.below ? 17 : 20
+                    label: info.bare ? "" : "LENS"
+                    moves: info.moves
+                    parts: [
+                        {
+                            text: said,
+                            alpha: .82
+                        }
+                    ]
                 }
             }
-            // Every line keeps its place, also when a photo doesn't record it, so the others never move.
-            Repeater {
-                model: ["TAKEN", "PIXELS", "SIZE", "CAMERA", "LENS", "SHUTTER", "APERTURE", "ISO", "GPS"]
+
+            Rule {
+                objectName: "infoRule"
+                y: info.rule
+                visible: !info.below && (info.bare || (info.titled || info.centered) && info.measured)
+            }
+            PhotoFigures {
+                objectName: "infoSettings"
+                names: info.bare ? ["PIXELS", "SIZE"] : ["SHUTTER", "APERTURE", "ISO"]
+                values: info.figures
+                moves: info.moves
+                thin: true
+                size: info.below ? 28 : info.compact ? 30 : 36
+                smallSize: info.compact || info.below ? 17 : 20
+                smallAlpha: .88
+                letterSpacing: -.5
+                column: info.bare ? (info.below ? 200 : page.width * 2 / 3) : info.below ? 84 : page.width / 3
+                width: info.below && info.mapArea.width ? 250 : page.width - (info.located ? 20 : 0)
+                height: page.height
+                labelBase: info.rule + info.air + 7
+                figureBase: info.rule + (info.below ? 57 : info.compact ? 58 : 70)
+            }
+
+            // The photo's point. The map goes under it.
+            Item {
+                objectName: "infoDot"
+                visible: info.mapArea.width > 0
+                x: info.spot.x - 9
+                y: info.spot.y - 9
+                width: 18
+                height: 18
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 9
+                    color: "#99000000"
+                }
+                // Its corners end under the white ring.
                 Item {
-                    id: row
-                    required property string modelData
-                    required property int index
-                    readonly property string latest: info.values[modelData] ?? (index ? "" : info.values.MODIFIED ?? "")
-                    // A thin line stands above the file's lines, and above the camera's.
-                    readonly property bool first: index === 0 || index === 3
-                    readonly property int lead: !first ? 0 : (index ? (info.compact ? 7 : 16) : 0) + (info.compact ? 4 : 8)
-                    onLatestChanged: {
-                        if (latest)
-                            value.text = latest; // A missing value fades out with its last text.
+                    anchors.centerIn: parent
+                    width: 10
+                    height: 10
+                    clip: true
+                    Image {
+                        width: 30
+                        height: 30
+                        smooth: false
+                        asynchronous: true
+                        retainWhileLoading: true
+                        source: info.tone
                     }
-                    width: column.width
-                    height: lead + Math.max(info.compact ? 24 : 33, value.height + 6)
-                    Rectangle {
-                        visible: row.first && opacity > 0
-                        y: row.lead - (info.compact ? 4 : 8)
-                        width: parent.width
-                        height: 1
-                        color: "#40ffffff"
-                        opacity: !row.index || ["CAMERA", "LENS", "SHUTTER", "APERTURE", "ISO", "GPS"].some(name => name in info.values) ? 1 : 0
-                        Fade on opacity {}
-                    }
-                    Item {
-                        objectName: "info" + row.modelData
-                        anchors.fill: parent
-                        visible: opacity > 0
-                        opacity: row.latest ? 1 : 0
-                        Fade on opacity {}
-                        Text {
-                            id: label
-                            anchors.baseline: value.baseline
-                            text: !row.index && info.values.MODIFIED ? "MODIFIED" : row.modelData
-                            textFormat: Text.PlainText
-                            color: "#d9ffffff"
-                            font.family: info.typeface
-                            font.pixelSize: 11
-                            font.weight: Font.DemiBold
-                            font.letterSpacing: 1.4
-                            Fresh {
-                                now: label.text
-                                face: label.font
-                            }
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: 2
+                    radius: 7
+                    color: "transparent"
+                    border.width: 2
+                    border.color: "white"
+                }
+            }
+
+            // Region and coordinates, upwards along the right edge, as one text for screen readers.
+            Item {
+                id: side
+                readonly property real long: info.footFigures - info.sideTop
+                // The last letter's spacing stands outside.
+                readonly property real gpsLength: gpsText.implicitWidth - 1.5
+                readonly property real least: gpsLength + (regionText.words ? Math.min(regionText.implicitWidth, 220) + 48 : 0)
+                visible: info.located
+                x: page.width
+                y: info.footFigures
+                width: long
+                height: 1
+                rotation: -90
+                transformOrigin: Item.TopLeft
+
+                SideText {
+                    id: regionText
+                    objectName: "infoRegion"
+                    width: Math.min(implicitWidth, Math.max(0, side.long - side.gpsLength - 36))
+                    clip: implicitWidth > width
+                    parts: [
+                        {
+                            text: info.below ? "" : info.cut(info.seen.region, 60).toUpperCase(),
+                            alpha: .88
                         }
-                        TextEdit {
-                            id: value
-                            y: row.lead + ((info.compact ? 24 : 33) - font.pixelSize * 1.366) / 2
-                            anchors.right: parent.right
-                            width: parent.width - label.width - 20
-                            readOnly: true
-                            selectByMouse: true
-                            horizontalAlignment: TextEdit.AlignRight
-                            wrapMode: TextEdit.Wrap
-                            textFormat: TextEdit.PlainText
-                            color: "white"
-                            selectionColor: "#59ffffff"
-                            font.family: info.typeface
-                            font.pixelSize: info.compact ? 14 : 16
-                            font.weight: Font.Medium
-                            Accessible.name: label.text + " " + text
-                            Fresh {
-                                alignedRight: true
-                                now: value.text
-                                face: value.font
-                            }
+                    ]
+                }
+                Rectangle {
+                    objectName: "infoHairline"
+                    x: regionText.words ? regionText.width - 1.5 + 12 : 0
+                    y: -4
+                    width: Math.max(0, side.long - side.gpsLength - 12 - x)
+                    height: 1
+                    color: "#4dffffff"
+                }
+                SideText {
+                    id: gpsText
+                    objectName: "infoGPS"
+                    x: side.long - side.gpsLength
+                    activeFocusOnTab: true
+                    Accessible.ignored: false
+                    label: [qsTr("Place"), info.seen.region].join(" ").trim()
+                    parts: [
+                        {
+                            text: info.values.GPS ?? "",
+                            alpha: .88
                         }
+                    ]
+                }
+            }
+
+            PhotoFigures {
+                objectName: "infoFile"
+                visible: !info.bare
+                names: ["TAKEN", "PIXELS", "SIZE"]
+                values: info.bare ? {} : info.figures
+                moves: info.moves
+                size: 17
+                smallSize: 12
+                column: info.below ? Math.min(200, page.width * .3623) : page.width / 3
+                width: page.width - (info.located ? 20 : 0)
+                height: page.height
+                labelBase: info.footFigures - (info.compact ? 26 : 25)
+                figureBase: info.footFigures
+            }
+            Rule {
+                objectName: "infoFootRule"
+                y: info.footRule
+                visible: !info.bare
+            }
+            PhotoText {
+                id: fileText
+                // Too small for the thin typeface below 20.
+                readonly property int size: info.fitting(thinMetrics, info.stem, Math.min(info.compact || info.below ? 30 : 36, page.width / (Math.max(1, info.stem.length) * .62)), 18, page.width)
+                objectName: info.bare ? "" : "infoName"
+                visible: !info.bare && words !== ""
+                x: -2
+                // The capitals are .708 high.
+                base: info.footRule + info.air + Math.ceil(size * .708)
+                font.family: size < 20 ? face : thinFace
+                font.weight: size < 20 ? Font.Normal : Font.Light
+                font.letterSpacing: -.5
+                font.pixelSize: size
+                moves: info.moves
+                Accessible.name: info.fileName
+                parts: [
+                    {
+                        text: shortName.elidedText
                     }
+                ]
+                HoverHandler {
+                    id: fileHover
+                }
+                WholeName {
+                    visible: fileHover.hovered
                 }
             }
         }
     }
 
-    component Fade: Behavior {
-        enabled: info.moves
-        NumberAnimation {
-            duration: 200
-            easing.type: Easing.OutCubic
-        }
+    component Rule: Rectangle {
+        width: page.width
+        height: 1
+        color: "#33ffffff"
     }
 
-    // Lies over the characters that just changed and clears, so that they brighten to white.
-    component Fresh: Rectangle {
-        id: fresh
-        required property string now
-        required property font face
-        property bool alignedRight: false
-        property string was
-        objectName: "fresh"
-        height: parent.height
-        color: "#0d0e13" // The backdrop, which is solid behind the details.
-        opacity: 0
-        onNowChanged: {
-            const [start, end] = info.changed(was, now, alignedRight);
-            was = now;
-            light.stop();
-            opacity = 0;
-            if (!info.moves)
-                return;
-            // Text that wraps or is cut brightens whole.
-            const whole = metrics.advanceWidth(now) > parent.width;
-            const from = metrics.advanceWidth(now.slice(0, start));
-            width = whole ? parent.width : metrics.advanceWidth(now.slice(0, end)) - from;
-            x = whole ? 0 : from + (alignedRight ? parent.width - metrics.advanceWidth(now) : 0);
-            light.start();
+    component SideText: PhotoText {
+        caption: true
+        moves: info.moves
+    }
+
+    component WholeName: ToolTip {
+        y: -implicitHeight - 6
+        delay: 600
+        padding: 5
+        horizontalPadding: 9
+        background: Rectangle {
+            radius: 2
+            color: "#101012"
+            border.color: "#17ffffff"
         }
-        FontMetrics {
-            id: metrics
-            font: fresh.face
-        }
-        NumberAnimation {
-            id: light
-            target: fresh
-            property: "opacity"
-            from: .6
-            to: 0
-            duration: 200
-            easing.type: Easing.OutCubic
+        contentItem: Text {
+            text: info.fileName
+            textFormat: Text.PlainText
+            wrapMode: Text.WrapAnywhere
+            color: "#fafafa"
+            font.pixelSize: 12
+            font.weight: Font.Medium
         }
     }
 }
