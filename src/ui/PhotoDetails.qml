@@ -122,10 +122,20 @@ Item {
     }
 
     signal closed
+    // The value with the keyboard focus is gone.
+    signal focusLeft
+
+    function focused(): bool {
+        for (let item = Window.activeFocusItem; item; item = item.parent)
+            if (item === info)
+                return true;
+        return false;
+    }
 
     function show() {
         if (gap.running)
             return;
+        const had = focused();
         seen = {
             lines: details.split("\n"),
             camera: camera ?? {},
@@ -133,6 +143,8 @@ Item {
             located: place.x !== 0 || place.y !== 0
         };
         gap.start();
+        if (had && !focused())
+            focusLeft();
     }
     function later() {
         // All of a photo's details arrive together, but one property after another.
@@ -229,6 +241,27 @@ Item {
         elideWidth: page.width
     }
 
+    // How many lines the file's name takes as a title, and what of it fits. Each line can lose a letter at its end.
+    Text {
+        id: wholeName
+        visible: false
+        width: nameText.width
+        text: info.stem
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+        font.family: nameText.thinFace
+        font.pixelSize: nameText.font.pixelSize
+        font.weight: Font.Light
+        font.letterSpacing: nameText.font.letterSpacing
+    }
+    TextMetrics {
+        id: titleName
+        font: wholeName.font
+        text: info.stem
+        elide: Text.ElideRight
+        elideWidth: nameText.lines * (nameText.width - wholeName.font.pixelSize)
+    }
+
     // A click beside the photo closes the viewer, but not one on its details.
     MouseArea {
         anchors.fill: parent
@@ -237,6 +270,7 @@ Item {
     Flickable {
         id: scroll
         anchors.fill: parent
+        anchors.leftMargin: -2 // Names start 2 to the left and must not be clipped.
         contentHeight: page.height
         interactive: contentHeight > height
         boundsBehavior: Flickable.StopAtBounds
@@ -245,7 +279,8 @@ Item {
         Item {
             id: page
             objectName: "infoPage"
-            width: scroll.width
+            x: 2
+            width: scroll.width - 2
             // In a low window the region and the coordinates still need their length.
             height: info.below ? 340 : Math.max(scroll.height, 409, info.located ? info.upperRule + info.air + side.least + 92 : 0)
 
@@ -300,12 +335,15 @@ Item {
                     id: nameText
                     readonly property string thin: "font-family:'" + thinFace + "';font-weight:300"
                     readonly property int least: info.large ? 22 : 20
+                    // A file name has the room between the close button and its date.
+                    readonly property int lines: Math.max(1, Math.floor((info.rule - 22 - (lensText.words ? 6 + lensText.contentHeight : 0) - info.closeTop - 24) / spacing))
+                    readonly property bool crowded: info.bare && wholeName.lineCount > lines
                     objectName: info.bare ? "infoName" : "infoCamera"
                     x: title.aside ? 0 : -2
                     // The letters stand in the middle of a line's room.
                     base: font.pixelSize + (spacing - font.pixelSize * 1.366) / 2
                     width: title.width - x
-                    wrapMode: TextEdit.Wrap
+                    wrapMode: crowded ? TextEdit.WrapAnywhere : TextEdit.Wrap
                     font.pixelSize: {
                         if (title.aside)
                             return info.compact || info.below ? 20 : 24;
@@ -324,7 +362,7 @@ Item {
                     Accessible.name: info.bare ? info.fileName : words.replace("\n", " ")
                     parts: info.bare ? [
                         {
-                            text: info.cut(info.stem, 120),
+                            text: nameText.crowded ? titleName.elidedText : info.stem,
                             css: thin
                         }
                     ] : [

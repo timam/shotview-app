@@ -1520,6 +1520,7 @@ ApplicationWindow {
             height: below ? Math.min(340, stage.height * .45) : stage.height
             x: below ? (stage.width - width) / 2 : stage.width - view.sideMargin - width
             y: below ? stage.height - view.dockHeight - 10 - height : 0
+            onFocusLeft: stage.forceActiveFocus()
             onClosed: {
                 window.info = false;
                 stage.forceActiveFocus();

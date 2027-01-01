@@ -2973,7 +2973,8 @@ private slots:
     void infoSmall_data()
     {
         QTest::addColumn<QSize>("size");
-        for (const auto size : {QSize(1080, 700), QSize(600, 800), QSize(1080, 500), QSize(440, 800), QSize(900, 620)})
+        for (const auto size : {QSize(1080, 700), QSize(600, 800), QSize(1080, 500), QSize(440, 800), QSize(900, 620),
+                                QSize(440, 500), QSize(440, 340)})
             QTest::addRow("%d x %d", size.width(), size.height()) << size;
     }
 
@@ -3004,7 +3005,10 @@ private slots:
                                   State{"phone", "IMG_2841.jpg" + known, iphone, {}},
                                   State{"neither", "IMG_2841.jpg" + file, {}, {}},
                                   State{"wild", wild, camera("Olympus", "OM-D E-M1 Mark III", "canon/eos-r5"), skye},
-                                  State{"wild-words", wild, camera("Olympus", "OM-D E-M1 Mark III"), {}}}) {
+                                  State{"wild-words", wild, camera("Olympus", "OM-D E-M1 Mark III"), {}},
+                                  State{"long-name", QString(120, 'W') + ".jpg" + file, {}, {}},
+                                  State{"long-chinese-name", QString(120, QChar(0x590f)) + ".jpg" + file, {}, {}},
+                                  State{"long-words", QString("Summerholidays ").repeated(8) + "x.jpg" + file, {}, {}}}) {
             tell(info, state.details, state.camera, state.place, state.place.isNull() ? "" : "Highland, Scotland");
             QTest::qWait(250);
             QVERIFY(!window->grabWindow().isNull());
@@ -3018,10 +3022,17 @@ private slots:
             else if (size.height() == 500 && scrolls)
                 QVERIFY2(map.isEmpty(), state.name);
             // Region and coordinates need their length, also where the window is lower than they are.
-            QCOMPARE(scrolls, size.height() == 500 && !state.place.isNull() && !QByteArray(state.name).startsWith("place"));
+            QCOMPARE(scrolls, size.height() == 340 || (size.height() == 500 && !state.place.isNull() && !QByteArray(state.name).startsWith("place")));
             const auto all = texts(page, page);
             QVERIFY(all.size() > 4);
             const QRectF room(-3, 0, page->width() + 6, page->height());
+            if (QByteArray(state.name).startsWith("long")) {
+                // The name starts below the close button and says that it goes on.
+                const auto *close = visualItem(info, "infoClose");
+                QVERIFY2(visualItem(info, "infoName")->mapToItem(page, QPointF(0, 0)).y() > close->y() + 20, state.name);
+                if (size.height() == 340 || (size.width() == 440 && QByteArray(state.name) != "long-words"))
+                    QVERIFY2(said(info, "infoName").endsWith(QChar(0x2026)), state.name);
+            }
             for (qsizetype i = 0; i < all.size(); ++i) {
                 QVERIFY2(room.contains(all[i].second), qPrintable(state.name + (" " + all[i].first)));
                 for (qsizetype j = 0; j < i; ++j)
@@ -3105,6 +3116,62 @@ private slots:
         QTest::mouseMove(window, at(iso->width() + 4));
         QTest::mouseRelease(window, Qt::LeftButton, {}, at(iso->width() + 4));
         QCOMPARE(iso->property("selectedText").toString(), "100");
+    }
+
+    void infoSelectsFromThePress()
+    {
+        auto *info = openInfo(QStringLiteral(SAMPLE_DIR "/IMG_2841.jpg"), {1440, 980});
+        QVERIFY(info);
+        tell(info, "IMG_2841.jpg\nPixels  40 × 30\nISO  102400", camera("Google", "Pixel 8"));
+        QTRY_COMPARE(said(info, "infoISO", "figure"), "102400");
+        QTest::qWait(250); // Brightening sets the text anew.
+        auto *iso = visualItem(visualItem(info, "infoISO"), "figure");
+        const auto at = [&](double part) { return iso->mapToScene({iso->width() * part, iso->height() / 2}).toPoint(); };
+        for (int i = 0; i < 2; ++i) { // Without focus, then with it.
+            QTest::mousePress(window, Qt::LeftButton, {}, at(.5));
+            QTest::mouseMove(window, at(.8));
+            QTest::mouseMove(window, at(1.1));
+            QTest::mouseRelease(window, Qt::LeftButton, {}, at(1.1));
+            QCOMPARE(iso->property("selectedText").toString(), "400");
+            QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50);
+        }
+        // What was pointed at isn't marked again with the next photo.
+        tell(info, "IMG_2842.jpg\nPixels  40 × 30\nISO  200", camera("Google", "Pixel 8"));
+        QTRY_COMPARE(said(info, "infoISO", "figure"), "200");
+        QCOMPARE(iso->property("selectedText").toString(), "");
+    }
+
+    void infoKeepsTheKeyboard()
+    {
+        auto *info = openInfo(QStringLiteral(SAMPLE_DIR "/IMG_2841.jpg"), {1440, 980});
+        QVERIFY(info);
+        info->setProperty("calm", true);
+        const auto pixel = camera("Google", "Pixel 8");
+        tell(info, "a.jpg\nPixels  40 × 30\nISO  100", pixel);
+        QTRY_COMPARE(said(info, "infoISO", "figure"), "100");
+        QTest::qWait(250);
+        auto *iso = visualItem(visualItem(info, "infoISO"), "figure");
+        iso->forceActiveFocus(Qt::TabFocusReason);
+        QCOMPARE(iso->property("selectedText").toString(), "100");
+        // The mark stays while the next photo's value brightens, and after.
+        tell(info, "b.jpg\nPixels  40 × 30\nISO  250", pixel);
+        QTRY_COMPARE(said(info, "infoISO", "figure"), "250");
+        QVERIFY(iso->property("light").toReal() < 1);
+        QCOMPARE(iso->property("selectedText").toString(), "250");
+        QTRY_COMPARE(iso->property("light").toReal(), 1.);
+        QCOMPARE(iso->property("selectedText").toString(), "250");
+        // Keys still work when the value with the focus is gone.
+        for (const auto *details : {"c.jpg\nPixels  40 × 30\nAperture  F2", "d.jpg\nPixels  40 × 30"}) {
+            tell(info, details);
+            QTRY_COMPARE(said(info, "infoName"), QString(details).left(1));
+            auto *stage = window->findChild<QQuickItem *>("photoStage");
+            auto *at = window->activeFocusItem();
+            QVERIFY(at && (at == stage || stage->isAncestorOf(at)));
+            if (auto *aperture = visualItem(info, "infoAPERTURE"))
+                visualItem(aperture, "figure")->forceActiveFocus(Qt::TabFocusReason);
+        }
+        QTest::keyClick(window, Qt::Key_I);
+        QVERIFY(!window->property("infoShown").toBool());
     }
 
     void photoInfoKeepsItsPlaces()

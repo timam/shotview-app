@@ -19,6 +19,8 @@ TextEdit {
     property real base: 0
     // From one line to the next. 0 takes the font's own.
     property int spacing: 0
+    // True while the keyboard, not the pointer, holds the focus. Then all of the text is selected to show it.
+    property bool marked: false
     property string last
     property list<int> fresh: [0, 0]
     property real light: 1
@@ -88,12 +90,17 @@ TextEdit {
     font.letterSpacing: caption ? 1.5 : 0
     Accessible.ignored: caption
     Accessible.name: (label ? label + " " : "") + words.replace(/\n/g, " ")
-    // The selection shows where the keyboard is.
+    onFocusChanged: marked = focus && !press.active
     onActiveFocusChanged: {
-        if (activeFocus)
-            selectAll();
-        else
+        if (!activeFocus)
             deselect();
+        else if (marked)
+            selectAll();
+    }
+    // New text clears the selection.
+    onTextChanged: {
+        if (activeFocus && marked)
+            selectAll();
     }
     Keys.onShortcutOverride: event => event.accepted = selectedText !== "" && event.matches(StandardKey.Copy)
     Keys.onPressed: event => {
@@ -106,6 +113,14 @@ TextEdit {
         event.accepted = true;
     }
 
+    // Knows of a press before the text takes the focus for it.
+    PointHandler {
+        id: press
+        onActiveChanged: {
+            if (active)
+                root.marked = false;
+        }
+    }
     TextEdit {
         id: plain
         visible: false
