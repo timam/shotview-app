@@ -71,6 +71,8 @@ class ViewerSession : public QAbstractListModel
     Q_PROPERTY(int dim READ dim WRITE setDim NOTIFY preferencesChanged)
     Q_PROPERTY(int hideControlsAfter READ hideControlsAfter WRITE setHideControlsAfter NOTIFY preferencesChanged)
     Q_PROPERTY(bool filmstripOnOpen READ filmstripOnOpen WRITE setFilmstripOnOpen NOTIFY preferencesChanged)
+    // Whether the photo's information shows a map, which comes from the internet.
+    Q_PROPERTY(bool maps READ maps WRITE setMaps NOTIFY preferencesChanged)
     Q_PROPERTY(bool canUndoTrash READ canUndoTrash NOTIFY stateChanged)
     Q_PROPERTY(bool photoOpened READ photoOpened NOTIFY preferencesChanged)
     Q_PROPERTY(bool touring READ touring WRITE setTouring NOTIFY touringChanged)
@@ -134,6 +136,7 @@ public:
     int dim() const { return m_dim; }
     int hideControlsAfter() const { return m_hideControlsAfter; }
     bool filmstripOnOpen() const { return m_filmstripOnOpen; }
+    bool maps() const { return m_maps; }
     void setInterval(int seconds);
     void setSortMode(int order);
     void setGroupRaw(bool group);
@@ -145,6 +148,7 @@ public:
     void setDim(int dim);
     void setHideControlsAfter(int hideControlsAfter);
     void setFilmstripOnOpen(bool filmstripOnOpen);
+    void setMaps(bool maps);
     // True once a first photo was on screen. The start screen no longer offers its lessons then.
     bool canUndoTrash() const { return !m_trashed.isEmpty(); }
     bool photoOpened() const { return m_photoOpened; }
@@ -244,6 +248,7 @@ private:
     int m_dim = 86;
     int m_hideControlsAfter = 2;
     bool m_filmstripOnOpen = true;
+    bool m_maps = true;
     bool m_photoOpened = false;
     bool m_touring = false;
     bool m_folderPending = false, m_folderDenied = false, m_folderAsked = false;

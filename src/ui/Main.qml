@@ -12,6 +12,7 @@ ApplicationWindow {
     property var defaultViewer: null
     property var openIn: null
     property var finderGuide: null
+    property var placeMap: null
     readonly property string offerStep: photo.visible && !session.playing ? defaultViewer?.offer ?? "" : ""
     readonly property bool nativeMenus: Qt.platform.os === "osx"
     // Play, share, star, × and the step arrows are drawn to one 20-unit box, so one size matches all.
@@ -361,13 +362,6 @@ ApplicationWindow {
         }
     }
 
-    Dialogs.MessageDialog {
-        id: about
-        title: qsTr("About ShotView")
-        text: "ShotView"
-        informativeText: qsTr("A desktop viewer for local photos.")
-    }
-
     Shortcut {
         sequences: [StandardKey.Open]
         enabled: !window.nativeMenus && !window.modalOpen
@@ -679,6 +673,7 @@ ApplicationWindow {
             readonly property bool sized: view.source.width > 0
             function leave() {
                 lay.stop();
+                window.placeMap?.rest();
                 details.calm = !pace.running;
                 colors.cross = details.calm && !window.session.reducedMotion;
                 last.holding = window.infoShown && !pace.running && !window.session.reducedMotion && width > 0;
@@ -1511,6 +1506,9 @@ ApplicationWindow {
             camera: window.session.camera
             place: window.session.place
             region: window.session.region
+            map: window.placeMap
+            maps: window.session.maps
+            gap: window.infoGap
             tone: window.infoShown ? window.session.thumbnail.replace("thumbnails/", "thumbnails/frame-") : ""
             animate: !window.session.reducedMotion
             compact: window.height < 860
@@ -1722,6 +1720,105 @@ ApplicationWindow {
                 }
             }
         }
+    }
+
+    // Not the system's message box, which can't hold links.
+    Panel {
+        id: about
+        x: (window.width - width) / 2
+        y: (window.height - height) / 2
+        width: 340
+        padding: 24
+        contentItem: Column {
+            spacing: 6
+            Caption {
+                text: "ShotView"
+                font.pixelSize: 20
+                font.weight: Font.DemiBold
+                Accessible.role: Accessible.Heading
+            }
+            Caption {
+                text: qsTr("A desktop viewer for local photos.")
+                bottomPadding: 12
+            }
+            Flow {
+                objectName: "aboutSources"
+                width: parent.width
+                Repeater {
+                    model: [
+                        {
+                            kind: qsTr("Maps: "),
+                            name: "OpenFreeMap",
+                            link: "https://openfreemap.org/",
+                            end: ", "
+                        },
+                        {
+                            name: "© OpenMapTiles",
+                            link: "https://openmaptiles.org/",
+                            end: ", "
+                        },
+                        {
+                            name: "© OpenStreetMap",
+                            link: "https://www.openstreetmap.org/copyright",
+                            end: ". "
+                        },
+                        {
+                            kind: qsTr("Land: "),
+                            name: "Mapterhorn",
+                            link: "https://mapterhorn.com/attribution",
+                            end: ". "
+                        },
+                        {
+                            kind: qsTr("Regions: "),
+                            name: "Natural Earth",
+                            link: "https://www.naturalearthdata.com/about/terms-of-use/",
+                            end: "."
+                        }
+                    ]
+                    delegate: Row {
+                        id: source
+                        required property var modelData
+                        Small {
+                            text: source.modelData.kind ?? ""
+                        }
+                        AbstractButton {
+                            id: link
+                            objectName: "aboutLink"
+                            text: source.modelData.name
+                            focusPolicy: Qt.TabFocus
+                            Accessible.role: Accessible.Link
+                            onClicked: Qt.openUrlExternally(source.modelData.link)
+                            Keys.onReturnPressed: click()
+                            Keys.onEnterPressed: click()
+                            contentItem: Small {
+                                text: link.text
+                                color: "white"
+                                font.underline: true
+                            }
+                            background: Rectangle {
+                                visible: link.visualFocus
+                                color: "transparent"
+                                border.color: "white"
+                            }
+                            HoverHandler {
+                                cursorShape: Qt.PointingHandCursor
+                            }
+                        }
+                        Small {
+                            text: source.modelData.end
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    component Small: Text {
+        color: "#bcffffff"
+        font.pixelSize: 12
+        textFormat: Text.PlainText
+        lineHeight: 18
+        lineHeightMode: Text.FixedHeight
     }
 
     Panel {

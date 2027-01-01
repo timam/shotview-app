@@ -117,8 +117,11 @@ TextEdit {
     PointHandler {
         id: press
         onActiveChanged: {
-            if (active)
-                root.marked = false;
+            if (!active)
+                return;
+            root.marked = false;
+            // Each step sets the text anew, which would forget where the selection starts.
+            brighten.complete();
         }
     }
     TextEdit {

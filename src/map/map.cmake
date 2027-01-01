@@ -5,6 +5,8 @@ target_sources(shotviewcore PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/mappicture.cpp
     ${CMAKE_CURRENT_LIST_DIR}/maptiles.h
     ${CMAKE_CURRENT_LIST_DIR}/maptiles.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/placemap.h
+    ${CMAKE_CURRENT_LIST_DIR}/placemap.cpp
     ${CMAKE_CURRENT_LIST_DIR}/regions.h
     ${CMAKE_CURRENT_LIST_DIR}/regions.cpp
     ${CMAKE_CURRENT_LIST_DIR}/vectortile.h

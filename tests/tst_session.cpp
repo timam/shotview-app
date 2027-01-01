@@ -326,6 +326,10 @@ private slots:
         session.setHideControlsAfter(5);
         QCOMPARE(session.hideControlsAfter(), 5);
         QCOMPARE(ViewerSession().hideControlsAfter(), 5);
+        QVERIFY(session.maps());
+        session.setMaps(false);
+        QVERIFY(!ViewerSession().maps());
+        session.setMaps(true);
     }
 
     void copyPhoto()

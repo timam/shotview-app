@@ -83,6 +83,12 @@ Popup {
             values: [true, false]
         },
         {
+            name: qsTr("MAPS"),
+            key: "maps",
+            words: [qsTr("SHOW"), qsTr("HIDE")],
+            values: [true, false]
+        },
+        {
             name: qsTr("EACH SLIDE"),
             key: "interval"
         },
@@ -110,17 +116,17 @@ Popup {
         {
             name: qsTr("VIEWING"),
             from: 7,
-            to: 9
+            to: 10
         },
         {
             name: qsTr("SLIDESHOW"),
-            from: 10,
-            to: 11
+            from: 11,
+            to: 12
         },
         {
             name: qsTr("SHORTCUTS"),
-            from: 12,
-            to: 12
+            from: 13,
+            to: 13
         }
     ].slice(first)
     readonly property int first: defaultViewer ? 0 : 1

@@ -15,6 +15,10 @@ Item {
     // Longitude and latitude. Zero and zero without a place.
     required property point place
     property string region
+    // Draws the map, or null for none.
+    property var map: null
+    // False while maps are hidden. Then the layout is that of a photo without a place.
+    property bool maps: true
     // A picture with the photo's own color in its corner.
     property string tone
     required property bool shown
@@ -25,6 +29,8 @@ Item {
     required property bool below
     // Room for the window's header, whose buttons stay free.
     property int header: 0
+    // The air between the photo and the details beside it.
+    property int gap: 56
     readonly property bool moves: animate && calm && shown
 
     // The details on screen. While photos rush past, they change at most every 90 ms.
@@ -32,7 +38,7 @@ Item {
             lines: [""],
             camera: {},
             region: "",
-            located: false
+            place: Qt.point(0, 0)
         })
     readonly property string fileName: seen.lines[0]
     readonly property string stem: fileName.replace(/(.)\.[^.]+$/, "$1")
@@ -75,18 +81,19 @@ Item {
         return space < 0 ? ["", name] : [name.slice(0, space), name.slice(space + 1)];
     }
     readonly property string lens: cut(values.LENS ?? "", 120)
-    readonly property bool located: seen.located
+    readonly property bool located: seen.place.x !== 0 || seen.place.y !== 0
+    readonly property bool mapped: located && maps
     readonly property bool drawn: (seen.camera.lines?.length ?? 0) > 0
     readonly property bool titled: heading[1] !== "" || lens !== ""
     readonly property bool measured: !!(figures.SHUTTER || figures.APERTURE || figures.ISO)
     // Nothing but the place, whose map then takes the whole height.
     readonly property bool lone: !titled && !measured
     // Only the file is known, so its name stands on top and its size is large.
-    readonly property bool bare: lone && !located
+    readonly property bool bare: lone && !mapped
 
-    // Without a place, the camera grows into its room, and words alone stand in the middle.
-    readonly property bool large: drawn && !located && !below && page.height >= 560
-    readonly property bool centered: !drawn && !located
+    // Without a map, the camera grows into its room, and words alone stand in the middle.
+    readonly property bool large: drawn && !mapped && !below && (located ? lowestRule >= 372 : page.height >= 560)
+    readonly property bool centered: !drawn && !mapped
     readonly property int air: compact || below ? 18 : 24
     readonly property real closeTop: below ? 0 : Math.max(compact ? 24 : 78, header ? header + 4 : 0)
     // The line above the settings, with a place. Where neither camera nor lens stands above, the close button ends there.
@@ -94,18 +101,21 @@ Item {
     readonly property real rule: {
         if (below)
             return bare ? 160 : 148;
-        if (!located && (large || centered)) {
+        if (large || centered) {
             const middle = page.height / 2;
-            return Math.round(compact ? Math.min(middle + (large ? 130 : 12), page.height - 215) : middle + (large ? 152 : 12));
+            const free = Math.round(compact ? Math.min(middle + (large ? 130 : 12), page.height - 215) : middle + (large ? 152 : 12));
+            return located ? Math.max(upperRule, Math.min(free, lowestRule)) : free;
         }
         return upperRule;
     }
+    // Region and coordinates need their length below the line, the same for every photo.
+    readonly property real lowestRule: footFigures - air - 360
     readonly property real footFigures: below ? 274 : page.height - (compact ? 92 : 107)
     readonly property real footRule: footFigures + air
     readonly property real sideTop: below ? 32 : rule + air
     // Where the map goes, and its point for the photo. Empty without a place or without room.
     readonly property rect mapArea: {
-        if (!located || page.height > height && !below)
+        if (!mapped || page.height > height && !below)
             return Qt.rect(0, 0, 0, 0);
         if (below) {
             const left = lone ? 0 : 256;
@@ -121,6 +131,15 @@ Item {
         return Qt.point(Math.round(width * .425), Math.round(!compact && lone ? page.height / 2 : mapArea.y + mapArea.height * (compact ? .5 : .5463)));
     }
 
+    // The map's picture goes on from there, to where the photo's room ends and past the window's edge.
+    readonly property rect mapView: {
+        if (!mapArea.width)
+            return Qt.rect(0, 0, 0, 0);
+        const left = below ? mapArea.x : 9 - gap;
+        return Qt.rect(left, mapArea.y, Math.round(width) + 43 - left, mapArea.height);
+    }
+    readonly property string mapStage: mapArea.width ? map?.state ?? "waiting" : "hidden"
+
     signal closed
     // The value with the keyboard focus is gone.
     signal focusLeft
@@ -128,21 +147,40 @@ Item {
     function focused(): bool {
         for (let item = Window.activeFocusItem; item; item = item.parent)
             if (item === info)
-                return true;
+                return Window.activeFocusItem.visible;
         return false;
     }
 
-    function show() {
-        if (gap.running)
+    function follow() {
+        if (shown && mapArea.width)
+            map?.show(seen.place, Qt.size(mapView.width, mapView.height), Qt.point(spot.x - mapView.x, spot.y - mapView.y), lone, Screen.devicePixelRatio);
+        else
+            map?.hide();
+    }
+
+    // The keyboard may reach a value that is scrolled away.
+    function reveal() {
+        const item = Window.activeFocusItem;
+        if (!scroll.interactive || !focused() || !(item.marked || item.visualFocus))
             return;
+        const box = item.mapToItem(page, 0, 0, item.width, item.height);
+        const top = Math.min(scroll.contentY, box.y - 12);
+        scroll.contentY = Math.max(0, Math.min(page.height - scroll.height, Math.max(top, box.y + box.height + 12 - scroll.height)));
+    }
+
+    function show() {
+        if (pause.running) {
+            pause.late = true;
+            return;
+        }
         const had = focused();
         seen = {
             lines: details.split("\n"),
             camera: camera ?? {},
             region,
-            located: place.x !== 0 || place.y !== 0
+            place: Qt.point(place.x, place.y)
         };
-        gap.start();
+        pause.start();
         if (had && !focused())
             focusLeft();
     }
@@ -190,11 +228,25 @@ Item {
     onCameraChanged: later()
     onPlaceChanged: later()
     onRegionChanged: later()
+    onSeenChanged: Qt.callLater(follow)
+    onShownChanged: Qt.callLater(follow)
+    onMapViewChanged: Qt.callLater(follow)
+    onSpotChanged: Qt.callLater(follow)
+    onMapChanged: Qt.callLater(follow)
+    Screen.onDevicePixelRatioChanged: Qt.callLater(follow)
+    Window.onActiveFocusItemChanged: Qt.callLater(reveal)
     Component.onCompleted: show()
     Timer {
-        id: gap
+        id: pause
+        // Something came while it ran.
+        property bool late: false
         interval: 90
-        onTriggered: info.show()
+        onTriggered: {
+            if (!late)
+                return;
+            late = false;
+            info.show();
+        }
     }
 
     visible: opacity > 0
@@ -267,10 +319,39 @@ Item {
         anchors.fill: parent
         anchors.topMargin: info.header
     }
+    // Beside the text's room, since the map goes on past it.
+    Item {
+        x: -info.gap
+        width: parent.width + info.gap + 43
+        height: parent.height
+        clip: scroll.interactive
+        PlaceMap {
+            id: placeMap
+            objectName: "placeMap"
+            transform: Translate {
+                // Whole pixels, or the fine lines would blur.
+                x: info.gap + Math.round(info.x) - info.x
+                y: -scroll.contentY
+            }
+            stage: info.mapStage
+            picture: info.map?.picture ?? ""
+            frame: info.map?.frame ?? Qt.rect(0, 0, 0, 0)
+            view: info.mapView
+            spot: Qt.point(info.spot.x - info.mapView.x, info.spot.y - info.mapView.y)
+            animate: info.animate
+            // While the details open, the last photo's map must not show again.
+            calm: info.moves && info.opacity === 1
+            Accessible.role: Accessible.Graphic
+            Accessible.name: placeName.label
+            Accessible.ignored: !visible || placeName.visible
+        }
+    }
     Flickable {
         id: scroll
         anchors.fill: parent
-        anchors.leftMargin: -2 // Names start 2 to the left and must not be clipped.
+        // Names start 2 to the left, and a comma at the right edge ends past it. Neither must be clipped.
+        anchors.leftMargin: -2
+        anchors.rightMargin: -1
         contentHeight: page.height
         interactive: contentHeight > height
         boundsBehavior: Flickable.StopAtBounds
@@ -280,7 +361,7 @@ Item {
             id: page
             objectName: "infoPage"
             x: 2
-            width: scroll.width - 2
+            width: scroll.width - 3
             // In a low window the region and the coordinates still need their length.
             height: info.below ? 340 : Math.max(scroll.height, 409, info.located ? info.upperRule + info.air + side.least + 92 : 0)
 
@@ -425,6 +506,46 @@ Item {
                 figureBase: info.rule + (info.below ? 57 : info.compact ? 58 : 70)
             }
 
+            PhotoText {
+                id: placeName
+                objectName: "mapName"
+                readonly property bool before: info.map?.nameLeft ?? false
+                x: placeMap.x + placeMap.middle.x + (before ? -14 - width : 14)
+                // The letters stand in the middle of a line's room, which starts 2 below the point.
+                base: placeMap.y + placeMap.middle.y + 15 + font.pixelSize * .317
+                visible: words !== "" && placeMap.visible
+                opacity: placeMap.opacity * Math.min(1, placeMap.reach / 120)
+                font.pixelSize: 20
+                font.letterSpacing: -.2
+                spacing: 26
+                horizontalAlignment: before ? TextEdit.AlignRight : TextEdit.AlignLeft
+                label: qsTr("Map.") + (words || info.seen.region ? " " + qsTr("Taken at %1.").arg([words.replace("\n", " "), info.seen.region].filter(part => part).join(", ")) : "")
+                Accessible.name: label
+                parts: [
+                    {
+                        text: info.map?.name ?? ""
+                    }
+                ]
+            }
+            MapCross {
+                id: cross
+                objectName: "mapCross"
+                x: info.spot.x
+                y: info.spot.y
+                stage: info.mapStage
+                animate: info.animate
+                west: info.below && !info.lone ? 113 : x - 13
+                east: page.width - x - 14
+                north: y - info.mapArea.y - (info.below ? 24 : info.compact ? 33 : info.lone ? 16 : 0)
+                south: info.mapArea.y + info.mapArea.height - y - (info.below ? 7 : info.compact ? 1 : 2)
+                coordinates: info.values.GPS ?? ""
+                region: info.cut(info.seen.region, 60)
+                compact: info.compact
+                below: info.below
+                onRetried: info.map.retry()
+                onFocusLeft: info.focusLeft()
+            }
+
             // The photo's point. The map goes under it.
             Item {
                 objectName: "infoDot"
@@ -436,6 +557,7 @@ Item {
                 Rectangle {
                     anchors.fill: parent
                     radius: 9
+                    visible: info.mapStage !== "failed"
                     color: "#99000000"
                 }
                 // Its corners end under the white ring.
@@ -463,54 +585,62 @@ Item {
                 }
             }
 
-            // Region and coordinates, upwards along the right edge, as one text for screen readers.
+            // Region and coordinates, upwards along the right edge, as one text for screen readers. When the map
+            // opens, they are written from below.
             Item {
-                id: side
-                readonly property real long: info.footFigures - info.sideTop
-                // The last letter's spacing stands outside.
-                readonly property real gpsLength: gpsText.implicitWidth - 1.5
-                readonly property real least: gpsLength + (regionText.words ? Math.min(regionText.implicitWidth, 220) + 48 : 0)
-                visible: info.located
-                x: page.width
-                y: info.footFigures
-                width: long
-                height: 1
-                rotation: -90
-                transformOrigin: Item.TopLeft
-
-                SideText {
-                    id: regionText
-                    objectName: "infoRegion"
-                    width: Math.min(implicitWidth, Math.max(0, side.long - side.gpsLength - 36))
-                    clip: implicitWidth > width
-                    parts: [
-                        {
-                            text: info.below ? "" : info.cut(info.seen.region, 60).toUpperCase(),
-                            alpha: .88
-                        }
-                    ]
-                }
-                Rectangle {
-                    objectName: "infoHairline"
-                    x: regionText.words ? regionText.width - 1.5 + 12 : 0
-                    y: -4
-                    width: Math.max(0, side.long - side.gpsLength - 12 - x)
+                x: page.width - 20
+                y: info.footFigures + 3 - height
+                width: 24
+                height: (side.long + 6) * placeMap.opened
+                clip: placeMap.opening
+                Item {
+                    id: side
+                    readonly property real long: info.footFigures - info.sideTop
+                    // The last letter's spacing stands outside.
+                    readonly property real gpsLength: gpsText.implicitWidth - 1.5
+                    readonly property real least: gpsLength + (regionText.words ? Math.min(regionText.implicitWidth, 220) + 48 : 0)
+                    visible: info.located && info.mapStage !== "failed"
+                    x: 20
+                    y: parent.height - 3
+                    width: long
                     height: 1
-                    color: "#4dffffff"
-                }
-                SideText {
-                    id: gpsText
-                    objectName: "infoGPS"
-                    x: side.long - side.gpsLength
-                    activeFocusOnTab: true
-                    Accessible.ignored: false
-                    label: [qsTr("Place"), info.seen.region].join(" ").trim()
-                    parts: [
-                        {
-                            text: info.values.GPS ?? "",
-                            alpha: .88
-                        }
-                    ]
+                    rotation: -90
+                    transformOrigin: Item.TopLeft
+
+                    SideText {
+                        id: regionText
+                        objectName: "infoRegion"
+                        width: Math.min(implicitWidth, Math.max(0, side.long - side.gpsLength - 36))
+                        clip: implicitWidth > width
+                        parts: [
+                            {
+                                text: info.below ? "" : info.cut(info.seen.region, 60).toUpperCase(),
+                                alpha: .88
+                            }
+                        ]
+                    }
+                    Rectangle {
+                        objectName: "infoHairline"
+                        x: regionText.words ? regionText.width - 1.5 + 12 : 0
+                        y: -4
+                        width: Math.max(0, side.long - side.gpsLength - 12 - x)
+                        height: 1
+                        color: "#4dffffff"
+                    }
+                    SideText {
+                        id: gpsText
+                        objectName: "infoGPS"
+                        x: side.long - side.gpsLength
+                        activeFocusOnTab: true
+                        Accessible.ignored: false
+                        label: [qsTr("Place"), info.seen.region].join(" ").trim()
+                        parts: [
+                            {
+                                text: info.values.GPS ?? "",
+                                alpha: .88
+                            }
+                        ]
+                    }
                 }
             }
 

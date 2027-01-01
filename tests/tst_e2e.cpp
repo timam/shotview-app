@@ -1,8 +1,10 @@
 #include "viewerfixture.h"
 #include "core/viewport.h"
 #include "imaging/cameras.h"
+#include "map/placemap.h"
 #include "platform/desktop.h"
 #include "rawfixture.h"
+#include "tileserver.h"
 #ifdef Q_OS_MACOS
 #include "platform/macos/defaultviewer.h"
 #include "platform/macos/openin.h"
@@ -14,6 +16,7 @@
 #include <QBuffer>
 #include <QClipboard>
 #include <QDate>
+#include <QDesktopServices>
 #include <QImageReader>
 #include <QMimeData>
 #include <QPainter>
@@ -137,6 +140,18 @@ QByteArray contents(const QString &path)
 }
 }
 
+// Takes the links that would open in the browser.
+class LinkCatcher : public QObject
+{
+    Q_OBJECT
+public:
+    LinkCatcher() { QDesktopServices::setUrlHandler("https", this, "open"); }
+    ~LinkCatcher() override { QDesktopServices::unsetUrlHandler("https"); }
+    QList<QUrl> opened;
+public slots:
+    void open(const QUrl &url) { opened += url; }
+};
+
 class EndToEndTest : public QObject
 {
     Q_OBJECT
@@ -214,6 +229,23 @@ class EndToEndTest : public QObject
         const auto art = Imaging::cameraArt(drawing);
         return {{"maker", maker}, {"name", name}, {"bounds", art.bounds},
                 {"lines", drawing.isEmpty() ? QStringList() : QStringList(art.lines.begin(), art.lines.end())}};
+    }
+
+    // Gives the viewer a map from a server of the test. Without this there is none, so no test can ask a real one.
+    std::unique_ptr<PlaceMap> useMap(const TileServer &server, std::chrono::milliseconds limit = 10s)
+    {
+        auto map = std::make_unique<PlaceMap>(server.url("/planet"), server.url("/land"), dir.filePath(QUuid::createUuid().toString()),
+                                              limit);
+        engine->addImageProvider("map", map->imageProvider());
+        window->setProperty("placeMap", QVariant::fromValue<QObject *>(map.get()));
+        return map;
+    }
+
+    // A place on Skye at the peak that every tile of the test server holds, so many tiles further east.
+    static QPointF peak(int tiles = 0)
+    {
+        const double down = (4966.25 / 16384 * 2 - 1) * M_PI;
+        return {(7905.5 + tiles) / 16384 * 360 - 180, qRadiansToDegrees(std::atan(std::sinh(-down)))};
     }
 
     static QString said(QQuickItem *info, const char *name, const char *part = nullptr)
@@ -2314,11 +2346,11 @@ private slots:
         const int slides = panel->property("first").toInt() ? 2 : 3;
         const auto frame = QString("frame%1").arg(slides).toUtf8();
         click(frame.constData());
-        QCOMPARE(panel->property("at").toInt(), 10);
+        QCOMPARE(panel->property("at").toInt(), 11);
         QTest::keyClick(window, Qt::Key_Left);
-        QCOMPARE(panel->property("at").toInt(), 9);
+        QCOMPARE(panel->property("at").toInt(), 10);
         go(3);
-        go(11);
+        go(12);
         auto *browsing = visualItem(window->contentItem(), QString("frame%1").arg(slides - 2));
         const auto middle = browsing->mapToScene(browsing->boundingRect().center()).toPoint();
         QTest::mouseMove(window, middle - QPoint(9, 0));
@@ -2382,7 +2414,7 @@ private slots:
         QVERIFY(qAbs(session->dim() - 70) <= 1);
 
         // Any time up to an hour, never below a second, by click, typing or scrolling.
-        go(10);
+        go(11);
         click("choice0");
         QCOMPARE(session->interval(), 2);
         type("45");
@@ -2400,6 +2432,11 @@ private slots:
         QVERIFY(!window->property("strip").toBool());
         click("choice0");
         QVERIFY(window->property("strip").toBool());
+        go(10);
+        click("choice1");
+        QVERIFY(!session->maps());
+        click("choice0");
+        QVERIFY(session->maps());
 
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!panel->property("visible").toBool());
@@ -2417,7 +2454,7 @@ private slots:
         tiny.fill(Qt::white);
         QVERIFY(tiny.save(folder.filePath("tiny.png")));
         const auto last = panel->property("all").toList().size() - 1;
-        QCOMPARE(last, 12);
+        QCOMPARE(last, 13);
         for (const auto &path : {QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), QStringLiteral(SAMPLE_DIR "/IMG_2843.jpg"), folder.filePath("tiny.png")}) {
             session->openUrl(QUrl::fromLocalFile(path));
             QTRY_VERIFY(!session->busy());
@@ -2440,7 +2477,7 @@ private slots:
                 if (setting != panel->property("at").toInt())
                     go(setting);
                 fits();
-                if (setting == 10) {
+                if (setting == 11) {
                     session->setInterval(3600); // The widest numbers.
                     QVERIFY(!window->grabWindow().isNull());
                     fits();
@@ -2470,7 +2507,7 @@ private slots:
         open(path);
         QTest::keyClick(window, Qt::Key_Question);
         QTRY_VERIFY(panel->property("opened").toBool());
-        QCOMPARE(panel->property("at").toInt(), 12);
+        QCOMPARE(panel->property("at").toInt(), 13);
         const auto name = [&](const QString &key) {
             auto *item = visualItem(page, "shortcutName" + key);
             return item ? item->property("text").toString() : QString();
@@ -2508,12 +2545,12 @@ private slots:
         QCOMPARE(window->property("strip"), strip);
         QVERIFY(!window->property("grid").toBool() && !session->playing());
         QVERIFY(QFile::exists(path));
-        QCOMPARE(panel->property("at").toInt(), 12);
+        QCOMPARE(panel->property("at").toInt(), 13);
 
         // A click is forgotten when the page closes.
         click("shortcutCMD");
         QTest::keyClick(window, Qt::Key_Left);
-        QCOMPARE(panel->property("at").toInt(), 11);
+        QCOMPARE(panel->property("at").toInt(), 12);
         QTest::keyClick(window, Qt::Key_Right);
         QCOMPARE(name("R"), "ROTATE");
         QTest::keyClick(window, Qt::Key_Escape);
@@ -2550,7 +2587,7 @@ private slots:
             QTRY_VERIFY(panel->property("opened").toBool());
             const auto bounds = page->mapRectToScene(page->boundingRect());
             QVERIFY(QRectF({}, QSizeF(size)).contains(bounds));
-            for (int setting = 1; setting < 12; ++setting) {
+            for (int setting = 1; setting < 13; ++setting) {
                 QVERIFY(QMetaObject::invokeMethod(panel, "go", Q_ARG(int, setting)));
                 QVERIFY(!window->grabWindow().isNull());
                 auto *word = visualItem(page, setting == 7 ? "settingsDim" : "choice1");
@@ -2558,13 +2595,13 @@ private slots:
                 if (setting == 2 || setting == 7)
                     capture(QString("empty-settings-%1").arg(setting));
             }
-            QVERIFY(QMetaObject::invokeMethod(panel, "go", Q_ARG(int, 12)));
+            QVERIFY(QMetaObject::invokeMethod(panel, "go", Q_ARG(int, 13)));
             QVERIFY(!window->grabWindow().isNull());
             for (const auto *key : {"shortcut1", "shortcutDELETE", "shortcutNameRIGHT", "shortcutNameCMD"}) {
                 auto *cap = visualItem(page, key);
                 QVERIFY2(cap && bounds.contains(cap->mapRectToScene(cap->boundingRect())), key);
             }
-            capture("empty-settings-12");
+            capture("empty-settings-13");
             QTest::keyClick(window, Qt::Key_Escape);
             QTRY_VERIFY(!panel->property("visible").toBool());
         }
@@ -3135,6 +3172,17 @@ private slots:
             QCOMPARE(iso->property("selectedText").toString(), "400");
             QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50);
         }
+        // Also while the next photo's value still brightens, which sets the text anew.
+        info->setProperty("calm", true);
+        tell(info, "IMG_2843.jpg\nPixels  40 × 30\nISO  409600", camera("Google", "Pixel 8"));
+        QTRY_COMPARE(said(info, "infoISO", "figure"), "409600");
+        QVERIFY(iso->property("light").toReal() < 1);
+        QTest::mousePress(window, Qt::LeftButton, {}, at(.5));
+        QTest::qWait(50);
+        QTest::mouseMove(window, at(.8));
+        QTest::mouseMove(window, at(1.1));
+        QTest::mouseRelease(window, Qt::LeftButton, {}, at(1.1));
+        QCOMPARE(iso->property("selectedText").toString(), "600");
         // What was pointed at isn't marked again with the next photo.
         tell(info, "IMG_2842.jpg\nPixels  40 × 30\nISO  200", camera("Google", "Pixel 8"));
         QTRY_COMPARE(said(info, "infoISO", "figure"), "200");
@@ -3267,6 +3315,334 @@ private slots:
         QTest::keyClick(window, Qt::Key_Right);
         QTRY_COMPARE(said(info, "infoCamera"), "Canon EOS R5");
         QCOMPARE(drawn("infoLargeDrawing"), 1.);
+    }
+
+    void loadsByItself()
+    {
+        QTemporaryDir folder;
+        const auto angle = [](double value) {
+            return GpsAngle{{quint32(value), 1}, {0, 1}, {quint32((value - int(value)) * 3600 * 1000), 1000}};
+        };
+        QVERIFY(replaceFile(folder.filePath("1.jpg"), exifJpeg(angle(peak().y()), "N", angle(-peak().x()), "W", "Canon", "Canon EOS R5")));
+        QVERIFY(replaceFile(folder.filePath("2.jpg"), exifJpeg({}, "", {}, "", "Canon", "Canon EOS R5")));
+        TileServer server;
+        const auto map = useMap(server);
+        desktop.reset(); // Lets the window take a size of its own.
+        window->setGeometry({{}, QSize(1440, 980)});
+        open(folder.filePath("1.jpg"));
+        QTRY_VERIFY(session->details().contains("GPS"));
+        QTest::qWait(400);
+        QCOMPARE(server.requests.size(), 0); // The panel is closed.
+        QTest::keyClick(window, Qt::Key_I);
+        auto *info = window->findChild<QQuickItem *>("photoInfo");
+        QTRY_VERIFY(info->opacity() == 1 && visualItem(info, "infoDot"));
+        // Until the map is there, only the point, the region and the coordinates show.
+        QCOMPARE(map->state(), "waiting");
+        QVERIFY(!visualItem(info, "placeMap") && !visualItem(info, "mapName") && !visualItem(info, "mapCross"));
+        QVERIFY(visualItem(info, "infoRegion") && visualItem(info, "infoGPS"));
+        const auto before = info->property("mapArea");
+        QTRY_COMPARE(map->state(), "ready");
+        QVERIFY(server.count("/week1/") > 0 && server.count("/land/") > 0);
+        // It fades in, and nothing moves for it.
+        auto *picture = info->findChild<QQuickItem *>("placeMap");
+        QVERIFY(picture && picture->opacity() < 1);
+        QTRY_COMPARE(picture->opacity(), 1.);
+        QCOMPARE(info->property("mapArea"), before);
+        // From where the photo's room ends to the window's edge, its point under the dot.
+        QCOMPARE(picture->mapRectToScene(picture->boundingRect()), QRectF(1037 - 47, 410, 450, 410));
+        QCOMPARE(map->frame(), QRectF(-200, -224, 450, 410));
+        auto *name = visualItem(info, "mapName");
+        QVERIFY(name);
+        QCOMPARE(name->property("words").toString(), "Bioda Buidhe");
+        QCOMPARE(name->mapToItem(info, QPointF()).x(), 153. + 14);
+        QVERIFY(qAbs(letters(info, "mapName") - 655) < 1);
+        QCOMPARE(QAccessible::queryAccessibleInterface(name)->text(QAccessible::Name),
+                 "Map. Taken at Bioda Buidhe, Highland, Scotland.");
+        // Closing and opening asks for nothing again.
+        const auto asked = server.requests.size();
+        QTest::keyClick(window, Qt::Key_I);
+        QTRY_VERIFY(!info->isVisible());
+        QTest::keyClick(window, Qt::Key_I);
+        QTRY_VERIFY(visualItem(info, "mapName"));
+        // Nor does a photo without a place.
+        QTest::qWait(300);
+        QTest::keyClick(window, Qt::Key_Right);
+        QTRY_VERIFY(!visualItem(info, "infoDot"));
+        QTRY_VERIFY(!visualItem(info, "placeMap") && !visualItem(info, "mapName"));
+        QTest::qWait(400);
+        QCOMPARE(server.requests.size(), asked);
+    }
+
+    void mapFollowsPhoto()
+    {
+        TileServer server;
+        const auto map = useMap(server);
+        auto *info = openInfo(QStringLiteral(SAMPLE_DIR "/IMG_2841.jpg"), {1440, 980});
+        QVERIFY(info);
+        const auto r5 = camera("Canon", "EOS R5", "canon/eos-r5");
+        const auto go = [&](int photo, QPointF place) {
+            tell(info, QString("%1.jpg\nCamera  EOS R5\nGPS  57.6282 N, 6.2905 W").arg(photo), r5, place, "Highland, Scotland");
+        };
+        // Ten photos in a rush, each from a place far from the last.
+        for (int i = 0; i < 10; ++i) {
+            go(i, peak(40 * i));
+            QTest::qWait(100);
+            QCOMPARE(server.requests.size(), 0);
+        }
+        QTRY_COMPARE(map->state(), "ready");
+        QCOMPARE(server.count("/planet"), 1);
+        QCOMPARE(server.count("/week1/14/"), 1);
+        QCOMPARE(server.count(QString("/week1/14/%1/").arg(7905 + 360).toUtf8()), 1);
+        // The same place a few steps further keeps the map.
+        const auto picture = map->picture();
+        const auto asked = server.requests.size();
+        go(10, peak(360) + QPointF(.0001, 0));
+        QTest::qWait(400);
+        QCOMPARE(map->picture(), picture);
+        QCOMPARE(map->state(), "ready");
+        // The last map is gone while the next one is on its way.
+        server.answer = [](const QByteArray &) { return std::optional(QByteArray()); }; // never
+        go(11, peak(1000));
+        QTRY_COMPARE(map->state(), "waiting");
+        QTRY_VERIFY(!visualItem(info, "placeMap") && !visualItem(info, "mapName"));
+        QTRY_VERIFY(server.requests.size() > asked);
+        // An answer that comes late for it never shows.
+        const auto sockets = server.findChildren<QTcpSocket *>();
+        server.answer = {};
+        go(12, peak(2000));
+        QTRY_VERIFY(said(info, "infoName") == "12");
+        for (auto *socket : sockets)
+            socket->write(reply(tileType, peakTile()));
+        QTest::qWait(150);
+        QCOMPARE(map->state(), "waiting");
+        QCOMPARE(map->picture(), picture);
+        QTRY_COMPARE(map->state(), "ready");
+        QVERIFY(server.count(QString("/week1/14/%1/").arg(7905 + 2000).toUtf8()) == 1);
+        // Closing the details ends a fetch that waits.
+        const auto last = server.requests.size();
+        go(13, peak(3000));
+        QTRY_COMPARE(map->state(), "waiting");
+        QTest::keyClick(window, Qt::Key_I);
+        QTRY_COMPARE(map->state(), "hidden");
+        QTest::qWait(400);
+        QCOMPARE(server.requests.size(), last);
+    }
+
+    void mapFollowsWindow()
+    {
+        TileServer server;
+        const auto map = useMap(server);
+        auto *info = openInfo(QStringLiteral(SAMPLE_DIR "/IMG_2841.jpg"), {1440, 980});
+        QVERIFY(info);
+        tell(info, "1.jpg\nCamera  EOS R5\nGPS  57.6282 N, 6.2905 W", camera("Canon", "EOS R5", "canon/eos-r5"), peak(),
+             "Highland, Scotland");
+        QTRY_COMPARE(map->state(), "ready");
+        const auto asked = server.requests.size();
+        // A smaller window draws from what is here. Until it rests, the last map stays under the dot.
+        auto picture = map->picture();
+        window->resize(1440, 900);
+        QTRY_COMPARE(info->height(), 900.);
+        QCOMPARE(map->picture(), picture);
+        QTRY_VERIFY(visualItem(info, "mapPicture"));
+        auto *shown = visualItem(info, "mapPicture");
+        auto *dot = visualItem(info, "infoDot");
+        QVERIFY(shown && dot);
+        const auto apart = [&] { return dot->mapToScene({9, 9}) - shown->mapToScene({}); };
+        QCOMPARE(apart(), -map->frame().topLeft());
+        QTRY_VERIFY(map->picture() != picture);
+        QCOMPARE(map->frame().height(), info->property("mapArea").toRectF().height());
+        QCOMPARE(apart(), -map->frame().topLeft());
+        QCOMPARE(server.requests.size(), asked);
+        // A much larger one needs more, and never goes blank.
+        picture = map->picture();
+        window->resize(1440, 1800);
+        QTRY_VERIFY(server.requests.size() > asked);
+        QCOMPARE(map->state(), "ready");
+        QTRY_VERIFY(map->picture() != picture);
+        QCOMPARE(map->frame().height(), info->property("mapArea").toRectF().height());
+        // Below the photo it starts beside the words and the window cuts it.
+        window->resize(600, 800);
+        QTRY_COMPARE(map->frame().height(), 230.);
+        QTRY_COMPARE(visualItem(info, "placeMap")->mapToScene({}).x(), 24. + 256);
+        QCOMPARE(apart(), -map->frame().topLeft());
+    }
+
+    void mapFailed()
+    {
+        TileServer server;
+        const auto broken = [](const QByteArray &) {
+            return std::optional("HTTP/1.1 500 Broken\r\nContent-Length: 0\r\n\r\n"_ba);
+        };
+        server.answer = [](const QByteArray &) { return std::optional(QByteArray()); }; // never
+        const auto map = useMap(server);
+        auto *info = openInfo(QStringLiteral(SAMPLE_DIR "/IMG_2841.jpg"), {1440, 980});
+        QVERIFY(info);
+        const auto go = [&](int photo, QPointF place) {
+            tell(info, QString("%1.jpg\nCamera  iPhone 16 Pro\nGPS  46.6943 N, 12.0854 E").arg(photo), camera({}, "iPhone 16 Pro"), place,
+                 "South Tyrol, Italy");
+        };
+        go(1, peak());
+        QTRY_VERIFY(server.requests.size() > 0);
+        QTest::qWait(100);
+        QCOMPARE(map->state(), "waiting");
+        QVERIFY(!visualItem(info, "mapCross") && visualItem(info, "infoGPS"));
+        server.answer = broken;
+        go(2, peak(50));
+        QTRY_COMPARE(map->state(), "failed");
+        QTRY_VERIFY(visualItem(info, "mapCross"));
+        auto *cross = visualItem(info, "mapCross");
+        QTRY_COMPARE(cross->opacity(), 1.);
+        QVERIFY(!visualItem(info, "infoGPS") && !visualItem(info, "infoRegion") && visualItem(info, "infoDot"));
+        QCOMPARE(said(info, "mapLatitude"), "46.6943 N");
+        QCOMPARE(said(info, "mapLongitude"), "12.0854 E");
+        QCOMPARE(said(info, "mapRegion"), "SOUTH TYROL, ITALY");
+        // As on the board: the numbers stand 13 above and 13 left of the lines, and reach their ends.
+        QCOMPARE(letters(info, "mapLatitude"), 621.);
+        auto *level = visualItem(info, "mapLatitude"), *upright = visualItem(info, "mapLongitude");
+        const double end = level->property("contentWidth").toReal() - level->property("font").value<QFont>().letterSpacing();
+        QVERIFY2(qAbs(level->x() + end - 208) < 1.5, qPrintable(QString::number(end)));
+        QCOMPARE(upright->mapToItem(info, {0, upright->baselineOffset()}), QPointF(140, 622));
+        auto *words = visualItem(info, "mapWords");
+        QCOMPARE(words->property("text").toString(), "SHOW THE MAP");
+        QCOMPARE(words->mapToItem(info, {0, words->baselineOffset()}), QPointF(167, 667));
+        // A second failure keeps the cross, and the words keep the keyboard.
+        auto asked = server.requests.size();
+        click("mapAgain");
+        QTRY_VERIFY(server.requests.size() > asked);
+        QTest::qWait(150);
+        QCOMPARE(map->state(), "failed");
+        QCOMPARE(cross->opacity(), 1.);
+        auto *again = visualItem(info, "mapAgain");
+        again->forceActiveFocus(Qt::TabFocusReason);
+        // Enter brings the map. It opens from the point, and the keyboard goes back to the photo.
+        server.answer = {};
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(map->state(), "ready");
+        auto *picture = visualItem(info, "placeMap");
+        QVERIFY(picture);
+        QCOMPARE(picture->opacity(), 1.);
+        QVERIFY(picture->property("opening").toBool());
+        QCOMPARE(window->activeFocusItem(), window->findChild<QQuickItem *>("photoStage"));
+        QTRY_VERIFY(!picture->property("opening").toBool() && !visualItem(info, "mapCross"));
+        QVERIFY(visualItem(info, "infoGPS") && visualItem(info, "mapPicture"));
+        // The next photo tries by itself, also from the same place, and so does the network's return.
+        server.answer = broken;
+        go(3, peak(100));
+        QTRY_COMPARE(map->state(), "failed");
+        asked = server.requests.size();
+        go(4, peak(100));
+        QTRY_VERIFY(server.requests.size() > asked);
+        QTest::qWait(150);
+        QCOMPARE(map->state(), "failed");
+        server.answer = {};
+        map->networkChanged(QNetworkInformation::Reachability::Disconnected);
+        QTest::qWait(300);
+        QCOMPARE(map->state(), "failed");
+        map->networkChanged(QNetworkInformation::Reachability::Online);
+        QTRY_COMPARE(map->state(), "ready");
+    }
+
+    void mapHidden()
+    {
+        TileServer server;
+        const auto map = useMap(server);
+        session->setMaps(false);
+        auto *info = openInfo(QStringLiteral(SAMPLE_DIR "/IMG_2841.jpg"), {1440, 980});
+        QVERIFY(info);
+        const auto r5 = camera("Canon", "EOS R5", "canon/eos-r5");
+        const QString file = "1.jpg\nTaken  14 Sep 2025, 18:42\nPixels  8192 × 4884\nSize  42.6 MB",
+                      gps = "\nGPS  57.6282 N, 6.2905 W", settings = "\nShutter  1/320 s\nAperture  F5.6\nISO  100";
+        for (const auto &size : {QSize(1440, 980), QSize(1080, 700), QSize(600, 800), QSize(1080, 500)}) {
+            window->resize(size);
+            QTRY_COMPARE(window->size(), size);
+            for (const auto &[details, art] : {std::pair(file + settings + gps, r5), {file + settings + gps, camera({}, "iPhone 16 Pro")},
+                                               {file + gps, QVariantMap()}}) {
+                tell(info, details, art, peak(), "California, United States");
+                QTest::qWait(300);
+                QVERIFY(!window->grabWindow().isNull());
+                QVERIFY(info->property("mapArea").toRectF().isEmpty());
+                for (const auto *each : {"infoDot", "placeMap", "mapName", "mapCross"})
+                    QVERIFY2(!visualItem(info, each), each);
+                QCOMPARE(said(info, "infoGPS"), "57.6282 N, 6.2905 W");
+                if (size.width() > 900)
+                    QCOMPARE(said(info, "infoRegion"), "CALIFORNIA, UNITED STATES");
+                auto *page = visualItem(info, "infoPage");
+                const auto all = texts(page, page);
+                for (qsizetype i = 0; i < all.size(); ++i) {
+                    for (qsizetype j = 0; j < i; ++j)
+                        QVERIFY2(!all[i].second.adjusted(1, 1, -1, -1).intersects(all[j].second),
+                                 qPrintable(all[i].first + " | " + all[j].first));
+                }
+                if (size == QSize(1440, 980) && !art.isEmpty())
+                    QCOMPARE(visualItem(visualItem(info, "infoLargeDrawing"), "cameraDrawn") != nullptr, art == r5);
+                if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
+                    QTest::qWait(600);
+                    QVERIFY(window->grabWindow().save(QString("hidden-%1x%2-%3.png").arg(size.width()).arg(size.height())
+                                                          .arg(art.value("name").toString().replace(' ', '-'))));
+                }
+            }
+        }
+        QCOMPARE(map->state(), "hidden");
+        QCOMPARE(server.requests.size(), 0);
+        // Shown again, it comes, and hiding ends it.
+        server.answer = [](const QByteArray &) { return std::optional(QByteArray()); }; // never
+        session->setMaps(true);
+        window->resize(1440, 980);
+        QTRY_VERIFY(server.requests.size() > 0);
+        session->setMaps(false);
+        QTRY_COMPARE(map->state(), "hidden");
+        QTRY_VERIFY(std::ranges::all_of(server.findChildren<QTcpSocket *>(), [](const QTcpSocket *socket) {
+            return socket->state() == QAbstractSocket::UnconnectedState;
+        }));
+    }
+
+    void infoScrollsToTheKeyboard()
+    {
+        auto *info = openInfo(QStringLiteral(SAMPLE_DIR "/IMG_2841.jpg"), {1080, 500});
+        QVERIFY(info);
+        tell(info, "IMG_2841.jpg\nTaken  14 Sep 2025, 18:42\nPixels  8192 × 4884\nSize  42.6 MB\nLens  RF24-105mm"
+                   "\nShutter  1/320 s\nAperture  F5.6\nISO  100\nGPS  57.6282 N, 6.2905 W",
+             camera("Canon", "EOS R5", "canon/eos-r5"), {-6.2905, 57.6282}, "Highland, Scotland");
+        QTRY_COMPARE(said(info, "infoCamera"), "Canon\nEOS R5");
+        QVERIFY(visualItem(info, "infoPage")->height() > info->height());
+        visualItem(info, "infoClose")->forceActiveFocus(Qt::TabFocusReason);
+        for (int i = 0; i < 11; ++i) {
+            QTest::keyClick(window, i < 10 ? Qt::Key_Tab : Qt::Key_Backtab);
+            auto *at = window->activeFocusItem();
+            QVERIFY(info->isAncestorOf(at));
+            const auto box = [&] { return at->mapRectToItem(info, at->boundingRect()); };
+            QTRY_VERIFY2(box().top() >= 0 && box().bottom() <= info->height(), qPrintable(at->objectName()));
+        }
+    }
+
+    void aboutNamesTheSources()
+    {
+        QVERIFY(QMetaObject::invokeMethod(window, "showAbout"));
+        auto *sources = window->findChild<QQuickItem *>("aboutSources");
+        QVERIFY(sources);
+        QTRY_VERIFY(sources->isVisible());
+        LinkCatcher links;
+        QString text;
+        const std::function<void(QQuickItem *)> read = [&](QQuickItem *parent) {
+            for (auto *child : parent->childItems()) {
+                if (child->objectName() == "aboutLink") {
+                    QVERIFY(QQuickTest::qWaitForPolish(window));
+                    QTest::mouseClick(window, Qt::LeftButton, {}, child->mapToScene(child->boundingRect().center()).toPoint());
+                }
+                if (child->objectName() != "aboutLink" && child->property("lineHeight").isValid())
+                    text += child->property("text").toString();
+                read(child);
+            }
+        };
+        read(sources);
+        QCOMPARE(text, QString::fromUtf8("Maps: OpenFreeMap, © OpenMapTiles, © OpenStreetMap. "
+                                         "Land: Mapterhorn. Regions: Natural Earth."));
+        QCOMPARE(links.opened.size(), 5);
+        QVERIFY(links.opened.contains(QUrl("https://www.openstreetmap.org/copyright")));
+        if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"))
+            QVERIFY(window->grabWindow().save("about.png"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!window->property("modalOpen").toBool());
     }
 
     void copySaysCopied()

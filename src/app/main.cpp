@@ -1,4 +1,5 @@
 #include "app/viewersession.h"
+#include "map/placemap.h"
 #include "platform/desktop.h"
 #include "platform/folderaccess.h"
 #include "platform/singleinstance.h"
@@ -72,7 +73,8 @@ int main(int argc, char **argv)
     }
 
     ViewerSession session;
-    QVariantMap properties{{"session", QVariant::fromValue(&session)}};
+    PlaceMap placeMap;
+    QVariantMap properties{{"session", QVariant::fromValue(&session)}, {"placeMap", QVariant::fromValue(&placeMap)}};
 #ifdef Q_OS_MACOS
     DefaultViewer defaultViewer;
     properties.insert("defaultViewer", QVariant::fromValue(&defaultViewer));
@@ -84,6 +86,7 @@ int main(int argc, char **argv)
     QQmlApplicationEngine engine;
     engine.addImageProvider("photos", session.imageProvider());
     engine.addImageProvider("thumbnails", session.thumbnailProvider());
+    engine.addImageProvider("map", placeMap.imageProvider());
 #ifdef Q_OS_MACOS
     engine.addImageProvider("apps", new AppIconProvider);
 #endif

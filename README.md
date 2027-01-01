@@ -1,6 +1,6 @@
 # ShotView
 
-ShotView opens local photos over a dimmed desktop on macOS and Windows. Browse the current folder, zoom toward the pointer, or start a slideshow. The viewer works offline.
+ShotView opens local photos over a dimmed desktop on macOS and Windows. Browse the current folder, zoom toward the pointer, or start a slideshow. The viewer works offline; only the map in the photo information comes from the internet.
 
 ## Build the desktop viewer
 
@@ -129,7 +129,9 @@ The bottom row shows the thumbnails in the center, with previous and next at the
 
 On Mac, the dashed place beside Share opens the photo in another app. The first app you pick opens it and becomes your usual app; its own icon, in white, takes that place, and a click or **E** opens the next photo there. For another app, point at the icon and click the arrow, or press **⇧E**, then type or pick a name. That is for this time only; click the dot beside a name to make it the usual app. **OTHER APP** finds one that isn’t listed. RAW photos get their own usual app if yours can’t open them. The other app works on your original file, so ShotView first asks about a rotation you haven’t saved. When you come back, the photo shows your edits.
 
-Press **+** or **−** to zoom in steps. Press **I** for photo information. The photo makes room for a drawing of its camera, the lens and settings, where it was taken, its date, size and name, which follow it as you browse; a small window shows them below it. Its values can be selected and copied. The filmstrip moves with the photo and stays centered under it. Press **I** or Esc to close them.
+Press **+** or **−** to zoom in steps. Press **I** for photo information. The photo makes room for a drawing of its camera, the lens and settings, where it was taken on a map, its date, size and name, which follow it as you browse; a small window shows them below it. Its values can be selected and copied. The filmstrip moves with the photo and stays centered under it. Press **I** or Esc to close them.
+
+The map loads by itself, and only while the photo information is open on a photo with a place. ShotView then asks tiles.openfreemap.org and tiles.mapterhorn.com for the map squares around that place. They learn your internet address and which squares you ask for, and so roughly where the photo was taken, but never its exact coordinates, its name or the photo itself. Squares stay on your computer for the next look. If a map doesn’t load, click **SHOW THE MAP** to try again. To ask for none at all, set **MAPS** to **HIDE** under **VIEWING** in Preferences; the region and coordinates, which ShotView knows by itself, stay. **About ShotView** names the sources of the maps.
 
 Find rotation and photo information in the **Photo** menu on macOS or **More options** on Windows.
 
@@ -163,7 +165,7 @@ Open **ShotView → Preferences…** on Mac or choose **Preferences…** from th
 
 - **DEFAULT FOR**, on Mac, shows every supported format in a pane over the photo. Click a format to open its photos in ShotView by default, and confirm in the window macOS shows. Its pane then lifts, and the photo shines through. Click it again to give the format back to Preview. Type a format or a camera maker, such as CR3 or Nikon, to find it.
 - **BROWSING** controls what ShotView starts with, sort order, stacks, what happens at the last photo, scrolling and Trash. **STACK** shows a RAW and the JPEG or HEIC the camera saved with it as one photo. **AT THE END** applies to browsing and slideshows. **RIGHT AWAY** moves photos to Trash without a question.
-- **VIEWING** controls how dark the desktop is, how long controls stay visible and the filmstrip. Drag through **DARK**.
+- **VIEWING** controls how dark the desktop is, how long controls stay visible, the filmstrip and the maps in the photo information. Drag through **DARK**.
 - **SLIDESHOW** controls the time each photo is shown, from a second to an hour, and the order. Click a number, scroll or type one.
 - **SHORTCUTS** shows the keys ShotView uses where they are on a US keyboard. Press **?** to open it from a photo. Hold ⌘ (Ctrl on Windows), or click it, to see what the keys do with it. On Mac, ⇧ and ⌥ add more. Keys only light up here, except those that move around Preferences or close it.
 
