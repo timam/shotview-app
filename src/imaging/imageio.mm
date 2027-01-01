@@ -10,6 +10,18 @@
 
 namespace Imaging {
 
+static QSize uprightSize(NSDictionary *info)
+{
+    QSize size([info[(NSString *)kCGImagePropertyPixelWidth] intValue],
+               [info[(NSString *)kCGImagePropertyPixelHeight] intValue]);
+    if (size.isEmpty()) { // A RAW that Apple can't develop.
+        NSDictionary *exif = info[(NSString *)kCGImagePropertyExifDictionary];
+        size = {[exif[(NSString *)kCGImagePropertyExifPixelXDimension] intValue],
+                [exif[(NSString *)kCGImagePropertyExifPixelYDimension] intValue]};
+    }
+    return [info[(NSString *)kCGImagePropertyOrientation] intValue] >= 5 ? size.transposed() : size;
+}
+
 // Use the system's composite image for layered files. Render HDR into the viewer's SDR space.
 // With stored, return only a thumbnail that is already in the file.
 QImage decodeImageIO(const QString &path, QSize bounds, QSize *originalSize, bool stored)
@@ -24,13 +36,9 @@ QImage decodeImageIO(const QString &path, QSize bounds, QSize *originalSize, boo
         if (!properties)
             return {};
         const auto releaseProperties = qScopeGuard([&] { CFRelease(properties); });
-        NSDictionary *info = (NSDictionary *)properties;
-        QSize size([info[(NSString *)kCGImagePropertyPixelWidth] intValue],
-                   [info[(NSString *)kCGImagePropertyPixelHeight] intValue]);
+        const auto size = uprightSize((NSDictionary *)properties);
         if (size.isEmpty() || qint64(size.width()) * size.height() > 128'000'000)
             return {};
-        if ([info[(NSString *)kCGImagePropertyOrientation] intValue] >= 5)
-            size.transpose();
         const auto target = bounds.isEmpty() ? size
             : size.boundedTo(size.scaled(bounds, Qt::KeepAspectRatio));
         NSDictionary *options = @{
@@ -82,6 +90,7 @@ PhotoInfo readImageIO(const QString &path)
         NSDictionary *tiff = info[(NSString *)kCGImagePropertyTIFFDictionary];
         NSDictionary *exif = info[(NSString *)kCGImagePropertyExifDictionary];
         NSDictionary *gps = info[(NSString *)kCGImagePropertyGPSDictionary];
+        result.size = uprightSize(info);
         const auto text = [](id value) {
             return QString::fromNSString([value description]).trimmed();
         };

@@ -93,6 +93,25 @@ QSize photoSize(const LibRaw &raw)
     return sizes.flip & 4 ? size.transposed() : size;
 }
 
+// What the camera calls the photo's size. The decoders keep some pixels of border.
+QSize cameraSize(const LibRaw &raw, QSize written)
+{
+    const auto whole = photoSize(raw);
+    const auto &sizes = raw.imgdata.sizes;
+    // LibRaw starts this area at a whole block of the color pattern, which can cut up to 5 pixels off.
+    // An odd length shows it, and the cameras' own are multiples of 8.
+    const auto length = [](int cut) { return cut % 2 ? (cut + 7) / 8 * 8 : cut; };
+    QSize inner(length(sizes.raw_inset_crops[0].cwidth), length(sizes.raw_inset_crops[0].cheight));
+    if (sizes.flip & 4)
+        inner.transpose();
+    // Either can also be a preview's or another shape's.
+    for (const auto size : {written, inner}) {
+        if (covers(size, whole, whole))
+            return size;
+    }
+    return whole;
+}
+
 // Empty when the header is unreadable or claims too many pixels.
 QSize jpegSize(const libraw_thumbnail_t &thumb)
 {
@@ -321,6 +340,39 @@ QImage readRawPreview(const QString &path, QSize bounds, QSize *originalSize, bo
 }
 
 #ifndef Q_OS_MACOS
+// Reads only what the header needs.
+struct HeifReader final : heif::Context::Reader
+{
+    explicit HeifReader(const QString &path) : file(path) {}
+    int64_t get_position() const override { return file.pos(); }
+    int read(void *data, size_t size) override
+    {
+        return file.read(static_cast<char *>(data), qint64(size)) == qint64(size) ? 0 : 1;
+    }
+    int seek(int64_t position) override { return file.seek(position) ? 0 : 1; }
+    heif_reader_grow_status wait_for_file_size(int64_t size) override
+    {
+        return size <= file.size() ? heif_reader_grow_status_size_reached
+                                   : heif_reader_grow_status_size_beyond_eof;
+    }
+    QFile file;
+};
+
+QSize heifSize(const QString &path)
+{
+    HeifReader reader(path);
+    if (!reader.file.open(QFile::ReadOnly))
+        return {};
+    try {
+        heif::Context context;
+        context.read_from_reader(reader);
+        const auto handle = context.get_primary_image_handle();
+        return {handle.get_width(), handle.get_height()};
+    } catch (const heif::Error &) {
+        return {};
+    }
+}
+
 QImage decodeHeif(const QString &path)
 {
     QFile file(path);
@@ -418,7 +470,7 @@ bool brokenPlace(const QString &path)
 }
 #endif
 
-PhotoInfo readPhotoInfo(const QString &path)
+PhotoInfo readPhotoInfo(const QString &path, const LibRaw *raw)
 {
     PhotoInfo info;
 #ifdef Q_OS_MACOS
@@ -426,9 +478,7 @@ PhotoInfo readPhotoInfo(const QString &path)
     if (!info.place.isNull() && brokenPlace(path))
         info.place = {};
     // Image I/O does not recognize a few older RAW containers.
-    if (!info.make.isEmpty() || !info.model.isEmpty() || !Imaging::isRaw(path))
-        return info;
-    if (const auto raw = openRaw(path)) {
+    if (raw && info.make.isEmpty() && info.model.isEmpty()) {
         const auto &id = raw->imgdata.idata;
         const auto &shot = raw->imgdata.other;
         // LibRaw tidies these, so they can differ from the camera's own spelling.
@@ -481,6 +531,9 @@ PhotoInfo readPhotoInfo(const QString &path)
         info.iso = value("Exif.Photo.ISOSpeedRatings");
         info.aperture = value("Exif.Photo.FNumber");
         info.shutter = value("Exif.Photo.ExposureTime");
+        info.size = {value("Exif.Photo.PixelXDimension").toInt(), value("Exif.Photo.PixelYDimension").toInt()};
+        if (raw && raw->imgdata.sizes.flip & 4)
+            info.size.transpose();
         // Degrees, minutes and seconds as fractions. NaN when missing or broken.
         auto degrees = [&exif](const char *key) {
             const auto item = exif.findKey(Exiv2::ExifKey(key));
@@ -502,6 +555,29 @@ PhotoInfo readPhotoInfo(const QString &path)
     }
 #endif
     return info;
+}
+
+// As the photo stands on screen, from its header. Empty when that doesn't tell.
+QSize shownSize(const QString &path, const PhotoInfo &info, const LibRaw *raw)
+{
+    const auto type = QFileInfo(path).suffix().toLower();
+    if (raw)
+        return cameraSize(*raw, info.size);
+#ifdef Q_OS_MACOS
+    // The system also knows a few cameras that LibRaw doesn't.
+    if (rawTypes.contains(type) || heifTypes.contains(type) || imageIOTypes.contains(type))
+        return info.size;
+#else
+    if (rawTypes.contains(type))
+        return {};
+    if (heifTypes.contains(type)) {
+        if (const auto size = heifSize(path); !size.isEmpty())
+            return size;
+    }
+#endif
+    QImageReader reader(path);
+    const auto size = reader.size();
+    return reader.transformation().testFlag(QImageIOHandler::TransformationRotate90) ? size.transposed() : size;
 }
 
 } // namespace
@@ -637,8 +713,9 @@ Details details(const QString &path)
 {
     const QFileInfo file(path);
     waitForFile(path);
-    const auto size = QImageReader(path).size();
-    const auto info = readPhotoInfo(path);
+    const auto raw = isRaw(path) ? openRaw(path) : nullptr;
+    const auto info = readPhotoInfo(path, raw.get());
+    const auto size = shownSize(path, info, raw.get());
     // File names and EXIF may hold line breaks, which would pass for lines of their own here.
     auto oneLine = [](QString text) {
         static const QRegularExpression breaks("[\\n\\v\\f\\r\\x{85}\\x{2028}\\x{2029}]");

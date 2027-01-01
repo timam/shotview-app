@@ -328,6 +328,66 @@ private slots:
         QVERIFY(Imaging::exifDateText("2026:08:24 19:42:05").startsWith("24 "));
     }
 
+    void pixels_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QByteArray>("bytes");
+        QTest::addColumn<QSize>("size");
+        // A raw photo behind a small picture, as in most raw files, from a camera held upright.
+        const auto raw = [](QSize crop) {
+            auto bytes = grayDng({512, 256}, 6, crop);
+            const auto number = [](quint32 value) {
+                QByteArray four(4, '\0');
+                qToLittleEndian(value, four.data());
+                return four;
+            };
+            const auto first = quint32(bytes.size());
+            bytes += tiffDirectory({{254, 4, 1, number(1)}, {256, 4, 1, number(32)}, {257, 4, 1, number(16)},
+                                    {258, 3, 1, number(8)}, {259, 3, 1, number(1)}, {262, 3, 1, number(1)},
+                                    {273, 4, 1, number(512)}, {274, 3, 1, number(6)}, {277, 3, 1, number(1)},
+                                    {278, 4, 1, number(16)}, {279, 4, 1, number(512)}, {330, 4, 1, number(8)},
+                                    {50706, 1, 4, number(0x401)}},
+                                   first, QDataStream::LittleEndian);
+            qToLittleEndian(first, bytes.data() + 4);
+            return bytes;
+        };
+        QTest::newRow("raw") << "a.dng" << raw({}) << QSize(256, 512);
+        // Without the border that only the decoders keep.
+        QTest::newRow("raw with a border") << "a.dng" << raw({504, 252}) << QSize(252, 504);
+        auto jpeg = plainJpeg({48, 32}, Qt::red);
+        jpeg.insert(2, QByteArray::fromHex("ffe1002245786966000049492a0008000000"
+                                           "0100120103000100000006000000" "00000000"));
+        QTest::newRow("upright jpeg") << "a.jpg" << jpeg << QSize(32, 48);
+        QTest::newRow("small heic") << "a.heic" << heicPhoto() << QSize(128, 128);
+#ifdef Q_OS_MACOS
+        // Converted below.
+        for (const auto *type : {"heic", "tiff", "avif", "exr"})
+            QTest::newRow(type) << QString("a.") + type << jpeg << QSize();
+#endif
+    }
+
+    void pixels()
+    {
+        QFETCH(QString, name);
+        QFETCH(QByteArray, bytes);
+        QFETCH(QSize, size);
+        QTemporaryDir dir;
+        const auto path = dir.filePath(name);
+        const bool convert = bytes.startsWith("\xff\xd8") && !name.endsWith(".jpg");
+        QFile file(convert ? dir.filePath("source.jpg") : path);
+        QVERIFY(file.open(QFile::WriteOnly));
+        QCOMPARE(file.write(bytes), bytes.size());
+        file.close();
+        if (convert) {
+            const auto type = QString(QTest::currentDataTag()).replace("exr", "com.ilm.openexr-image");
+            QCOMPARE(QProcess::execute("/usr/bin/sips", {"-s", "format", type, file.fileName(), "--out", path}), 0);
+            QVERIFY(!Imaging::load(path, {20, 20}, nullptr, &size).isNull()); // As it stands on screen.
+            QVERIFY(!size.isEmpty());
+        }
+        const auto line = Imaging::details(path).text.split('\n').filter("Pixels  ").join("");
+        QCOMPARE(line, size.isEmpty() ? QString() : QString("Pixels  %1 × %2").arg(size.width()).arg(size.height()));
+    }
+
     void detailsKeepTheirLines()
     {
         QTemporaryDir dir;

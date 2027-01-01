@@ -12,6 +12,7 @@ namespace Imaging {
 struct PhotoInfo {
     QString taken, make, model, lens, iso, aperture, shutter;
     QPointF place; // (longitude, latitude), null when there is none.
+    QSize size;    // As the file writes it, turned upright. It can be another than the one on screen.
 };
 
 inline QString dateText(const QDateTime &date)
