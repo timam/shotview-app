@@ -1415,3 +1415,7 @@ Outcome: Nikon Z9, Z5, Z50, D500, D7500 and D3500, Fujifilm X-T2, X-T30 and X100
 - The GX85 top is nearly white on white, so its top edge in the cut-out was followed by eye. Its score is less independent than the others.
 - The Leica Q source photo has a square hood on. The lens is drawn without it, with the size taken from a photo without the hood.
 - When a shop photo shows the floor, look for a straight maker picture first. It saved repairing the G7 and RX100 cut-outs.
+
+## 2027-01-01: Folder names changed
+
+- `assets/cameras-v2/` is now `assets/cameras/`, and the old `assets/cameras/database/` files are in the git-ignored `work/camera-database/`. Entries above use the old paths.

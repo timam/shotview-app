@@ -1,6 +1,6 @@
 ---
 name: camera-vector
-description: Draw a real camera body as a smooth editable SVG for ShotView from a front-on photo, check it against the photo, and save accepted drawings in assets/cameras-v2.
+description: Draw a real camera body as a smooth editable SVG for ShotView from a front-on photo, check it against the photo, and save accepted drawings in assets/cameras.
 ---
 
 # Camera vector
@@ -9,7 +9,7 @@ Every camera gets its own body drawing, made from its own photo. Do not use a sh
 
 Before starting, read `LEARNINGS.md` in this skill directory and apply relevant lessons. Entries up to the "real likeness" ones of 2026-12-31 describe the retired Flickr matching; its scripts and drawings are in git history before the cleanup of that date.
 
-Take the model name and catalog ID from `assets/cameras/database/catalog.csv`. Batches are fine, but find the photo for, draw, check and accept each model separately.
+Take the model name and catalog ID from `work/camera-database/catalog.csv`. Batches are fine, but find the photo for, draw, check and accept each model separately.
 
 ## Tools
 
@@ -25,7 +25,7 @@ Run from the project root with NumPy and OpenCV installed in a virtual environme
 
 Measure before drawing. Black cameras hide their controls at normal brightness, and an outline that lines up can still carry invented dials, viewfinders and grips.
 
-1. Find a front-on photo of the exact model before anything else: the camera database (`image_file` in `assets/cameras/database/camera-data.json`, resolved under the local clone `assets/cameras/database/CameraDatabase/`), Wikimedia Commons, then the maker's launch articles and press pages. Compare the candidates on one contact sheet. Reject a photo that shows the top plate or a side of the body, has a lens cap or strap over the front, or carries an accessory grip. If none is left, skip the camera and say so; do not guess a front view from an angled one. Keep the photo in `work/`, out of git and the app, and add its page, author and licence to `assets/cameras-v2/SOURCES.md`.
+1. Find a front-on photo of the exact model before anything else: the camera database (`image_file` in `work/camera-database/camera-data.json`, resolved under the local clone `work/camera-database/CameraDatabase/`, which must be cloned again first; see `SOURCE.md` there), Wikimedia Commons, then the maker's launch articles and press pages. Compare the candidates on one contact sheet. Reject a photo that shows the top plate or a side of the body, has a lens cap or strap over the front, or carries an accessory grip. If none is left, skip the camera and say so; do not guess a front view from an angled one. Keep the photo in `work/`, out of git and the app, and add its page, author and licence to `assets/cameras/SOURCES.md`.
 2. Make close-ups that cover the whole camera: each side of the top plate, the viewfinder, the grip, the lens and the front controls. View every one.
 
    ```sh
@@ -57,11 +57,11 @@ On 2026-12-31 the user approved this level after a trial of 20. Use it only when
 1. Enlarge the database photo 8 times and lay a grid labelled in photo pixels over it. Read the edges from that.
 2. Shrink the traced silhouette by 0.7 photo pixel before scoring, because blur widens it by that much. Keep the pass marks unchanged. If a removable lens sticks out past the body, cut it from the silhouette.
 3. Lay every drawing over its photo and correct each part that is off. The score does not notice a lens or flash in the wrong place.
-4. Accept it against the list below, and add it to the basic table in `assets/cameras-v2/SOURCES.md`.
+4. Accept it against the list below, and add it to the basic table in `assets/cameras/SOURCES.md`.
 
 ### Accept a real-camera drawing
 
-The minimum quality is `assets/cameras-v2/canon/eos-1d-x.svg`. The user approved it and then the first batch: EOS 5D Mark III, D850, A7 IV, X-T5, E-M1 Mark III and Tough TG-6. Save accepted drawings as `assets/cameras-v2/<manufacturer>/<model>.svg`, using the catalog ID for the path. A drawing is accepted only when all of these hold:
+The minimum quality is `assets/cameras/canon/eos-1d-x.svg`. The user approved it and then the first batch: EOS 5D Mark III, D850, A7 IV, X-T5, E-M1 Mark III and Tough TG-6. Save accepted drawings as `assets/cameras/<manufacturer>/<model>.svg`, using the catalog ID for the path. A drawing is accepted only when all of these hold:
 
 1. **Right camera.** A front-on photo is confirmed as the exact model, and its source is recorded. If it is under about 600 pixels wide, mark the drawing "basic" until a better photo is found.
 2. **Right shape.** `scripts/score_likeness.py photo.png render.png --place SCALE X Y` passes: whole outline 96% or more, top third 94% or more, 95% of the edge within 1.25% of body width. The seven approved drawings score 97.9–99.0%, 95.2–98.1% and 0.45–0.97%. If the background, a shadow or a loose strap counts as camera, score against a black-on-white cut-out made from the photo, never from the drawing, and look at the cut-out first. A hand-traced cut-out is weaker evidence than one taken from a plain background; rely on the overlay then. The marks only reject: smudged, crowded and wrongly angled parts have all passed them.

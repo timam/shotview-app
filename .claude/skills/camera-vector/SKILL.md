@@ -1,6 +1,6 @@
 ---
 name: camera-vector
-description: Use when drawing, refining or checking a camera body SVG for ShotView from a photo of the real camera, or adding cameras to assets/cameras-v2.
+description: Use when drawing, refining or checking a camera body SVG for ShotView from a photo of the real camera, or adding cameras to assets/cameras.
 ---
 
 # Camera vector
