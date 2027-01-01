@@ -1348,3 +1348,12 @@ Outcome: Nikon Z9, Z5, Z50, D500, D7500 and D3500, Fujifilm X-T2, X-T30 and X100
 - A hand-written `A` command inside `B(...)` is dropped without an error. Use the `A(x,y,r,a0,a1)` helper.
 - A tall body such as the 1D X Mark III is drawn at a smaller scale, so leave out parts under about 13 photo pixels, not 9.
 - The G9 II second photo is angled. The R5 C, E-P7, fp L and 1D X Mark III second photos are also maker photos, so they are not independent.
+
+## 2027-01-01: Canon 850D, Nikon D6, Olympus E-PL10, Panasonic G100, Fujifilm X-T200, and five shared bodies
+
+- Shared bodies, each compared by eye with a photo of the second camera: X-T30 II (X-T30), GH5 II (GH5), M10-R (M10 Typ 3656), SL2-S (SL2), EOS M50 II (EOS M50). The SL2-S photo is angled, so its match is less certain.
+- The scorer takes half a line off the drawing, so it treats the centre of the line as the edge. In the overlay, a thin blue rim along a top edge is normal. Moving the line inward to remove it lowers the score. Move a line only where red shows, or where blue is wider than half a line.
+- A body with many steps along the top, such as the G100, needs its line about 2 photo pixels inside the edge, not 3.
+- The 850D, D6 badge and function labels are lettering or logos. Leave them out.
+- The 850D, G100 and X-T200 second photos are also maker photos with a lens fitted, so they are not independent.
+- The user decided to stop once the common cameras are covered, not the whole catalog.

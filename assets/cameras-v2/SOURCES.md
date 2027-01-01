@@ -19,6 +19,7 @@ The photos themselves are not in the repository. Clear the rights before shippin
 | fujifilm/x-t3.svg | [2019 02 Fuji X-T3 plan view front.jpg](https://commons.wikimedia.org/wiki/File:2019_02_Fuji_X-T3_plan_view_front.jpg) | Takeaway | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | fujifilm/x-t5.svg | [Fujifilm-X-T5.jpg](https://commons.wikimedia.org/wiki/File:Fujifilm-X-T5.jpg) | Aps1729 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | fujifilm/x100f.svg | [Fujifilm X100F.jpg](https://commons.wikimedia.org/wiki/File:Fujifilm_X100F.jpg) | Ishootyoudotcom | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
+| leica/m10-r.svg | [Leica M10 black.jpg](https://commons.wikimedia.org/wiki/File:Leica_M10_black.jpg) | Decltype | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | leica/m10-typ-3656.svg | [Leica M10 black.jpg](https://commons.wikimedia.org/wiki/File:Leica_M10_black.jpg) | Decltype | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | nikon/d610.svg | [Nikon D610 Body.jpg](https://commons.wikimedia.org/wiki/File:Nikon_D610_Body.jpg) | Johntorcasio | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | nikon/d7200.svg | [Nikon D7200 01-2016 img2 body front.jpg](https://commons.wikimedia.org/wiki/File:Nikon_D7200_01-2016_img2_body_front.jpg) | A.Savin | [FAL](http://artlibre.org/licence/lal/en) |
@@ -53,8 +54,10 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | canon/eos-6d.svg | Thanh Mai |
 | canon/eos-70d.svg | S.C.V. Photography Ideas |
 | canon/eos-77d.svg | JIB |
+| canon/eos-850d.svg | Park Cameras |
 | canon/eos-90d.svg | Best Buy |
 | canon/eos-m3.svg | Crutchfield |
+| canon/eos-m50-ii.svg | NShot |
 | canon/eos-m50.svg | NShot |
 | canon/eos-m6-mark-ii.svg | dslr.pk |
 | canon/eos-m6.svg | Amazon |
@@ -89,6 +92,8 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | fujifilm/x-t1.svg | Adorama |
 | fujifilm/x-t2.svg | Komehyo |
 | fujifilm/x-t20.svg | DPReview |
+| fujifilm/x-t200.svg | Adorama |
+| fujifilm/x-t30-ii.svg | Shopee listing |
 | fujifilm/x-t30-iii.svg | Amazon |
 | fujifilm/x-t30.svg | Shopee listing |
 | fujifilm/x-t4.svg | Clifton Cameras |
@@ -102,6 +107,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | leica/m11.svg | Red Dot Cameras |
 | leica/q2.svg | Honey |
 | leica/q3.svg | Leica Store Malaysia |
+| leica/sl2-s.svg | Leica Classic |
 | leica/sl2.svg | Leica Classic |
 | leica/sl3-s.svg | Vogue China |
 | leica/sl3.svg | Vogue China |
@@ -113,6 +119,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | nikon/d500.svg | Nikon Middle East |
 | nikon/d5300.svg | Telemart |
 | nikon/d5600.svg | Auction listing |
+| nikon/d6.svg | Foto Attualita Cesni |
 | nikon/d600.svg | Camera Club |
 | nikon/d7000.svg | Crutchfield |
 | nikon/d7100.svg | Thanh Mai Store |
@@ -144,13 +151,16 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | olympus/om-d-e-m5-mark-ii.svg | Camera Boy |
 | olympus/om-d-e-m5-mark-iii.svg | Croma |
 | olympus/om-d-e-m5.svg | ePHOTOzine |
-| olympus/pen-e-p7.svg | dtz3um9jw7ngl.cloudfront.net (shop not confirmed) |
+| olympus/pen-e-p7.svg | Park Cameras |
+| olympus/pen-e-pl10.svg | Backscatter |
 | olympus/pen-f.svg | DPReview |
 | olympus/stylus-400.svg | Crutchfield |
 | olympus/tough-tg-6.svg | Imaging Resource |
+| panasonic/lumix-dc-g100.svg | Ottica Zanichelli |
 | panasonic/lumix-dc-g9-ii.svg | Sweetwater |
 | panasonic/lumix-dc-g9.svg | Shopee listing |
 | panasonic/lumix-dc-g97.svg | Syntex |
+| panasonic/lumix-dc-gh5-ii.svg | Panasonic |
 | panasonic/lumix-dc-gh5.svg | Panasonic |
 | panasonic/lumix-dc-gh6.svg | Sweetwater |
 | panasonic/lumix-dc-gh7.svg | Sweetwater |
