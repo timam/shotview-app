@@ -27,6 +27,7 @@ The photos themselves are not in the repository. Clear the rights before shippin
 | nikon/z7.svg | [Nikon Z7.jpg](https://commons.wikimedia.org/wiki/File:Nikon_Z7.jpg) | Phiarc | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | olympus/om-1.svg | [OM System OM-1 front.jpg](https://commons.wikimedia.org/wiki/File:OM_System_OM-1_front.jpg) | Eric Gaba (Sting – fr:Sting) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | olympus/om-d-e-m1-mark-iii.svg | [Olympus E-M1 Mark III Body front](https://commons.wikimedia.org/wiki/File:Olympus_E-M1_Mark_III_Body_front-20220126-RM-164755.jpg) | Ermell | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
+| olympus/om-system-om-1-mark-ii.svg | [OM System OM-1 front.jpg](https://commons.wikimedia.org/wiki/File:OM_System_OM-1_front.jpg) | Eric Gaba (Sting – fr:Sting) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | pentax/k10d.svg | [Pentax K10D front.jpg](https://commons.wikimedia.org/wiki/File:Pentax_K10D_front.jpg) | Bill Bertram | [CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5) |
 | ricoh/gr-iii.svg | [Ricoh GR III (5).jpg](https://commons.wikimedia.org/wiki/File:Ricoh_GR_III_%285%29.jpg) | Stephan van Helden | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | sony/a7-iv.svg | [Sony product photo, Alpha Universe](https://alphauniverse.com/stories/sony-announces-33-megapixel-alpha-7-iv-fullframe-camera/) | Sony | None stated |
@@ -142,10 +143,15 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | olympus/stylus-400.svg | Crutchfield |
 | olympus/tough-tg-6.svg | Imaging Resource |
 | panasonic/lumix-dc-g9.svg | Shopee listing |
+| panasonic/lumix-dc-g97.svg | Syntex |
 | panasonic/lumix-dc-gh5.svg | Panasonic |
 | panasonic/lumix-dc-gh7.svg | Sweetwater |
 | panasonic/lumix-dc-gx9.svg | Canon Rumors |
+| panasonic/lumix-dc-s1ii.svg | Sweetwater |
+| panasonic/lumix-dc-s1iie.svg | Sweetwater |
 | panasonic/lumix-dc-s1rii.svg | Sweetwater |
+| panasonic/lumix-dc-s5-ii.svg | Lyd og Bilde |
+| panasonic/lumix-dc-s5-iix.svg | Lyd og Bilde |
 | panasonic/lumix-dc-s5.svg | Best Buy |
 | panasonic/lumix-dc-zs200.svg | Broadway Camera |
 | panasonic/lumix-dmc-fs15.svg | Crutchfield |
@@ -158,14 +164,18 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | ricoh/gr-iv.svg | Uncrate |
 | samsung/nx300.svg | Crutchfield |
 | sigma/bf.svg | ProVideo Coalition |
+| sony/a1-ii.svg | Amazon |
 | sony/a1.svg | Techbros |
 | sony/a6100.svg | Sony |
 | sony/a6600.svg | Bolha listing |
 | sony/a6700.svg | Sony |
+| sony/a7c-ii.svg | CineD |
 | sony/a7c.svg | Amazon |
+| sony/a7cr.svg | CineD |
 | sony/a7r-iv.svg | Keysers |
 | sony/a7r-v.svg | Mtunda |
 | sony/a7s-iii.svg | TK Foto |
+| sony/a9-iii.svg | Amazon |
 | sony/alpha-a5100.svg | Thanh Mai |
 | sony/alpha-a6000.svg | ePrice |
 | sony/alpha-a6300.svg | Dslr.pk |
@@ -177,7 +187,10 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | sony/cyber-shot-dsc-rx1.svg | 1WorldSync |
 | sony/cyber-shot-dsc-tf1.svg | PC Press |
 | sony/fx2.svg | Sweetwater |
+| sony/fx30.svg | LensProToGo |
 | sony/rx1r-iii.svg | Castle Cameras |
+| sony/zv-e1.svg | Sotel |
+| sony/zv-e10-ii.svg | eMania |
 | sony/zv-e10.svg | digiDirect |
 
 ## Basic drawings
