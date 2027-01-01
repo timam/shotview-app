@@ -27,8 +27,11 @@ using namespace std::chrono_literals;
 
 namespace {
 constexpr qsizetype maxBytes = 5 * 1024 * 1024; // of one answer, unpacked
-// All map tiles of one fetch. A real place needs 1.5 MB packed.
+// All map tiles of one fetch. Unpacked, all and the largest tile came on 2027-01-01 to 5.14 and
+// 1.10 MB in Paris, 4.37 and 0.67 in Tokyo, 1.03 and 0.46 in San Francisco, 0.18 and 0.02 on Skye.
 constexpr qsizetype maxMapBytes = 20 * 1024 * 1024;
+// A point takes at least 2 bytes of a tile, and up to about 70 in memory as a part of its own.
+constexpr qsizetype maxMapPoints = 4'000'000;
 constexpr int addressDays = 30;
 constexpr double lastLatitude = 85.0511; // where the square web map ends
 
@@ -157,7 +160,6 @@ public:
     {
         // Not given to the network access, which would keep every answer before it is checked, and
         // ask again for tiles that the server calls old.
-        cache.setCacheDirectory(folder);
         cache.setMaximumCacheSize(100 * 1024 * 1024);
         deadline.setSingleShot(true);
         deadline.setInterval(limit);
@@ -188,6 +190,9 @@ public:
         const auto at = tilePosition(view.place, 14);
         wanted += {14, int(at.x()) % (1 << 14), qBound(0, int(at.y()), (1 << 14) - 1)};
 
+        // Not before, since this makes folders on the disk.
+        if (cache.cacheDirectory().isEmpty())
+            cache.setCacheDirectory(folder);
         const QFileInfo saved(addressFile());
         address.clear();
         if (QFile file(saved.filePath()); file.open(QFile::ReadOnly))
@@ -242,8 +247,8 @@ private:
     }
 
     // Calls back with a complete answer of the wanted type, or nothing and the status.
-    void get(const QUrl &url, const QByteArray &type,
-             std::function<void(const std::optional<QByteArray> &, int)> done)
+    QNetworkReply *get(const QUrl &url, const QByteArray &type,
+                       std::function<void(const std::optional<QByteArray> &, int)> done)
     {
         QNetworkRequest request(url);
         request.setHeader(QNetworkRequest::UserAgentHeader, "ShotView/" SHOTVIEW_VERSION);
@@ -276,12 +281,13 @@ private:
             done(body, status);
             finishIfDone();
         });
+        return reply;
     }
 
     void askAddress()
     {
         asked = true;
-        get(map, "application/json", [this](const std::optional<QByteArray> &body, int) {
+        auto *reply = get(map, "application/json", [this](const std::optional<QByteArray> &body, int) {
             const auto document = QJsonDocument::fromJson(body.value_or(QByteArray())).object();
             const auto found = document["tiles"].toArray().at(0).toString();
             if (found.size() <= 1000 && isTileAddress(found, map)) {
@@ -298,13 +304,16 @@ private:
             else
                 load();
         });
+        // So a silent server leaves time for that: 2 of the 10 s.
+        if (!address.isEmpty())
+            QTimer::singleShot(deadline.intervalAsDuration() / 5, reply, &QNetworkReply::abort);
     }
 
     void load()
     {
         data.tiles.clear();
         data.land.clear();
-        mapBytes = 0;
+        mapBytes = mapPoints = 0;
         for (const auto &tile : std::as_const(wanted)) {
             if (!loadTile(tile))
                 return;
@@ -342,6 +351,7 @@ private:
             } else if ((status == 404 || status == 410) && !asked) {
                 // The server no longer has this week's version.
                 abortAll();
+                address.clear();
                 askAddress();
             } else {
                 finish(false);
@@ -357,6 +367,12 @@ private:
             return false;
         auto features = readWholeTile(body, languages);
         if (!features)
+            return false;
+        for (const auto &feature : *features) {
+            for (const auto &part : feature.parts)
+                mapPoints += part.size();
+        }
+        if (mapPoints > maxMapPoints)
             return false;
         data.tiles.push_back({tile, areaOf(tile, data.view.place), std::move(*features)});
         return true;
@@ -411,7 +427,7 @@ private:
     QString address;
     bool asked = false;
     QList<MapTile> wanted;
-    qsizetype mapBytes = 0;
+    qsizetype mapBytes = 0, mapPoints = 0;
     MapData data;
 };
 

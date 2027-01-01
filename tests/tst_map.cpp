@@ -22,6 +22,7 @@
 
 #include <cmath>
 #include <functional>
+#include <memory>
 #include <optional>
 
 // A small Mapbox Vector Tile writer, so the tests need no downloaded tiles.
@@ -1038,7 +1039,9 @@ private slots:
             Fetcher app(server, folder, 300ms);
             QVERIFY(!app.fetch());
             QCOMPARE(app.failed.size(), 1);
-            QVERIFY(timer.elapsed() >= 290 && timer.elapsed() < 1500);
+            const auto elapsed = timer.elapsed();
+            // Qt's timers may be 5% early.
+            QVERIFY2(elapsed >= 280 && elapsed < 1500, qPrintable(QString::number(elapsed)));
         }
         // Land that never comes doesn't cost the map.
         QTemporaryDir other;
@@ -1046,6 +1049,69 @@ private slots:
         Fetcher app(server, other, 300ms);
         QVERIFY(app.fetch());
         QVERIFY(app.data().land.empty() && !app.data().tiles.empty());
+    }
+
+    void oldAddressWhenTheServerIsSilent()
+    {
+        QTemporaryDir folder;
+        TileServer server;
+        QVERIFY(Fetcher(server, folder).fetch());
+        QFile file(folder.filePath("address"));
+        QVERIFY(file.open(QFile::ReadWrite));
+        QVERIFY(file.setFileTime(QDateTime::currentDateTime().addDays(-31), QFile::FileModificationTime));
+        file.close();
+        server.requests.clear();
+        server.answer = [](const QByteArray &) { return QByteArray(); };
+        Fetcher app(server, folder, 2s);
+        QVERIFY(app.fetch());
+        QCOMPARE(server.requests.size(), 1);
+        QVERIFY(!app.data().tiles.empty() && !app.data().land.empty());
+    }
+
+    void writesNothingBeforeTheFirstFetch()
+    {
+        QTemporaryDir folder;
+        TileServer server;
+        Fetcher app(server, folder);
+        QTest::qWait(50);
+        QVERIFY(QDir(folder.path()).isEmpty());
+        QVERIFY(app.fetch());
+        QVERIFY(!QDir(folder.path()).isEmpty());
+    }
+
+    void closesWhileARequestHangs()
+    {
+        QTemporaryDir folder;
+        TileServer server;
+        server.answer = [](const QByteArray &) { return QByteArray(); };
+        auto tiles = std::make_unique<MapTiles>(server.url("/planet"), server.url("/land"), folder.path(), 10s);
+        QSignalSpy ready(tiles.get(), &MapTiles::ready);
+        QSignalSpy failed(tiles.get(), &MapTiles::failed);
+        tiles->fetch(viewAt(skye));
+        QTRY_COMPARE(server.count("/planet"), 1);
+        QElapsedTimer timer;
+        timer.start();
+        tiles.reset();
+        QVERIFY(timer.elapsed() < 500);
+        QTest::qWait(50);
+        QCOMPARE(ready.size() + failed.size(), 0);
+    }
+
+    void atMostFourMillionPointsInAll()
+    {
+        // Points that are parts of their own take the most memory for their bytes. Each tile is
+        // within its limits, and all of them are within 20 MB.
+        const int points = 350'000;
+        const auto tile = layer("poi", {{{}, 1, varint(1 | quint64(points) << 3) + QByteArray(2 * points, 0)}});
+        QCOMPARE(readTile(tile, {}).size(), 1);
+        QTemporaryDir folder;
+        TileServer server;
+        server.answer = [&](const QByteArray &path) {
+            return path.endsWith(".pbf") ? std::optional(reply(tileType, tile)) : std::nullopt;
+        };
+        Fetcher app(server, folder);
+        QVERIFY(!app.fetch());
+        QCOMPARE(app.failed.size(), 1);
     }
 
     void remembersTheAddress()
