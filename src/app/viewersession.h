@@ -39,6 +39,8 @@ class ViewerSession : public QAbstractListModel
     Q_PROPERTY(QString imageSource READ imageSource NOTIFY frameChanged)
     Q_PROPERTY(QString details READ details NOTIFY detailsChanged)
     Q_PROPERTY(QPointF place READ place NOTIFY detailsChanged)
+    // The province and country of the place, or the sea's name.
+    Q_PROPERTY(QString region READ region NOTIFY detailsChanged)
     // maker, name, and the bounds and three lines of its drawing; no lines without one.
     Q_PROPERTY(QVariantMap camera READ camera NOTIFY detailsChanged)
     Q_PROPERTY(QString error READ error NOTIFY stateChanged)
@@ -98,6 +100,7 @@ public:
     QString imageSource() const { return m_source; }
     QString details() const { return m_details; }
     QPointF place() const { return m_place; }
+    QString region() const { return m_region; }
     QVariantMap camera() const { return m_camera; }
     QString error() const { return m_error; }
     QString errorAction() const { return m_errorAction; }
@@ -224,7 +227,7 @@ private:
     QSettings m_settings;
     QList<Photo> m_photos;
     QHash<QString, int> m_angles;
-    QString m_folder, m_source, m_error, m_errorAction, m_details;
+    QString m_folder, m_source, m_error, m_errorAction, m_details, m_region;
     QPointF m_place;
     QVariantMap m_camera;
     std::function<void()> m_resolve;

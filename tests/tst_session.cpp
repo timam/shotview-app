@@ -622,6 +622,7 @@ private slots:
         session.openPath(dir.filePath("1.jpg"));
         QTRY_COMPARE(changes.size(), 1);
         QCOMPARE(session.property("place").toPointF(), QPointF(-6, 57));
+        QCOMPARE(session.property("region").toString(), "Highland, Scotland");
         // The camera's drawing is there when the details are.
         auto camera = session.property("camera").toMap();
         QCOMPARE(camera.value("maker").toString(), "Sony");
@@ -632,6 +633,8 @@ private slots:
         session.step(1);
         QTRY_COMPARE(changes.size(), 2);
         QCOMPARE(changes, (QList<std::pair<QString, QPointF>>{{"1.jpg", {-6, 57}}, {"2.jpg", {}}}));
+        // No place is not a place at zero and zero, in the Atlantic.
+        QCOMPARE(session.property("region"), QVariant(QString()));
         camera = session.property("camera").toMap();
         QVERIFY(camera.value("name").toString().isEmpty() && camera.value("lines").toStringList().isEmpty());
     }

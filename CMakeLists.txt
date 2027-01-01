@@ -24,6 +24,7 @@ target_include_directories(shotviewcore PUBLIC src)
 target_link_libraries(shotviewcore PUBLIC Qt6::Quick Qt6::Concurrent Qt6::Sql Qt6::Network)
 target_link_libraries(shotviewcore PRIVATE Qt6::Svg)
 include(src/imaging/imaging.cmake)
+include(src/map/map.cmake)
 
 qt_add_executable(ShotView MACOSX_BUNDLE WIN32 src/app/main.cpp)
 include(src/imaging/gopro.cmake)
@@ -46,7 +47,7 @@ include(src/platform/platform.cmake)
 
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test QuickTest)
-    foreach(suite IN ITEMS session imaging viewport platform viewer e2e)
+    foreach(suite IN ITEMS session imaging map viewport platform viewer e2e)
         qt_add_executable(tst_${suite} tests/tst_${suite}.cpp)
         target_link_libraries(tst_${suite} PRIVATE shotviewcore Qt6::Test)
         target_compile_definitions(tst_${suite} PRIVATE SAMPLE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/prototype/photos"

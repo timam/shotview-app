@@ -1510,6 +1510,7 @@ ApplicationWindow {
             details: window.session.details
             camera: window.session.camera
             place: window.session.place
+            region: window.session.region
             tone: window.infoShown ? window.session.thumbnail.replace("thumbnails/", "thumbnails/frame-") : ""
             animate: !window.session.reducedMotion
             compact: window.height < 860

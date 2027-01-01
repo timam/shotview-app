@@ -1,5 +1,6 @@
 #include "viewersession.h"
 #include "imaging/cameras.h"
+#include "map/regions.h"
 #include "platform/fileversion.h"
 #include "platform/folderaccess.h"
 #include "platform/motion.h"
@@ -96,14 +97,22 @@ DecodedPhoto decode(const Photo &photo, QSize bounds, const QColorSpace &target,
     return result;
 }
 
-std::pair<Imaging::Details, QVariantMap> detailsAndCamera(const QString &path)
+struct About {
+    Imaging::Details details;
+    QString region;
+    QVariantMap camera;
+};
+
+About about(const QString &path)
 {
     const auto details = Imaging::details(path);
     const auto camera = Imaging::findCamera(details.make, details.model);
     const auto art = Imaging::cameraArt(camera.drawing);
     const auto lines = art.bounds.isNull() ? QStringList()
                                            : QStringList(art.lines.begin(), art.lines.end());
-    return {details,
+    // Zero and zero is no place.
+    const auto region = details.place.isNull() ? Region() : regionAt(details.place);
+    return {details, region.land.isEmpty() ? region.sea : region.land,
             {{"maker", camera.maker}, {"name", camera.name}, {"bounds", art.bounds}, {"lines", lines}}};
 }
 }
@@ -494,14 +503,16 @@ void ViewerSession::load(bool full)
         return;
     const auto photo = m_photos.at(m_index);
     // The details are ready long before the photo. Until then the last ones stand, so the text never goes blank.
-    (void)QtConcurrent::run(&m_detailsPool, detailsAndCamera, photo.path)
-        .then(this, [this, revision](const std::pair<Imaging::Details, QVariantMap> &found) {
-            const auto &[details, camera] = found;
+    (void)QtConcurrent::run(&m_detailsPool, about, photo.path)
+        .then(this, [this, revision](const About &found) {
+            const auto &[details, region, camera] = found;
             if (revision != m_revision
-                || (details.text == m_details && details.place == m_place && camera == m_camera))
+                || (details.text == m_details && details.place == m_place && region == m_region
+                    && camera == m_camera))
                 return;
             m_details = details.text;
             m_place = details.place;
+            m_region = region;
             m_camera = camera;
             emit detailsChanged();
         });

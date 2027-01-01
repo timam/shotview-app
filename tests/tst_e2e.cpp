@@ -3182,6 +3182,7 @@ private slots:
         };
         QTRY_COMPARE(said(info, "infoCamera"), "Nikon\nD850");
         QCOMPARE(said(info, "infoGPS"), "57.6282 N, 6.2905 W");
+        QCOMPARE(said(info, "infoRegion"), "HIGHLAND, SCOTLAND");
         // Opening shows the camera at once. After calm browsing the next one draws itself.
         QCOMPARE(drawn("infoDrawing"), 1.);
         QTest::qWait(350);
