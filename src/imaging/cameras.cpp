@@ -27,7 +27,7 @@ QString shortName(QString name)
     static const Pattern gaps("[\\s_()]+"), edges("^-+|-+$");
     static const Pattern line("^(alpha|lumix|cyber-shot|finepix|coolpix|exilim|easyshare|om-d|om-system|"
                               "tough|eos|pen(?=-e-))-");
-    static const Pattern code("^(ilce|ilme|dsc|dc|dmc)-"), alpha("^a(?=\\d)");
+    static const Pattern code("^(ilce|ilca|ilme|slt|dslr|dsc)-"), alpha("^a(?=\\d)");
     static const Pattern number("(?<=\\d)-([2-9])$");                 // NIKON Z6_3
     static const Pattern letter("(?<=\\d)([rsc]?)m([2-9])(?=[a-z]?$)"); // ILCE-7RM5, EOS R5m2
     static const Pattern numeral(
@@ -53,10 +53,6 @@ const Drawings &drawings()
         Drawings found;
         const QDir root(":/cameras");
         found.makers = root.entryList(QDir::Dirs);
-        for (const auto &maker : found.makers)
-            for (const auto &file : QDir(root.filePath(maker)).entryList({"*.svg"}))
-                found.byName.insert(maker + '/' + shortName(file.chopped(4)),
-                                    maker + '/' + file.chopped(4));
         QFile names(":/cameras/names.tsv");
         if (names.open(QIODevice::ReadOnly | QIODevice::Text))
             while (!names.atEnd()) {
@@ -65,6 +61,11 @@ const Drawings &drawings()
                 if (row.size() == 2)
                     found.byName.insert(maker + '/' + shortName(withoutMaker(row[1], maker)), row[0]);
             }
+        // After the list, so that a drawing of its own always wins.
+        for (const auto &maker : found.makers)
+            for (const auto &file : QDir(root.filePath(maker)).entryList({"*.svg"}))
+                found.byName.insert(maker + '/' + shortName(file.chopped(4)),
+                                    maker + '/' + file.chopped(4));
         return found;
     }();
     return all;
@@ -73,10 +74,11 @@ const Drawings &drawings()
 // "ILCE-7M4" → "A7 IV", "NIKON Z6_3" → "Z6 III". Names that read well stay as the camera wrote them.
 QString readable(QString name, const QString &maker)
 {
-    static const Pattern code("^(ILME|DSC|DC|DMC)-"), space("^Z (?=\\d|f$)");
+    static const Pattern alpha("^ILC[EA]-(?=\\d)"), space("^Z (?=\\d|f$)");
+    static const Pattern code("^(ILCE|ILME|SLT|DSLR|DSC|DC|DMC)-");
     static const Pattern mark("(?<=\\d)([A-Z]?) ?Mark ?(?=[IVX]+$)");
     static const Pattern number("(?<=\\d)(?:_|([RSC]?)[Mm])([2-9])([A-Z]?)$");
-    name.replace(Pattern("^ILCE-"), "A").remove(code).replace(space, "Z");
+    name.replace(alpha, "A").remove(code).replace(space, "Z");
     name.replace(mark, "\\1 Mark ");
     if (const auto match = number.match(name); match.hasMatch())
         name = name.left(match.capturedStart()) + match.captured(1)
