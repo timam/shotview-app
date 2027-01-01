@@ -49,6 +49,7 @@ int main(int argc, char **argv)
 #endif
     app.setOrganizationName("SyncShot");
     app.setApplicationName("ShotView");
+    app.setApplicationVersion(SHOTVIEW_VERSION);
 
     QCommandLineParser parser;
     parser.addHelpOption();

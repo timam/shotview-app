@@ -131,7 +131,7 @@ On Mac, the dashed place beside Share opens the photo in another app. The first 
 
 Press **+** or **−** to zoom in steps. Press **I** for photo information. The photo makes room for a drawing of its camera, the lens and settings, where it was taken on a map, its date, size and name, which follow it as you browse; a small window shows them below it. Its values can be selected and copied. The filmstrip moves with the photo and stays centered under it. Press **I** or Esc to close them.
 
-The map loads by itself, and only while the photo information is open on a photo with a place. ShotView then asks tiles.openfreemap.org and tiles.mapterhorn.com for the map squares around that place. They learn your internet address and which squares you ask for, and so roughly where the photo was taken, but never its exact coordinates, its name or the photo itself. Squares stay on your computer for the next look. If a map doesn’t load, click **SHOW THE MAP** to try again. To ask for none at all, set **MAPS** to **HIDE** under **VIEWING** in Preferences; the region and coordinates, which ShotView knows by itself, stay. **About ShotView** names the sources of the maps.
+The map loads by itself, and only while the photo information is open on a photo with a place. ShotView then asks tiles.openfreemap.org and tiles.mapterhorn.com for the map squares around that place. They learn your internet address and which squares you ask for, and so roughly where the photo was taken, but never its exact coordinates, its name or the photo itself. Squares stay on your computer for the next look. If a map doesn’t load, click **SHOW THE MAP** to try again. To ask for none at all, set **MAPS** to **HIDE** under **VIEWING** in Preferences; the region and coordinates, which ShotView knows by itself, stay. The maps come from [OpenFreeMap](https://openfreemap.org/), [© OpenMapTiles](https://openmaptiles.org/) and [© OpenStreetMap](https://www.openstreetmap.org/copyright). The land’s heights come from [Mapterhorn](https://mapterhorn.com/attribution), and the regions from [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/).
 
 Find rotation and photo information in the **Photo** menu on macOS or **More options** on Windows.
 
@@ -161,13 +161,14 @@ Messages appear as one line over the photo. They close after 4 seconds, or 8 if 
 
 ## Preferences
 
-Open **ShotView → Preferences…** on Mac or choose **Preferences…** from the viewer’s **More options** menu on Windows. Changes apply immediately. The photo dims and becomes the page, and five frames take the filmstrip’s place. Point at a frame or click it to open its settings. A filled word is on and a hollow one is off, so click a hollow word to choose it. Press Esc, or click × or outside the photo to close Preferences.
+Open **ShotView → Preferences…** on Mac or choose **Preferences…** from the viewer’s **More options** menu on Windows. Changes apply immediately. The photo dims and becomes the page, and a row of frames takes the filmstrip’s place. Point at a frame or click it to open its settings. A filled word is on and a hollow one is off, so click a hollow word to choose it. Press Esc, or click × or outside the photo to close Preferences.
 
 - **DEFAULT FOR**, on Mac, shows every supported format in a pane over the photo. Click a format to open its photos in ShotView by default, and confirm in the window macOS shows. Its pane then lifts, and the photo shines through. Click it again to give the format back to Preview. Type a format or a camera maker, such as CR3 or Nikon, to find it.
 - **BROWSING** controls what ShotView starts with, sort order, stacks, what happens at the last photo, scrolling and Trash. **STACK** shows a RAW and the JPEG or HEIC the camera saved with it as one photo. **AT THE END** applies to browsing and slideshows. **RIGHT AWAY** moves photos to Trash without a question.
 - **VIEWING** controls how dark the desktop is, how long controls stay visible, the filmstrip and the maps in the photo information. Drag through **DARK**.
 - **SLIDESHOW** controls the time each photo is shown, from a second to an hour, and the order. Click a number, scroll or type one.
 - **SHORTCUTS** shows the keys ShotView uses where they are on a US keyboard. Press **?** to open it from a photo. Hold ⌘ (Ctrl on Windows), or click it, to see what the keys do with it. On Mac, ⇧ and ⌥ add more. Keys only light up here, except those that move around Preferences or close it.
+- **ABOUT** shows ShotView’s version and links to OpenFreeMap, OpenMapTiles and OpenStreetMap, where the maps come from. On Mac, **About ShotView** in the menu opens it.
 
 On the keyboard, ← and → move between settings, ↑ and ↓ between choices, and Return chooses. Under **DEFAULT FOR**, ↓ enters the formats and the arrow keys move between them.
 

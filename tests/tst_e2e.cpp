@@ -2310,7 +2310,7 @@ private slots:
             const std::function<void(QQuickItem *)> check = [&](QQuickItem *parent) {
                 for (auto *child : parent->childItems()) {
                     const auto name = child->objectName();
-                    if (child->isVisible() && (name.startsWith("choice") || name.startsWith("heading") || name.endsWith("Pane") || name.startsWith("shortcut") && name != "shortcutKeys" || name == "settingsDim" || name == "settingsUnit") && child->width() > 0) {
+                    if (child->isVisible() && (name.startsWith("choice") || name.startsWith("heading") || name.endsWith("Pane") || name.startsWith("shortcut") && name != "shortcutKeys" || name.startsWith("about") || name == "settingsDim" || name == "settingsUnit") && child->width() > 0) {
                         const auto rect = child->mapRectToScene(child->boundingRect());
                         QVERIFY2(bounds.contains(rect),
                                  qPrintable(QString("%1 of %2").arg(name).arg(panel->property("at").toInt())));
@@ -2454,7 +2454,7 @@ private slots:
         tiny.fill(Qt::white);
         QVERIFY(tiny.save(folder.filePath("tiny.png")));
         const auto last = panel->property("all").toList().size() - 1;
-        QCOMPARE(last, 13);
+        QCOMPARE(last, 14);
         for (const auto &path : {QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), QStringLiteral(SAMPLE_DIR "/IMG_2843.jpg"), folder.filePath("tiny.png")}) {
             session->openUrl(QUrl::fromLocalFile(path));
             QTRY_VERIFY(!session->busy());
@@ -2484,7 +2484,7 @@ private slots:
                     session->setInterval(4);
                 }
                 capture(QFileInfo(path).baseName() + QString("-%1").arg(setting));
-                if (setting == last) {
+                if (setting == 13) {
                     click("shortcutCMD");
                     fits();
                     capture(QFileInfo(path).baseName() + "-more");
@@ -3765,32 +3765,185 @@ private slots:
 
     void aboutNamesTheSources()
     {
+        // The app's own version, whatever it is.
+        const auto before = QCoreApplication::applicationVersion();
+        const auto reset = qScopeGuard([&] { QCoreApplication::setApplicationVersion(before); });
+        QCoreApplication::setApplicationVersion("9.8.7");
+        auto *panel = window->findChild<QObject *>("settings");
+        auto *page = window->findChild<QQuickItem *>("settingsPage");
+        panel->setProperty("animate", false);
+        const auto last = panel->property("all").toList().size() - 1;
+        const auto at = [&] { return panel->property("at").toInt(); };
+        const auto focused = [&] { return window->activeFocusItem()->objectName(); };
+        const auto close = [&] {
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!window->property("modalOpen").toBool());
+        };
+
+        // Without a photo too. Every word stands on the page, and nothing else does.
         QVERIFY(QMetaObject::invokeMethod(window, "showAbout"));
-        auto *sources = window->findChild<QQuickItem *>("aboutSources");
-        QVERIFY(sources);
-        QTRY_VERIFY(sources->isVisible());
-        LinkCatcher links;
-        QString text;
+        QTRY_VERIFY(panel->property("opened").toBool());
+        QCOMPARE(at(), last);
+        QStringList words;
         const std::function<void(QQuickItem *)> read = [&](QQuickItem *parent) {
             for (auto *child : parent->childItems()) {
-                if (child->objectName() == "aboutLink") {
-                    QVERIFY(QQuickTest::qWaitForPolish(window));
-                    QTest::mouseClick(window, Qt::LeftButton, {}, child->mapToScene(child->boundingRect().center()).toPoint());
-                }
-                if (child->objectName() != "aboutLink" && child->property("lineHeight").isValid())
-                    text += child->property("text").toString();
-                read(child);
+                if (!child->isVisible())
+                    continue;
+                const auto text = child->property("text").toString();
+                if (text.isEmpty())
+                    read(child);
+                else
+                    words += text;
             }
         };
-        read(sources);
-        QCOMPARE(text, QString::fromUtf8("Maps: OpenFreeMap, © OpenMapTiles, © OpenStreetMap. "
-                                         "Land: Mapterhorn. Regions: Natural Earth."));
-        QCOMPARE(links.opened.size(), 5);
-        QVERIFY(links.opened.contains(QUrl("https://www.openstreetmap.org/copyright")));
-        if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"))
-            QVERIFY(window->grabWindow().save("about.png"));
-        QTest::keyClick(window, Qt::Key_Escape);
-        QTRY_VERIFY(!window->property("modalOpen").toBool());
+        read(page);
+        words.sort();
+        QStringList expected{"VERSION 9.8.7", "SHOTVIEW", "MAPS", "OpenFreeMap", QString::fromUtf8("© OpenMapTiles"),
+                             QString::fromUtf8("© OpenStreetMap")};
+        expected.sort();
+        QCOMPARE(words, expected);
+        close();
+
+        // The menu opens this page again after another one was open.
+        open(QStringLiteral(SAMPLE_DIR "/IMG_2841.jpg"));
+        QVERIFY(QMetaObject::invokeMethod(window, "showSettings"));
+        QTRY_VERIFY(panel->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Left);
+        QCOMPARE(at(), last - 1);
+        QVERIFY(visualItem(page, "shortcutKeys"));
+        close();
+#ifdef Q_OS_MACOS
+        QObject *about = nullptr;
+        for (auto *action : window->findChildren<QObject *>()) {
+            if (action->inherits("QQuickAction") && action->property("text") == "About ShotView")
+                about = action;
+        }
+        QVERIFY(about);
+        QVERIFY(QMetaObject::invokeMethod(about, "trigger"));
+#else
+        QVERIFY(QMetaObject::invokeMethod(window, "showAbout"));
+#endif
+        QTRY_VERIFY(panel->property("opened").toBool());
+        QCOMPARE(at(), last);
+
+        // Each link opens once, by click, Return, Enter, Space or a screen reader.
+        LinkCatcher links;
+        const QList<QUrl> sources{QUrl("https://openfreemap.org/"), QUrl("https://openmaptiles.org/"),
+                                  QUrl("https://www.openstreetmap.org/copyright")};
+        for (int i = 0; i < 3; ++i)
+            click(qPrintable(QString("aboutLink%1").arg(i)));
+        QCOMPARE(links.opened, sources);
+        links.opened.clear();
+        QCOMPARE(focused(), "settingsPage");
+        const Qt::Key keys[]{Qt::Key_Return, Qt::Key_Enter, Qt::Key_Space};
+        for (int i = 0; i < 3; ++i) {
+            QTest::keyClick(window, Qt::Key_Tab);
+            QCOMPARE(focused(), QString("aboutLink%1").arg(i));
+            QVERIFY(window->activeFocusItem()->property("visualFocus").toBool());
+            QTest::keyClick(window, keys[i]);
+        }
+        QCOMPARE(links.opened, sources);
+        links.opened.clear();
+        QAccessible::setActive(true); // Buttons tell their text only to a screen reader that is there.
+        const auto silent = qScopeGuard([] { QAccessible::setActive(false); });
+        auto *spoken = QAccessible::queryAccessibleInterface(window->activeFocusItem());
+        QVERIFY(spoken);
+        QCOMPARE(spoken->role(), QAccessible::Link);
+        QCOMPARE(spoken->text(QAccessible::Name), QString::fromUtf8("© OpenStreetMap"));
+        spoken->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+        QCOMPARE(links.opened, sources.mid(2));
+
+        // The arrows leave the page from a link as well, and ABOUT is the last one.
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(at(), last);
+        visualItem(page, "aboutLink1")->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window, Qt::Key_Left);
+        QCOMPARE(at(), last - 1);
+        QCOMPARE(focused(), "settingsPage");
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(at(), last);
+        QTest::keyClick(window, Qt::Key_Left);
+        const auto frame = QString("frame%1").arg(panel->property("groups").toList().size() - 1);
+        click(qPrintable(frame));
+        QCOMPARE(at(), last);
+
+        // Neither this page nor another one opens with the keyboard on a link.
+        visualItem(page, "aboutLink1")->forceActiveFocus(Qt::TabFocusReason);
+        close();
+        QVERIFY(QMetaObject::invokeMethod(window, "showShortcuts"));
+        QTRY_VERIFY(panel->property("opened").toBool());
+        QCOMPARE(at(), last - 1);
+        QCOMPARE(focused(), "settingsPage");
+        close();
+    }
+
+    void aboutFits()
+    {
+#ifdef Q_OS_MACOS
+        auto *viewer = new FakeDefaultViewer(window); // For all six frames.
+        window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
+#endif
+        QCoreApplication::setApplicationVersion("0.1.0");
+        const auto reset = qScopeGuard([] { QCoreApplication::setApplicationVersion({}); });
+        auto *panel = window->findChild<QObject *>("settings");
+        auto *page = window->findChild<QQuickItem *>("settingsPage");
+        panel->setProperty("animate", false);
+        open(QStringLiteral(SAMPLE_DIR "/IMG_2841.jpg"));
+        desktop.reset(); // Lets the window take a size of its own.
+        const auto count = panel->property("groups").toList().size();
+#ifdef Q_OS_MACOS
+        QCOMPARE(count, 6);
+#endif
+        for (const QSize size : {QSize(1440, 980), QSize(1080, 700), QSize(600, 800), QSize(440, 500), QSize(440, 340)}) {
+            window->setGeometry({{}, size});
+            QTRY_COMPARE(window->size(), size);
+            QVERIFY(QMetaObject::invokeMethod(window, "showAbout"));
+            QTRY_VERIFY(panel->property("opened").toBool());
+            QVERIFY(QQuickTest::qWaitForPolish(window));
+            const auto name = QString("%1x%2").arg(size.width()).arg(size.height());
+            const auto box = [&](const QString &item) {
+                auto *found = visualItem(window->contentItem(), item);
+                return found ? found->mapRectToScene(found->boundingRect()) : QRectF();
+            };
+            const QRectF bounds = page->mapRectToScene(page->boundingRect());
+            QVERIFY2(QRectF({}, QSizeF(size)).contains(bounds), qPrintable(name));
+            const QStringList items{"settingsClose", "aboutVersion", "aboutWord", "aboutRule", "aboutMaps",
+                                    "aboutLink0", "aboutLink1", "aboutLink2"};
+            for (int i = 0; i < items.size(); ++i) {
+                const auto rect = box(items[i]);
+                QVERIFY2(!rect.isEmpty() && bounds.contains(rect), qPrintable(name + ' ' + items[i]));
+                for (int j = 0; j < i; ++j)
+                    QVERIFY2(!rect.intersects(box(items[j])), qPrintable(name + ' ' + items[i] + " on " + items[j]));
+            }
+            // The links end at the page's foot margin.
+            QCOMPARE(bounds.bottom() - box("aboutLink2").bottom(), page->property("foot").toReal());
+            QCOMPARE(box("aboutRule").left() - bounds.left(), page->property("margin").toReal());
+            QCOMPARE(bounds.right() - box("aboutRule").right(), page->property("margin").toReal());
+
+            QRectF row;
+            for (int i = 0; i < count; ++i) {
+                auto *frame = visualItem(window->contentItem(), QString("frame%1").arg(i));
+                QVERIFY(frame);
+                const auto rect = frame->mapRectToScene(frame->boundingRect());
+                QVERIFY2(QRectF({}, QSizeF(size)).contains(rect) && !rect.intersects(row), qPrintable(name));
+                row = rect;
+                auto *label = visualItem(frame, "frameName");
+                QVERIFY2(label && label->property("contentWidth").toReal() <= label->width()
+                             && label->property("contentHeight").toReal() <= label->height(),
+                         qPrintable(QString("%1 %2: %3 in %4").arg(name, frame->property("text").toString()).arg(label->property("contentWidth").toReal()).arg(label->width())));
+            }
+            if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
+                QTest::qWait(600);
+                QVERIFY(window->grabWindow().save("about-" + name + ".png"));
+                if (size.width() == 1440) {
+                    visualItem(page, "aboutLink1")->forceActiveFocus(Qt::TabFocusReason);
+                    QTest::qWait(100);
+                    QVERIFY(window->grabWindow().save("about-keyboard.png"));
+                }
+            }
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!panel->property("visible").toBool());
+        }
     }
 
     void copySaysCopied()

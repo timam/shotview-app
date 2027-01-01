@@ -5,7 +5,7 @@ import QtQuick.Controls.Basic
 import "formats.js" as Formats
 
 // Preferences: the open photo dims and becomes the page. Every choice is a giant word on it, hollow
-// until it is on. Five frames take the filmstrip's place, and open the groups of settings.
+// until it is on. A row of frames takes the filmstrip's place, and opens the groups of settings.
 Popup {
     id: settings
 
@@ -26,7 +26,7 @@ Popup {
 
     readonly property string typeface: Qt.platform.os === "osx" ? "Avenir Next" : "Segoe UI"
 
-    // In the order of the frames. Every setting but the first, DESKTOP and SHORTCUTS lists its choices.
+    // In the order of the frames. Every setting but the first, DESKTOP and the last two lists its choices.
     readonly property var all: [
         {
             name: qsTr("DEFAULT FOR")
@@ -100,6 +100,9 @@ Popup {
         },
         {
             name: qsTr("SHORTCUTS")
+        },
+        {
+            name: qsTr("ABOUT")
         }
     ]
     readonly property var groups: [
@@ -127,6 +130,11 @@ Popup {
             name: qsTr("SHORTCUTS"),
             from: 13,
             to: 13
+        },
+        {
+            name: qsTr("ABOUT"),
+            from: 14,
+            to: 14
         }
     ].slice(first)
     readonly property int first: defaultViewer ? 0 : 1
@@ -138,7 +146,8 @@ Popup {
     readonly property int group: groups.findIndex(group => at <= group.to)
     readonly property bool named: groups[group].to > groups[group].from
     readonly property bool formats: at === 0
-    readonly property bool shortcuts: at === all.length - 1
+    readonly property bool shortcuts: at === all.length - 2
+    readonly property bool about: at === all.length - 1
     readonly property bool numbers: current.key === "interval" || current.key === "hideControlsAfter"
 
     // The start of a format or a camera maker, as typed.
@@ -148,6 +157,8 @@ Popup {
     readonly property bool asking: !!defaultViewer?.busy
 
     readonly property string listing: {
+        if (about)
+            return "SHOTVIEW";
         if (!current.key)
             return "";
         if (current.key === "dim")
@@ -229,7 +240,10 @@ Popup {
         if (animate)
             gather.restart();
     }
-    onOpened: page.forceActiveFocus()
+    onOpened: {
+        answers.focus = false;
+        page.forceActiveFocus();
+    }
 
     enter: Transition {
         enabled: settings.animate
@@ -363,7 +377,10 @@ Popup {
 
             // Keeps the keyboard here when the choice that had it goes away.
             function recover() {
-                if (answers.activeFocus || panes.activeFocus)
+                const lost = answers.activeFocus || panes.activeFocus;
+                // A hidden link would get it back from the page.
+                answers.focus = false;
+                if (lost)
                     forceActiveFocus();
             }
 
@@ -412,8 +429,8 @@ Popup {
                 const under = width < 700 && settings.unit !== "";
                 const unitWidth = !settings.unit || under ? 0 : 12 * Math.max(4, settings.unit.length) + 18;
                 const top = named && headings.length ? headings[headings.length - 1].y + lineHeight + (large ? 24 : 15) : choicesTop;
-                const bottom = height - foot - (under ? 26 : 0);
-                const room = named ? bottom - top : bottom - (height > 400 ? 110 : 84);
+                const bottom = height - foot - (settings.about ? credits.height + (large ? 63 : high ? 36 : 10) : under ? 26 : 0);
+                const room = named ? bottom - top : bottom - lineHeight - 24;
                 const lead = .9;
                 const gap = numbers ? .38 : .42;
                 const deep = words.map(word => word.split("\n").length);
@@ -423,7 +440,7 @@ Popup {
                 const rows = tall ? deep.reduce((a, b) => a + b, 0) + .22 * (deep.length - 1) : Math.ceil(words.length / columns);
                 const widths = numbers ? words.map(wide) : [Math.max(...words.map(wide))];
                 const ems = widths.reduce((a, b) => a + b, 0) + gap * (columns - 1);
-                const most = !large ? 150 : rows === 1 ? 250 : 158;
+                const most = !large ? 150 : rows === 1 && named ? 250 : 158;
                 const size = Math.max(12, Math.floor(Math.min(most, (width - 2 * margin - unitWidth) / ems, room / (rows * lead))));
 
                 const line = Math.round(size * lead);
@@ -586,13 +603,16 @@ Popup {
             }
 
             Label {
-                visible: !settings.named && !settings.formats && !settings.shortcuts
+                objectName: "aboutVersion"
+                visible: settings.about
                 x: page.margin
-                y: page.layout.top - (page.large ? 50 : 38)
-                height: 20
+                y: page.layout.top - height - (page.large ? 8 : 4)
+                height: page.lineHeight
                 verticalAlignment: Text.AlignVCenter
-                text: settings.current.name
-                Accessible.role: Accessible.Heading
+                text: qsTr("VERSION %1").arg(Qt.application.version)
+                font.pixelSize: page.headingSize
+                font.weight: Font.Bold
+                font.letterSpacing: .6
             }
 
             // The formats take the whole page.
@@ -722,7 +742,7 @@ Popup {
 
                 Repeater {
                     id: words
-                    model: settings.current.key === "dim" ? [] : settings.choices
+                    model: settings.about || settings.current.key === "dim" ? [] : settings.choices
                     delegate: AbstractButton {
                         id: choice
                         required property int index
@@ -800,6 +820,108 @@ Popup {
                         HoverHandler {
                             id: hover
                             cursorShape: Qt.PointingHandCursor
+                        }
+                    }
+                }
+
+                LightWord {
+                    objectName: "aboutWord"
+                    visible: settings.about
+                    x: page.layout.places[0]?.x ?? 0
+                    y: page.layout.top
+                    width: page.layout.places[0]?.width ?? 0
+                    height: page.layout.size * page.capitals
+                    text: settings.listing
+                    face: ruler.font
+                    size: page.layout.size
+                    fill: 1
+                    Accessible.role: Accessible.Heading
+                    Accessible.name: "ShotView"
+                }
+
+                // Where the maps come from, on the page's foot.
+                Item {
+                    id: credits
+                    readonly property int lead: page.large ? 24 : page.high ? 18 : 12
+                    visible: settings.about
+                    x: page.margin
+                    y: page.height - page.foot - height
+                    width: page.width - 2 * page.margin
+                    height: sources.y + sources.height
+
+                    Rectangle {
+                        objectName: "aboutRule"
+                        width: parent.width
+                        height: 1
+                        color: "#4dffffff"
+                    }
+                    Label {
+                        objectName: "aboutMaps"
+                        y: credits.lead
+                        height: 16
+                        verticalAlignment: Text.AlignVCenter
+                        opacity: .82
+                        text: qsTr("MAPS")
+                        font.pixelSize: 12
+                    }
+                    Flow {
+                        id: sources
+                        // The gap beside a link belongs to it, so that lines stand closer than links.
+                        readonly property int gap: page.margin - spacing
+                        y: credits.lead + 22
+                        width: parent.width + gap
+                        spacing: 6
+                        Repeater {
+                            model: [["OpenFreeMap", "https://openfreemap.org/"], ["© OpenMapTiles", "https://openmaptiles.org/"], ["© OpenStreetMap", "https://www.openstreetmap.org/copyright"]]
+                            delegate: Item {
+                                id: source
+                                required property int index
+                                required property var modelData
+                                width: link.width + sources.gap
+                                height: link.height
+                                AbstractButton {
+                                    id: link
+                                    objectName: "aboutLink" + source.index
+                                    focusPolicy: Qt.TabFocus
+                                    text: source.modelData[0]
+                                    Accessible.role: Accessible.Link
+                                    onClicked: Qt.openUrlExternally(source.modelData[1])
+                                    Keys.onReturnPressed: event => {
+                                        if (!event.isAutoRepeat)
+                                            click();
+                                    }
+                                    Keys.onEnterPressed: event => {
+                                        if (!event.isAutoRepeat)
+                                            click();
+                                    }
+                                    background: Rectangle {
+                                        visible: link.visualFocus
+                                        anchors.fill: parent
+                                        anchors.margins: -5
+                                        color: "transparent"
+                                        border.color: "white"
+                                        border.width: 2
+                                    }
+                                    contentItem: Text {
+                                        height: 24
+                                        verticalAlignment: Text.AlignVCenter
+                                        text: link.text
+                                        color: "white"
+                                        font.family: settings.typeface
+                                        font.pixelSize: 17
+                                        font.weight: Font.Medium
+                                        Rectangle {
+                                            y: parent.baselineOffset + 5
+                                            width: parent.width
+                                            height: 1
+                                            color: "#66ffffff"
+                                        }
+                                    }
+                                    HoverHandler {
+                                        cursorShape: Qt.PointingHandCursor
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -968,6 +1090,7 @@ Popup {
                             border.width: frame.open || frame.visualFocus ? 2 : 1
                         }
                         Label {
+                            objectName: "frameName"
                             anchors.fill: parent
                             anchors.margins: 2
                             opacity: frames.gathered
@@ -975,8 +1098,8 @@ Popup {
                             verticalAlignment: Text.AlignVCenter
                             wrapMode: Text.WordWrap
                             text: frame.text
-                            font.pixelSize: frames.frameWidth > 116 ? 12 : 10
-                            font.letterSpacing: frames.frameWidth > 116 ? 1.2 : .4
+                            font.pixelSize: frames.frameWidth > 116 ? 12 : frames.frameWidth > 70 ? 10 : 9
+                            font.letterSpacing: frames.frameWidth > 116 ? 1.2 : frames.frameWidth > 70 ? .4 : .2
                         }
                     }
                     Rest {

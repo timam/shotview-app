@@ -28,7 +28,7 @@ ApplicationWindow {
     readonly property bool narrow: width <= 740
     readonly property bool shortWindow: height <= 530
     readonly property int edge: narrow ? 14 : Math.max(18, Math.min(46, width * .0235))
-    readonly property bool modalOpen: collections.visible || options.visible || asking || files.visible || folders.visible || settings.visible || about.visible || appList.visible
+    readonly property bool modalOpen: collections.visible || options.visible || asking || files.visible || folders.visible || settings.visible || appList.visible
     readonly property string trashLabel: Qt.platform.os === "windows" ? qsTr("Move to Recycle Bin") : qsTr("Move to Trash")
     property bool grid: false
     // The photo's details stand beside it. A small window has room for them only below.
@@ -87,7 +87,7 @@ ApplicationWindow {
     }
 
     function showShortcuts() {
-        settings.go(settings.all.length - 1);
+        settings.go(settings.all.length - 2);
         showSettings();
     }
 
@@ -102,8 +102,8 @@ ApplicationWindow {
     }
 
     function showAbout() {
-        pause();
-        about.open();
+        settings.go(settings.all.length - 1);
+        showSettings();
     }
 
     function toggleFit() {
@@ -334,7 +334,7 @@ ApplicationWindow {
         turn: emptyViewer.visible ? 0 : view.rotation
         top: window.nativeMenus ? Math.max(view.nativeMenuInset, 28) : 0
         row: dock.y + filmFrame.y + film.height / 2
-        photos: emptyViewer.visible ? emptyViewer.photos : [-5, -3, 0, 3, 5].map(away => {
+        photos: emptyViewer.visible ? emptyViewer.photos : [-5, -3, 0, 3, 5, 8].map(away => {
             const count = window.session.count;
             return count ? window.session.thumbnailAt((window.session.index + away + 5 * count) % count) : "";
         })
@@ -1720,105 +1720,6 @@ ApplicationWindow {
                 }
             }
         }
-    }
-
-    // Not the system's message box, which can't hold links.
-    Panel {
-        id: about
-        x: (window.width - width) / 2
-        y: (window.height - height) / 2
-        width: 340
-        padding: 24
-        contentItem: Column {
-            spacing: 6
-            Caption {
-                text: "ShotView"
-                font.pixelSize: 20
-                font.weight: Font.DemiBold
-                Accessible.role: Accessible.Heading
-            }
-            Caption {
-                text: qsTr("A desktop viewer for local photos.")
-                bottomPadding: 12
-            }
-            Flow {
-                objectName: "aboutSources"
-                width: parent.width
-                Repeater {
-                    model: [
-                        {
-                            kind: qsTr("Maps: "),
-                            name: "OpenFreeMap",
-                            link: "https://openfreemap.org/",
-                            end: ", "
-                        },
-                        {
-                            name: "© OpenMapTiles",
-                            link: "https://openmaptiles.org/",
-                            end: ", "
-                        },
-                        {
-                            name: "© OpenStreetMap",
-                            link: "https://www.openstreetmap.org/copyright",
-                            end: ". "
-                        },
-                        {
-                            kind: qsTr("Land: "),
-                            name: "Mapterhorn",
-                            link: "https://mapterhorn.com/attribution",
-                            end: ". "
-                        },
-                        {
-                            kind: qsTr("Regions: "),
-                            name: "Natural Earth",
-                            link: "https://www.naturalearthdata.com/about/terms-of-use/",
-                            end: "."
-                        }
-                    ]
-                    delegate: Row {
-                        id: source
-                        required property var modelData
-                        Small {
-                            text: source.modelData.kind ?? ""
-                        }
-                        AbstractButton {
-                            id: link
-                            objectName: "aboutLink"
-                            text: source.modelData.name
-                            focusPolicy: Qt.TabFocus
-                            Accessible.role: Accessible.Link
-                            onClicked: Qt.openUrlExternally(source.modelData.link)
-                            Keys.onReturnPressed: click()
-                            Keys.onEnterPressed: click()
-                            contentItem: Small {
-                                text: link.text
-                                color: "white"
-                                font.underline: true
-                            }
-                            background: Rectangle {
-                                visible: link.visualFocus
-                                color: "transparent"
-                                border.color: "white"
-                            }
-                            HoverHandler {
-                                cursorShape: Qt.PointingHandCursor
-                            }
-                        }
-                        Small {
-                            text: source.modelData.end
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    component Small: Text {
-        color: "#bcffffff"
-        font.pixelSize: 12
-        textFormat: Text.PlainText
-        lineHeight: 18
-        lineHeightMode: Text.FixedHeight
     }
 
     Panel {
