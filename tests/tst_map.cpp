@@ -512,6 +512,53 @@ private slots:
         QVERIFY(timer.elapsed() < 50);
     }
 
+    void sharedTables()
+    {
+        // As real tiles come: one table of keys and values for all features, here before them, as the extent is.
+        const auto feature = [](const QByteArray &tags) {
+            return block(2, block(2, tags) + number(3, 1) + block(4, geometry({{{2048, 1024}}})));
+        };
+        const auto tags = [](std::initializer_list<int> at) {
+            QByteArray bytes;
+            for (const int i : at)
+                bytes += varint(i);
+            return bytes;
+        };
+        const auto tile = block(3, block(1, "mountain_peak") + number(5, 8192) + block(3, "name") + block(3, "class")
+                                       + block(3, "ele") + block(3, "name:de") + block(4, text("peak"))
+                                       + block(4, text("One")) + block(4, signedZigzag(466)) + block(4, text("Zwei"))
+                                       + block(4, text("Two")) + feature(tags({0, 1, 1, 0, 2, 2}))
+                                       + feature(tags({2, 2, 3, 3, 1, 0, 0, 4})));
+        const auto features = readTile(tile, {"de"});
+        QCOMPARE(features.size(), 2);
+        QCOMPARE(features[0].name, "One");
+        QCOMPARE(features[1].name, "Zwei");
+        for (const auto &read : features) {
+            QCOMPARE(read.kind, "peak");
+            QCOMPARE(read.height, 466);
+            QCOMPARE(read.parts, (std::vector{QPolygonF{{0.25, 0.125}}}));
+        }
+    }
+
+    void floodOfTags()
+    {
+        // 5 MB of one tag, its key as long as those looked for, and an app with many languages.
+        const auto tile = block(3, block(1, "poi")
+                                       + block(2, block(2, QByteArray(5'000'000, 0)) + number(3, 1)
+                                                      + block(4, geometry({{{0, 0}}})))
+                                       + block(3, "name:xx") + block(4, text("a")));
+        const QStringList languages{"de-DE", "fr-FR", "it-IT", "es-ES", "pt-PT", "nl-NL",
+                                    "sv-SE", "da-DK", "fi-FI", "pl-PL", "cs-CZ", "en-US"};
+        QElapsedTimer timer;
+        timer.start();
+        const auto features = readTile(tile, languages);
+        const auto took = timer.elapsed();
+        qInfo() << "read in" << took << "ms";
+        QCOMPARE(features.size(), 1);
+        // The limit for hostile tiles within the caps, in a release build.
+        QVERIFY(took < 100);
+    }
+
     void cutAndChangedTiles()
     {
         const auto tile = lakeTile();

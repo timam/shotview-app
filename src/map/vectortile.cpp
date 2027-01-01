@@ -170,12 +170,28 @@ bool readLayer(QByteArrayView bytes, const QList<QByteArray> &nameKeys, qsizetyp
     }
     const QString layer = QString::fromLatin1(name);
 
+    // What each key is for, found once: a tile can hold millions of tags. A name's role is its rank
+    // in nameKeys, the best first.
+    const qsizetype other = nameKeys.size(), kindKey = -1, heightKey = -2;
+    std::vector<qsizetype> roles(keys.size(), other);
+    for (size_t i = 0; i < keys.size(); ++i) {
+        if (keys[i] == "class")
+            roles[i] = kindKey;
+        else if (keys[i] == "ele")
+            roles[i] = heightKey;
+        else if (keys[i].startsWith("name"))
+            roles[i] = std::find_if(nameKeys.begin(), nameKeys.end(),
+                                    [&](const QByteArray &wanted) { return keys[i] == wanted; })
+                - nameKeys.begin();
+    }
+
     for (const auto &encoded : waiting) {
         MapFeature feature{MapFeature::Point, layer};
         quint64 type = 0;
         QByteArrayView tags, geometry;
         Reader message{encoded};
         for (Field field; message.next(field);) {
+            // Only the packed form of tags and geometry is read, as the tile format declares them.
             switch (field.tag) {
             case block(2): tags = field.bytes; break;
             case number(3): type = field.value; break;
@@ -183,27 +199,24 @@ bool readLayer(QByteArrayView bytes, const QList<QByteArray> &nameKeys, qsizetyp
             }
         }
         Reader pairs{tags};
-        qsizetype best = nameKeys.size();
+        qsizetype best = other;
         while (!pairs.rest.isEmpty()) {
             const quint64 key = pairs.varint(), at = pairs.varint();
             if (pairs.damaged || key >= keys.size() || at >= decoded.size())
                 return false;
+            const qsizetype role = roles[key];
             const auto &value = decoded[at];
             const bool isText = value.typeId() == QMetaType::QString;
-            if (keys[key] == "class" && isText) {
+            if (role == kindKey && isText) {
                 feature.kind = value.toString();
-            } else if (keys[key] == "ele" && !isText && layer == u"mountain_peak") {
+            } else if (role == heightKey && !isText && layer == u"mountain_peak") {
                 // Higher than any mountain or deeper than any trench is wrong; NaN fails too.
                 const double meters = value.toDouble();
                 if (meters >= -11'000 && meters <= 9'000)
                     feature.height = qRound(meters);
-            } else if (isText && !value.toString().isEmpty()) {
-                const auto found = std::find_if(nameKeys.begin(), nameKeys.begin() + best,
-                                                [&](const QByteArray &wanted) { return keys[key] == wanted; });
-                if (found != nameKeys.begin() + best) {
-                    best = found - nameKeys.begin();
-                    feature.name = value.toString();
-                }
+            } else if (role >= 0 && role < best && isText && !value.toString().isEmpty()) {
+                best = role;
+                feature.name = value.toString();
             }
         }
         if (message.damaged || pairs.damaged)
