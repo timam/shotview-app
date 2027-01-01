@@ -81,6 +81,14 @@ inline bool covers(QSize picture, QSize bounds, QSize original)
         && qAbs(qint64(picture.width()) * original.height() - expected) * 50 <= expected;
 }
 
+// True when a size written in a RAW is the photo's own, and not a preview's or a made-up one.
+// The decoders know the photo's size up to its border, and can miss a pixel or two.
+inline bool isWhole(QSize written, QSize decoded)
+{
+    return covers(written, decoded, decoded) && written.width() <= decoded.width() + 8
+        && written.height() <= decoded.height() + 8;
+}
+
 // False when the sensor's data runs past the end of a RAW file, or its length is unknown.
 // Whole Fujifilm files claim 16 bytes too many.
 inline bool holdsData(qint64 offset, qint64 length, qint64 fileSize)

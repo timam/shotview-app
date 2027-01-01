@@ -334,8 +334,8 @@ private slots:
         QTest::addColumn<QByteArray>("bytes");
         QTest::addColumn<QSize>("size");
         // A raw photo behind a small picture, as in most raw files, from a camera held upright.
-        const auto raw = [](QSize crop) {
-            auto bytes = grayDng({512, 256}, 6, crop);
+        const auto raw = [](QSize crop, QSize size = {512, 256}) {
+            auto bytes = grayDng(size, 6, crop);
             const auto number = [](quint32 value) {
                 QByteArray four(4, '\0');
                 qToLittleEndian(value, four.data());
@@ -354,6 +354,20 @@ private slots:
         QTest::newRow("raw") << "a.dng" << raw({}) << QSize(256, 512);
         // Without the border that only the decoders keep.
         QTest::newRow("raw with a border") << "a.dng" << raw({504, 252}) << QSize(252, 504);
+        // Apple doesn't read one this small, so LibRaw's crop stands, as odd as it is.
+        auto odd = grayDng({240, 120}, 6, {235, 117});
+        const auto name = odd.indexOf(QByteArray::fromHex("14c60200")); // Makes room for DefaultCropOrigin.
+        for (int at = name; const quint32 value : {50719u | 4 << 16, 2u, 488u}) {
+            qToLittleEndian(value, odd.data() + at);
+            at += 4;
+        }
+        qToLittleEndian(quint64(0), odd.data() + 488);
+        QTest::newRow("odd border") << "a.dng" << odd << QSize(117, 235);
+        // The sensor's data and directory are gone, and the small picture isn't the photo.
+        auto cut = raw({}, {240, 120});
+        const auto first = qFromLittleEndian<quint32>(cut.constData() + 4);
+        qToLittleEndian(quint32(cut.size() + 1000), cut.data() + first + 2 + 12 * 11 + 8);
+        QTest::newRow("cut-off raw") << "a.nef" << cut << QSize();
         auto jpeg = plainJpeg({48, 32}, Qt::red);
         jpeg.insert(2, QByteArray::fromHex("ffe1002245786966000049492a0008000000"
                                            "0100120103000100000006000000" "00000000"));
@@ -825,6 +839,17 @@ private slots:
         QVERIFY(!Imaging::covers({1620, 1080}, {3456, 3456}, {5472, 3648}));
         QVERIFY(!Imaging::covers({1920, 1080}, {3456, 3456}, {1920, 1280}));
         QVERIFY(!Imaging::covers({}, {3456, 3456}, {5472, 3648}));
+    }
+
+    void wholePhotoSize()
+    {
+        QVERIFY(Imaging::isWhole({8192, 5464}, {8191, 5463})); // Canon EOS R5
+        QVERIFY(Imaging::isWhole({6000, 4000}, {6024, 4024}));
+        QVERIFY(!Imaging::isWhole({60000, 40000}, {6000, 4000}));
+        QVERIFY(!Imaging::isWhole({6100, 4066}, {6000, 4000}));
+        QVERIFY(!Imaging::isWhole({1620, 1080}, {6000, 4000}));
+        QVERIFY(!Imaging::isWhole({4000, 6000}, {6000, 4000}));
+        QVERIFY(!Imaging::isWhole({}, {6000, 4000}));
     }
 
     void sensorDataComplete()

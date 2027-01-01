@@ -10,15 +10,9 @@
 
 namespace Imaging {
 
-static QSize uprightSize(NSDictionary *info)
+static QSize uprightSize(NSDictionary *info, id width, id height)
 {
-    QSize size([info[(NSString *)kCGImagePropertyPixelWidth] intValue],
-               [info[(NSString *)kCGImagePropertyPixelHeight] intValue]);
-    if (size.isEmpty()) { // A RAW that Apple can't develop.
-        NSDictionary *exif = info[(NSString *)kCGImagePropertyExifDictionary];
-        size = {[exif[(NSString *)kCGImagePropertyExifPixelXDimension] intValue],
-                [exif[(NSString *)kCGImagePropertyExifPixelYDimension] intValue]};
-    }
+    const QSize size([width intValue], [height intValue]);
     return [info[(NSString *)kCGImagePropertyOrientation] intValue] >= 5 ? size.transposed() : size;
 }
 
@@ -36,7 +30,9 @@ QImage decodeImageIO(const QString &path, QSize bounds, QSize *originalSize, boo
         if (!properties)
             return {};
         const auto releaseProperties = qScopeGuard([&] { CFRelease(properties); });
-        const auto size = uprightSize((NSDictionary *)properties);
+        NSDictionary *info = (NSDictionary *)properties;
+        const auto size = uprightSize(info, info[(NSString *)kCGImagePropertyPixelWidth],
+                                      info[(NSString *)kCGImagePropertyPixelHeight]);
         if (size.isEmpty() || qint64(size.width()) * size.height() > 128'000'000)
             return {};
         const auto target = bounds.isEmpty() ? size
@@ -90,7 +86,12 @@ PhotoInfo readImageIO(const QString &path)
         NSDictionary *tiff = info[(NSString *)kCGImagePropertyTIFFDictionary];
         NSDictionary *exif = info[(NSString *)kCGImagePropertyExifDictionary];
         NSDictionary *gps = info[(NSString *)kCGImagePropertyGPSDictionary];
-        result.size = uprightSize(info);
+        result.size = uprightSize(info, info[(NSString *)kCGImagePropertyPixelWidth],
+                                  info[(NSString *)kCGImagePropertyPixelHeight]);
+        if (result.size.isEmpty()) { // A RAW that Apple can't develop.
+            result.size = uprightSize(info, exif[(NSString *)kCGImagePropertyExifPixelXDimension],
+                                      exif[(NSString *)kCGImagePropertyExifPixelYDimension]);
+        }
         const auto text = [](id value) {
             return QString::fromNSString([value description]).trimmed();
         };

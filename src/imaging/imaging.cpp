@@ -98,15 +98,11 @@ QSize cameraSize(const LibRaw &raw, QSize written)
 {
     const auto whole = photoSize(raw);
     const auto &sizes = raw.imgdata.sizes;
-    // LibRaw starts this area at a whole block of the color pattern, which can cut up to 5 pixels off.
-    // An odd length shows it, and the cameras' own are multiples of 8.
-    const auto length = [](int cut) { return cut % 2 ? (cut + 7) / 8 * 8 : cut; };
-    QSize inner(length(sizes.raw_inset_crops[0].cwidth), length(sizes.raw_inset_crops[0].cheight));
+    QSize inner(sizes.raw_inset_crops[0].cwidth, sizes.raw_inset_crops[0].cheight);
     if (sizes.flip & 4)
         inner.transpose();
-    // Either can also be a preview's or another shape's.
     for (const auto size : {written, inner}) {
-        if (covers(size, whole, whole))
+        if (isWhole(size, whole))
             return size;
     }
     return whole;
@@ -563,13 +559,14 @@ QSize shownSize(const QString &path, const PhotoInfo &info, const LibRaw *raw)
     const auto type = QFileInfo(path).suffix().toLower();
     if (raw)
         return cameraSize(*raw, info.size);
-#ifdef Q_OS_MACOS
-    // The system also knows a few cameras that LibRaw doesn't.
-    if (rawTypes.contains(type) || heifTypes.contains(type) || imageIOTypes.contains(type))
-        return info.size;
-#else
+    // shortcut: no size for a camera that only Apple knows. Its header can hold a preview's size, and asking
+    // Core Image takes up to 0.3 s. Ask it if such cameras turn up.
     if (rawTypes.contains(type))
         return {};
+#ifdef Q_OS_MACOS
+    if (heifTypes.contains(type) || imageIOTypes.contains(type))
+        return info.size;
+#else
     if (heifTypes.contains(type)) {
         if (const auto size = heifSize(path); !size.isEmpty())
             return size;
