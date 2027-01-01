@@ -23,7 +23,7 @@ The Makefile configures the existing CMake presets automatically. Run these comm
 | --- | --- |
 | `make run` | Build and launch the release viewer with the sample lake photo |
 | `make dev` | Build and launch the debug viewer with the same photo |
-| `make install` | Install the local Mac build in `/Applications`, sandboxed like the App Store version, and start it fresh, as for a first-time user |
+| `make install` | Install the local Mac build in `/Applications` and start it fresh, as for a first-time user |
 | `make appstore` | Build a sandboxed copy for the Mac App Store |
 | `make build` | Build the release viewer and tests |
 | `make test` | Build and run the release test suites |
@@ -50,7 +50,9 @@ Once a photo has been open for two seconds, the filmstrip parts around the quest
 
 To change a default later, open **ShotView → Preferences…** (⌘,). Point at **DEFAULT FOR** and click a format. Filled formats already open in ShotView, and clicking one gives it back to Preview. macOS may ask you to confirm. macOS often picks ShotView for RAW by itself, because ShotView names each camera’s format. ShotView only requests the selected format, and skips formats it already opens by default. For a one-off open, use **Open With → ShotView** in Finder.
 
-The installer signs the app locally. macOS may ask separately for access to protected folders after a rebuild.
+Open one photo and the filmstrip shows its whole folder. macOS may ask once about Desktop, Documents, Downloads, a removable drive or a network drive. Until you answer, the photo shows without a filmstrip. After **Don’t Allow**, the filmstrip shows that photo alone. You can change your answer in **System Settings → Privacy & Security → Files and Folders**.
+
+The installer signs the app locally, so macOS may ask again after a rebuild.
 
 #### macOS disk image
 
@@ -64,11 +66,7 @@ Run `make pkg` to create an unsigned local test package at `build/ShotView.pkg`.
 
 Run `make appstore` to create a sandboxed test copy at `build/appstore/ShotView.app`. It uses its own app ID, so it keeps separate settings from an installed ShotView.
 
-In the sandbox, opening one photo doesn’t give ShotView access to the others beside it. What happens depends on where the photo is:
-
-- **Pictures:** the app has permission, so the filmstrip shows every photo.
-- **Downloads:** macOS asks once.
-- **Anywhere else:** the filmstrip shows **SEE THE REST** between face-down prints. It opens a macOS window on Desktop or Documents if the photo is there, otherwise on the home folder or the photo’s drive. ShotView remembers the folder you allow and the folders inside it.
+The sandboxed build no longer matches the app and will be replaced.
 
 For a build to upload, set the variables below. The command then creates `build/ShotView-AppStore.pkg`.
 

@@ -64,7 +64,6 @@ class ViewerSession : public QAbstractListModel
     Q_PROPERTY(bool confirmTrash READ confirmTrash WRITE setConfirmTrash NOTIFY preferencesChanged)
     Q_PROPERTY(bool folderPending READ folderPending NOTIFY stateChanged)
     Q_PROPERTY(bool folderReading READ folderReading NOTIFY stateChanged)
-    Q_PROPERTY(bool folderDenied READ folderDenied NOTIFY stateChanged)
     Q_PROPERTY(bool folderAccessAsked READ folderAccessAsked NOTIFY stateChanged)
     Q_PROPERTY(bool reopenLastFolder READ reopenLastFolder WRITE setReopenLastFolder NOTIFY preferencesChanged)
     Q_PROPERTY(bool scrollChangesPhoto READ scrollChangesPhoto WRITE setScrollChangesPhoto NOTIFY preferencesChanged)
@@ -123,12 +122,10 @@ public:
     bool shuffle() const { return m_shuffle; }
     bool loop() const { return m_loop; }
     bool confirmTrash() const { return m_confirmTrash; }
-    // True in the sandbox until the folder's other photos are known, including while macOS asks.
+    // True from opening a photo until the others in its folder are known, including while macOS asks.
     bool folderPending() const { return m_folderPending; }
-    // True in every copy while a folder is read, including one left behind that macOS still asks about.
+    // True while any folder is read, including one left behind that macOS still asks about.
     bool folderReading() const { return m_scansRunning > 0; }
-    bool folderDenied() const { return m_folderDenied; }
-    Q_INVOKABLE void askForFolder();
     // Stays true until ShotView restarts, so other first-use questions can wait for a later launch.
     bool folderAccessAsked() const { return m_folderAsked; }
     bool reopenLastFolder() const { return m_reopenLastFolder; }
@@ -158,8 +155,6 @@ public:
 
     Q_INVOKABLE void openUrl(const QUrl &url);
     Q_INVOKABLE void openFolder(const QUrl &url);
-    // Keeps the current photo open. An empty URL means the user cancelled.
-    Q_INVOKABLE void allowFolder(const QUrl &url);
     Q_INVOKABLE void openRecentFolder(const QString &folder);
     Q_INVOKABLE void clearRecentFolders();
     Q_INVOKABLE void restoreLastFolder();
@@ -189,9 +184,6 @@ public:
 
 signals:
     void viewerRequested();
-    void folderAccessRequested(const QString &folder);
-    // The photos beside the open one have just become available.
-    void folderRevealed();
     void recentFoldersChanged();
     void pathChanged();
     void stateChanged();
@@ -206,7 +198,6 @@ signals:
 
 private:
     void rememberFolder();
-    void offerFolderAccess();
     void scan(bool restoring = false);
     void resetAlbum(QList<Photo> photos, int target);
     void load(bool full = false);
@@ -225,9 +216,6 @@ private:
     void sendRowChanged();
 
     FavoritesStore m_stars;
-    // In the macOS sandbox, Qt gives access to an opened photo only while one of its file objects
-    // exists. LibRaw and Image I/O read the photo without Qt, so keep one.
-    QFileInfo m_opened;
     QSettings m_settings;
     QList<Photo> m_photos;
     QHash<QString, int> m_angles;
@@ -251,7 +239,7 @@ private:
     bool m_maps = true;
     bool m_photoOpened = false;
     bool m_touring = false;
-    bool m_folderPending = false, m_folderDenied = false, m_folderAsked = false;
+    bool m_folderPending = false, m_folderAsked = false;
     bool m_busy = false, m_full = false, m_zoomed = false;
     int m_scansRunning = 0;
     struct Trashed {

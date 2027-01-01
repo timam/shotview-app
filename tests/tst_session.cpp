@@ -65,15 +65,27 @@ private slots:
     }
 #endif
 
-#ifdef Q_OS_MACOS
-    void deniedFolderKeepsPhotoAndOffersAccess()
+    void onePhotoOpensItsWholeFolder()
     {
-        // Folder permissions stand in for the sandbox, which only a signed app can enter.
-        qputenv("APP_SANDBOX_CONTAINER_ID", "test");
-        const auto cleanup = qScopeGuard([] {
-            qunsetenv("APP_SANDBOX_CONTAINER_ID");
-            QSettings().remove("folderAccess");
-        });
+        ViewerSession session;
+        session.openPath(path("img2.jpg"));
+        QVERIFY(session.folderPending());
+        QCOMPARE(session.count(), 1);
+        QTRY_VERIFY(!session.folderPending());
+        QCOMPARE(session.count(), 3);
+        QCOMPARE(session.fileName(), "img2.jpg");
+
+        // Only an opened photo waits. Reading a folder of one again must not take its filmstrip away.
+        session.openPath(path("nested/sub.jpg"));
+        QTRY_VERIFY(!session.folderPending());
+        QCOMPARE(session.count(), 1);
+        session.toggleFavorites();
+        QVERIFY(session.folderReading() && !session.folderPending());
+    }
+
+#ifdef Q_OS_MACOS
+    void declinedFolderKeepsThePhoto()
+    {
         QTemporaryDir locked;
         for (auto name : {"a.jpg", "b.jpg"})
             QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), locked.filePath(name)));
@@ -81,128 +93,18 @@ private slots:
         // Known files stay reachable, but the folder can't be listed.
         QVERIFY(QFile::setPermissions(locked.path(), QFile::ExeOwner));
         const auto unlock = qScopeGuard([&] { QFile::setPermissions(locked.path(), all); });
-
         ViewerSession session;
-        QSignalSpy requests(&session, &ViewerSession::folderAccessRequested);
-        QSignalSpy revealed(&session, &ViewerSession::folderRevealed);
         session.openPath(locked.filePath("b.jpg"));
         QVERIFY(session.folderPending());
-        QTRY_VERIFY(session.folderDenied());
-        QVERIFY(!session.folderPending());
+        QTRY_VERIFY(!session.folderPending());
+        QVERIFY(!session.folderAccessAsked());
         QTRY_VERIFY(!session.imageSource().isEmpty());
         QCOMPARE(session.count(), 1);
-        session.step(1);
-        QVERIFY(session.error().isEmpty()); // The offer in the filmstrip is enough.
-        QVERIFY(requests.isEmpty() && !session.folderAccessAsked());
-
-        session.askForFolder();
-        session.askForFolder(); // A second click must not open a second window.
-        QCOMPARE(requests.size(), 1);
-        QCOMPARE(requests.constFirst().constFirst().toString(), locked.path());
-        QVERIFY(session.folderPending() && session.folderAccessAsked());
-        session.allowFolder({}); // Cancelled.
-        QVERIFY(session.folderDenied() && !session.folderPending());
-
-        QVERIFY(QFile::setPermissions(locked.path(), all));
-        session.askForFolder();
-        QTemporaryDir other;
-        session.allowFolder(QUrl::fromLocalFile(other.path())); // Doesn't contain the photo.
-        QVERIFY(session.folderPending());
-        QTRY_VERIFY(!session.folderPending());
-        QVERIFY(session.folderDenied());
-        QCOMPARE(session.fileName(), "b.jpg");
-        QVERIFY(revealed.isEmpty());
-
-        session.askForFolder();
-        session.allowFolder(QUrl::fromLocalFile(locked.path()));
-        QTRY_COMPARE(session.count(), 2);
-        QVERIFY(!session.folderDenied() && !session.folderPending());
-        QCOMPARE(revealed.size(), 1);
-        QCOMPARE(session.fileName(), "b.jpg");
-        session.step(-1);
-        QCOMPARE(session.fileName(), "a.jpg");
-    }
-
-    void declinedFolderOutsideTheSandboxOffersNothing()
-    {
-        QTemporaryDir locked;
-        QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), locked.filePath("a.jpg")));
-        const auto all = QFile::permissions(locked.path());
-        QVERIFY(QFile::setPermissions(locked.path(), QFile::ExeOwner));
-        const auto unlock = qScopeGuard([&] { QFile::setPermissions(locked.path(), all); });
-        ViewerSession session;
-        session.openPath(locked.filePath("a.jpg"));
-        QVERIFY(session.folderReading() && !session.folderPending());
-        QTRY_VERIFY(!session.folderReading());
-        QVERIFY(!session.folderDenied() && !session.folderAccessAsked());
-        QCOMPARE(session.count(), 1);
         QVERIFY(session.error().isEmpty());
-    }
 
-    // The macOS folder window ends a chosen folder with a slash.
-    void chosenFolderOpens()
-    {
-        qputenv("APP_SANDBOX_CONTAINER_ID", "test");
-        const auto cleanup = qScopeGuard([] {
-            qunsetenv("APP_SANDBOX_CONTAINER_ID");
-            QSettings().remove("folderAccess");
-        });
-        QTemporaryDir folder;
-        for (auto name : {"a.jpg", "b.jpg"})
-            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), folder.filePath(name)));
-        ViewerSession session;
-        session.openFolder(QUrl::fromLocalFile(folder.path() + '/'));
-        QTRY_VERIFY(!session.folderPending());
-        QVERIFY(!session.folderDenied());
-        QCOMPARE(session.count(), 2);
-    }
-
-    void oneFolderCoversThoseInside()
-    {
-        qputenv("APP_SANDBOX_CONTAINER_ID", "test");
-        const auto cleanup = qScopeGuard([] {
-            qunsetenv("APP_SANDBOX_CONTAINER_ID");
-            QSettings().remove("folderAccess");
-        });
-        QTemporaryDir home;
-        for (auto name : {"one", "two"}) {
-            QVERIFY(QDir(home.path()).mkdir(name));
-            for (auto photo : {"a.jpg", "b.jpg"})
-                QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), home.filePath(name) + '/' + photo));
-        }
-        ViewerSession session;
-        QSignalSpy revealed(&session, &ViewerSession::folderRevealed);
-        session.openPath(home.filePath("one/a.jpg"));
-        QTRY_VERIFY(session.folderDenied());
-        session.allowFolder(QUrl::fromLocalFile(home.path()));
-        QTRY_COMPARE(session.count(), 2);
-        QCOMPARE(QSettings().value("folderAccess").toMap().keys(), QStringList{home.path()});
-        revealed.clear();
-        session.openPath(home.filePath("two/b.jpg"));
-        QTRY_COMPARE(session.count(), 2);
-        QVERIFY(!session.folderDenied());
-        QVERIFY(revealed.isEmpty()); // Nothing was asked, so nothing turns over.
-    }
-
-    void readableFolderStillNeedsPermission()
-    {
-        // macOS calls a folder readable even when the sandbox blocks it.
-        qputenv("APP_SANDBOX_CONTAINER_ID", "test");
-        const auto cleanup = qScopeGuard([] {
-            qunsetenv("APP_SANDBOX_CONTAINER_ID");
-            QSettings().remove("folderAccess");
-        });
-        QTemporaryDir readable;
-        for (auto name : {"a.jpg", "b.jpg"})
-            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), readable.filePath(name)));
-
-        ViewerSession session;
-        session.openPath(readable.filePath("b.jpg"));
-        QTRY_VERIFY(session.folderDenied());
-        QCOMPARE(session.count(), 1);
-        QVERIFY(!QSettings().contains("folderAccess"));
-
-        session.allowFolder(QUrl::fromLocalFile(readable.path()));
+        // Allowed in System Settings meanwhile.
+        QVERIFY(QFile::setPermissions(locked.path(), all));
+        session.openPath(locked.filePath("b.jpg"));
         QTRY_COMPARE(session.count(), 2);
         QCOMPARE(session.fileName(), "b.jpg");
     }

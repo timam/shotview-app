@@ -22,7 +22,7 @@ Item {
         id: image
         x: -(back.slot + (back.slots - 1) / 2) * back.stride
         width: back.slots * back.stride
-        // Only the photo's middle shows, as on the button. All of it in so low a row would make stripes.
+        // Only the photo's middle shows. All of it in so low a row would make stripes.
         height: 3.5 * back.height
         y: (back.height - height) / 2
         source: back.photo

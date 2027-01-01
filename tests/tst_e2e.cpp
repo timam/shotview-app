@@ -2090,10 +2090,8 @@ private slots:
             macosAsks.notify_all();
         };
         const auto cleanup = qScopeGuard(answer);
-        auto *button = window->findChild<QQuickItem *>("seeTheRest");
         auto *film = window->findChild<QQuickItem *>("filmstrip");
-        QVERIFY(button && film);
-        QSignalSpy revealed(session.get(), &ViewerSession::folderRevealed);
+        QVERIFY(film);
         auto *viewer = new FakeDefaultViewer(window);
         window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
 
@@ -2103,127 +2101,76 @@ private slots:
         QTest::qWait(2300);
         QCOMPARE(viewer->offer(), "");
         QCOMPARE(foldersWaiting.load(), 1);
-        // The rest of the sandbox's behavior stays away.
+        answer();
         QTest::mouseMove(window, {200, 310}); // Wake the controls, which fade when idle.
         QTRY_VERIFY(film->isVisible());
-        QVERIFY(film->isVisible() && !button->isVisible() && !session->folderPending());
-
-        answer();
-        QTRY_COMPARE(session->count(), 3);
-        QVERIFY(film->isVisible() && !button->isVisible() && revealed.isEmpty());
         QTest::qWait(2300);
         QCOMPARE(viewer->offer(), ""); // The folder was this visit's question.
     }
 
-    void seeTheRest()
+    void filmstripWaitsForTheFolder()
     {
-        qputenv("APP_SANDBOX_CONTAINER_ID", "test");
-        const auto cleanup = qScopeGuard([] {
-            qunsetenv("APP_SANDBOX_CONTAINER_ID");
-            QSettings().clear();
-        });
         QTemporaryDir folder;
-        for (auto name : {"a.jpg", "b.jpg", "c.jpg"})
-            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), folder.filePath(name)));
-        auto *offer = window->findChild<QQuickItem *>("seeTheRest");
+        for (int i = 10; i < 50; ++i)
+            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), folder.filePath(QString("%1.jpg").arg(i))));
+        const auto answer = [] {
+            macosAsks = false;
+            macosAsks.notify_all();
+        };
+        const auto cleanup = qScopeGuard(answer);
         auto *film = window->findChild<QQuickItem *>("filmstrip");
-        QVERIFY(offer && film);
-        QSignalSpy asked(session.get(), &ViewerSession::folderAccessRequested);
-        open(folder.filePath("b.jpg"));
-        QTRY_VERIFY(offer->isVisible());
-        QVERIFY(!film->isVisible());
-        QVERIFY(session->error().isEmpty());
-        QVERIFY(asked.isEmpty()); // Nothing opens by itself.
-        // The default viewer question waits for a visit with a filmstrip.
-        auto *early = new FakeDefaultViewer(window);
-        window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(early));
-        QTest::qWait(2300);
-        QVERIFY(early->offer().isEmpty());
+        QVERIFY(film);
+        auto *frame = film->parentItem();
+
+        macosAsks = true;
+        open(folder.filePath("30.jpg"));
+        QTRY_COMPARE(foldersWaiting.load(), 1);
         QTest::mouseMove(window, {200, 300}); // Wake the controls, which fade when idle.
-        QTRY_VERIFY(offer->isVisible());
-        if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
-            QTest::qWait(300);
-            QVERIFY(window->grabWindow().save("see-the-rest.png"));
-        }
+        QTRY_VERIFY(visualItem(window->contentItem(), "shareButton"));
+        QVERIFY(!film->isVisible());
 
-        click("seeTheRest");
-        QCOMPARE(asked.size(), 1);
-        QVERIFY(!offer->isVisible() && !film->isVisible()); // No filmstrip while macOS asks.
-        session->allowFolder({});
-        QVERIFY(offer->isVisible() && !film->isVisible());
-
-        click("seeTheRest");
-        session->allowFolder(QUrl::fromLocalFile(folder.path()));
+        // The whole folder fades in at once, with the open photo already in its place.
+        QList<double> opacities;
+        double away = 0;
+        const auto frames = connect(window, &QQuickWindow::beforeRendering, window, [&] {
+            if (!film->isVisible() || frame->opacity() == 0)
+                return;
+            opacities.append(frame->opacity());
+            for (auto *tile : film->property("contentItem").value<QQuickItem *>()->childItems()) {
+                if (tile->property("selected").toBool())
+                    away = std::max<double>(away, std::abs(tile->mapToItem(film, {tile->width() / 2, 0}).x() - film->width() / 2));
+            }
+        }, Qt::DirectConnection);
+        answer();
         QTRY_VERIFY(film->isVisible());
-        QCOMPARE(film->property("count").toInt(), 3);
-        // The button's frame opens over the strip, whose photos stay in place.
-        const auto middle = [&] { return film->mapToScene(film->boundingRect().center()).x(); };
-        const auto place = middle();
-        if (!session->reducedMotion()) {
-            QVERIFY(offer->isVisible() && !offer->isEnabled());
-            QVERIFY(film->parentItem()->clip());
-            session->step(1); // Nothing waits for the animation.
-            QCOMPARE(session->index(), 2);
-        }
-        while (offer->isVisible()) {
-            QVERIFY(std::abs(middle() - place) < .01);
-            QTest::qWait(10);
-        }
-        auto *strip = film->parentItem();
-        QTRY_COMPARE(strip->property("time"), strip->property("length"));
-        QVERIFY(!strip->clip());
-        QCOMPARE(strip->opacity(), 1.);
-        QCOMPARE(strip->width(), film->width());
+        QCOMPARE(film->property("count").toInt(), 40);
+        QTRY_COMPARE(frame->opacity(), 1.);
+        QTest::qWait(50);
+        disconnect(frames);
+        QVERIFY(opacities.constFirst() < 1);
+        QVERIFY(std::ranges::is_sorted(opacities));
+        QVERIFY2(away <= 1, qPrintable(QString::number(away)));
+    }
 
-        // The folder window was this visit's question.
-        auto *viewer = new FakeDefaultViewer(window);
-        window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
-        QTest::qWait(2300);
-        QVERIFY(viewer->offer().isEmpty());
+    void declinedFolderShowsThePhotoAlone()
+    {
+        QTemporaryDir locked;
+        for (auto name : {"a.jpg", "b.jpg"})
+            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), locked.filePath(name)));
+        const auto all = QFile::permissions(locked.path());
+        // Known files stay reachable, but the folder can't be listed.
+        QVERIFY(QFile::setPermissions(locked.path(), QFile::ExeOwner));
+        const auto unlock = qScopeGuard([&] { QFile::setPermissions(locked.path(), all); });
+        auto *film = window->findChild<QQuickItem *>("filmstrip");
+        QVERIFY(film);
+        open(locked.filePath("b.jpg"));
+        QTest::mouseMove(window, {200, 300}); // Wake the controls, which fade when idle.
+        QTRY_VERIFY(film->isVisible());
+        QTRY_COMPARE(film->parentItem()->opacity(), 1.);
+        QCOMPARE(film->property("count").toInt(), 1);
+        QVERIFY(session->error().isEmpty());
     }
 #endif
-
-    void seeTheRestFromTheEnds()
-    {
-        qputenv("APP_SANDBOX_CONTAINER_ID", "test");
-        const auto cleanup = qScopeGuard([] {
-            qunsetenv("APP_SANDBOX_CONTAINER_ID");
-            QSettings().clear();
-        });
-        if (session->reducedMotion())
-            QSKIP("With reduced motion the filmstrip only fades in.");
-        auto *offer = window->findChild<QQuickItem *>("seeTheRest");
-        auto *film = window->findChild<QQuickItem *>("filmstrip");
-        QVERIFY(offer && film);
-        for (const bool first : {true, false}) {
-            QTemporaryDir folder; // ShotView remembers a folder it was allowed to see.
-            for (int i = 10; i < 50; ++i)
-                QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), folder.filePath(QString("%1.jpg").arg(i))));
-            open(folder.filePath(first ? "10.jpg" : "49.jpg"));
-            QTRY_VERIFY(offer->isVisible());
-            QTest::mouseMove(window, {200, first ? 300 : 310});
-            const double middle = offer->x() + offer->width() / 2;
-            const double button = offer->width() / 2;
-            session->askForFolder();
-            session->allowFolder(QUrl::fromLocalFile(folder.path()));
-            QTRY_VERIFY(film->isVisible());
-            double before = 0, after = 0;
-            while (offer->isVisible()) {
-                before = middle - offer->x();
-                after = offer->x() + offer->width() - middle;
-                // All photos are on one side, so the frame only opens to that side.
-                QVERIFY((first ? before : after) <= button + .01);
-                if (film->parentItem()->opacity() > 0) {
-                    for (auto *tile : film->property("contentItem").value<QQuickItem *>()->childItems()) {
-                        if (tile->property("selected").toBool())
-                            QVERIFY(std::abs(tile->mapToItem(offer->parentItem(), {tile->width() / 2, 0}).x() - middle) <= 1);
-                    }
-                }
-                QTest::qWait(10);
-            }
-            QVERIFY((first ? after : before) > 2 * button);
-        }
-    }
 
     void swipeFilmstrip()
     {

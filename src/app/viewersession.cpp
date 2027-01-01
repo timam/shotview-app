@@ -2,7 +2,6 @@
 #include "imaging/cameras.h"
 #include "map/regions.h"
 #include "platform/fileversion.h"
-#include "platform/folderaccess.h"
 #include "platform/motion.h"
 #include "platform/trash.h"
 #include "platform/reveal.h"
@@ -19,6 +18,7 @@
 #include <QtConcurrentRun>
 #include <algorithm>
 #ifdef Q_OS_MACOS
+#include <dirent.h>
 #include <mach/mach.h>
 #elif defined(Q_OS_WIN)
 #include <qt_windows.h>
@@ -228,40 +228,13 @@ void ViewerSession::clearRecentFolders()
     emit recentFoldersChanged();
 }
 
-void ViewerSession::allowFolder(const QUrl &url)
-{
-    m_folderPending = false;
-    if (url.isLocalFile()) {
-        claimFolderAccess(QDir(url.toLocalFile()).absolutePath(), true);
-        clearError();
-        scan();
-    }
-    emit stateChanged();
-}
-
-void ViewerSession::offerFolderAccess()
-{
-    fail(tr("Allow access to this folder to see its other photos"), tr("Allow"), [this] { askForFolder(); });
-}
-
-void ViewerSession::askForFolder()
-{
-    if (!m_folderDenied || m_folderPending)
-        return;
-    m_folderPending = m_folderAsked = true;
-    emit stateChanged();
-    emit folderAccessRequested(m_folder);
-}
-
 void ViewerSession::openFolder(const QUrl &url)
 {
-    // The macOS folder window adds a slash at the end. Without this, the permission wouldn't match m_folder.
-    claimFolderAccess(QDir::cleanPath(url.toLocalFile()), true);
     if (!url.isLocalFile() || !QFileInfo(url.toLocalFile()).isDir())
         return fail(tr("Couldn’t open that folder"));
     m_timer.stop();
     emit viewerRequested();
-    m_onlyStars = m_folderDenied = false;
+    m_onlyStars = false;
     m_folder = QDir(url.toLocalFile()).absolutePath();
     rememberFolder();
     resetAlbum({}, -1);
@@ -279,9 +252,9 @@ void ViewerSession::openPath(const QString &file)
         return fail(tr("This file type isn’t supported"));
     m_timer.stop();
     emit viewerRequested();
-    m_onlyStars = m_folderDenied = false;
+    m_onlyStars = false;
     m_folder = info.absolutePath();
-    m_opened = info;
+    m_folderPending = true;
     if (info.isFile())
         rememberFolder();
     resetAlbum({Photo(info.absoluteFilePath())}, 0);
@@ -306,11 +279,9 @@ void ViewerSession::scan(bool restoring)
     const auto request = ++m_scan;
     if (m_folder.isEmpty())
         return;
-    m_folderPending = sandboxed() && count() < 2;
     ++m_scansRunning;
     emit stateChanged();
     struct Scan {
-        bool allowed;
         bool asked;
         QList<Photo> photos;
     };
@@ -319,10 +290,14 @@ void ViewerSession::scan(bool restoring)
                              favorites = m_stars.paths] {
         QElapsedTimer timer;
         timer.start();
-        const bool allowed = claimFolderAccess(folder);
+#ifdef Q_OS_MACOS
+        // macOS asks about the folder here, apart from the time it takes to read a large one.
+        if (DIR *directory = opendir(QFile::encodeName(folder).constData()))
+            closedir(directory);
+#endif
         // macOS doesn't report its question, but only a person takes this long to answer.
         const bool asked = timer.elapsed() > 500;
-        return Scan{allowed, asked, allowed ? scanFolder(folder, sort, group, stars, favorites) : QList<Photo>()};
+        return Scan{asked, scanFolder(folder, sort, group, stars, favorites)};
     }).then(this, [this, request, restoring](Scan result) {
             --m_scansRunning;
             m_folderAsked |= result.asked;
@@ -330,19 +305,8 @@ void ViewerSession::scan(bool restoring)
                 emit stateChanged();
                 return;
             }
-            const bool reveal = sandboxed() && result.allowed && (m_folderDenied || result.asked);
             m_folderPending = false;
-            m_folderDenied = !result.allowed && !restoring;
-            const auto announce = qScopeGuard([this, reveal] {
-                emit stateChanged();
-                if (reveal && count() > 1)
-                    emit folderRevealed();
-            });
-            if (!result.allowed) {
-                if (restoring)
-                    m_folder.clear();
-                return;
-            }
+            const auto announce = qScopeGuard([this] { emit stateChanged(); });
             auto photos = std::move(result.photos);
             if (restoring) {
                 if (photos.isEmpty()) {
@@ -788,9 +752,6 @@ void ViewerSession::save()
     case Imaging::SaveResult::Unsupported:
         return fail(tr("This photo’s rotation can’t be saved"));
     case Imaging::SaveResult::Failed:
-        // Replacing or trashing a file needs permission for the folder around it.
-        if (m_folderDenied)
-            return offerFolderAccess();
         return fail(tr("Couldn’t save the rotation"), tr("Try again"), [this] { save(); });
     }
     m_angles.remove(photo.key());
@@ -868,8 +829,6 @@ void ViewerSession::trash()
     if (!moveToTrash(current, &message, &inTrash)) {
         if (!exists)
             return fail(message);
-        if (m_folderDenied)
-            return offerFolderAccess();
         return fail(message, tr("Try again"), [this] { trash(); });
     }
     m_timer.stop();
