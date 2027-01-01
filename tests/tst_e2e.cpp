@@ -2626,6 +2626,82 @@ private slots:
             QCOMPARE(contents(folder.filePath(name)), first);
     }
 
+    void stackSwitch()
+    {
+        QTemporaryDir folder;
+        for (const auto name : {"1.jpg", "2.jpg", "3.jpg"})
+            QVERIFY(replaceFile(folder.filePath(name), first));
+        for (const auto name : {"1.dng", "2.dng"})
+            QVERIFY(replaceFile(folder.filePath(name), grayDng({512, 256}, 1)));
+        session->setGroupRaw(true);
+        open(folder.filePath("1.jpg"));
+        QTRY_COMPARE(session->count(), 3);
+        auto *film = window->findChild<QQuickItem *>("filmstrip");
+        auto *turn = window->findChild<QQuickItem *>("pairTurn");
+        const auto edge = [&](const char *name) { return visualItem(film, name) != nullptr; };
+        // Going down with the JPEG in front changes nothing.
+        QTest::keyClick(window, Qt::Key_Down);
+        QCOMPARE(session->fileName(), "1.jpg");
+        QTRY_VERIFY(edge("pairAbove") && !edge("pairBelow"));
+
+        QTest::keyClick(window, Qt::Key_Up);
+        QCOMPARE(session->fileName(), "1.dng");
+        QVERIFY(turn->isVisible());
+        QTRY_VERIFY(!turn->isVisible() && !session->busy());
+        QTRY_VERIFY(edge("pairBelow") && !edge("pairAbove"));
+        QTest::keyClick(window, Qt::Key_Up);
+        QCOMPARE(session->fileName(), "1.dng");
+        // The next stack shows its RAW as well.
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(session->fileName(), "2.dng");
+        QVERIFY(!turn->isVisible());
+        QTRY_VERIFY(!session->busy());
+
+        // Back before the photo has turned: the JPEG stays.
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Up);
+        QTest::keyClick(window, Qt::Key_Down);
+        QCOMPARE(session->fileName(), "2.jpg");
+        QTRY_VERIFY(!turn->isVisible() && !session->busy());
+
+        // The names under the filmstrip do the same as the keys.
+        click("pairRaw");
+        QCOMPARE(session->fileName(), "2.dng");
+        click("pairRaw");
+        QCOMPARE(session->fileName(), "2.dng");
+        click("pairOther");
+        QCOMPARE(session->fileName(), "2.jpg");
+        QTRY_VERIFY(!session->busy() && !turn->isVisible());
+
+        // Zoomed in, the keys move the photo.
+        QTest::keyClick(window, Qt::Key_1);
+        QTest::keyClick(window, Qt::Key_Plus);
+        QTest::keyClick(window, Qt::Key_Plus);
+        QTRY_VERIFY(window->property("zoomed").toBool());
+        QTest::keyClick(window, Qt::Key_Up);
+        QCOMPARE(session->fileName(), "2.jpg");
+        QTest::keyClick(window, Qt::Key_0);
+
+        QTest::keyClick(window, Qt::Key_G);
+        QTest::keyClick(window, Qt::Key_Up);
+        QCOMPARE(session->fileName(), "2.jpg");
+        auto *words = visualItem(window->contentItem(), "gridPairWords");
+        QVERIFY(words);
+        auto *name = visualItem(words, "pairRaw");
+        QVERIFY(QQuickTest::qWaitForPolish(window));
+        QTest::mouseClick(window, Qt::LeftButton, {}, name->mapToScene(name->boundingRect().center()).toPoint());
+        QCOMPARE(session->fileName(), "2.dng");
+        QVERIFY(window->property("grid").toBool() && !turn->isVisible());
+        QTest::keyClick(window, Qt::Key_G);
+
+        // A photo alone has neither names nor an edge.
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(session->fileName(), "3.jpg");
+        QTRY_VERIFY(!visualItem(window->contentItem(), "pairWords"));
+        QTest::keyClick(window, Qt::Key_Up);
+        QCOMPARE(session->fileName(), "3.jpg");
+    }
+
     void favoriteAndRotationAcrossRestart()
     {
         const auto path = dir.filePath("favorite.jpg");

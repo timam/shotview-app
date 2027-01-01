@@ -83,7 +83,8 @@ DecodedPhoto decode(const Photo &photo, QSize bounds, const QColorSpace &target,
     // job that no thread has taken yet on this one, so a busy pool can't block it for good. A photo
     // that fails to load doesn't wait for its digest.
     auto digest = QtConcurrent::run(fileDigest, photo.path);
-    result.image = Imaging::load(photo.path, bounds, nullptr, &result.original, hdr);
+    // Beside the camera's JPEG, the one inside the RAW would look the same.
+    result.image = Imaging::load(photo.path, bounds, nullptr, &result.original, hdr, !photo.alternate.isEmpty());
     if (!result.image.isNull())
         result.digest = digest.result();
     else
@@ -131,6 +132,7 @@ ViewerSession::ViewerSession()
     m_timer.setInterval(1000 * qBound(1, m_settings.value("interval", 4).toInt(), 3600));
     m_sort = qBound(0, m_settings.value("order", 0).toInt(), 2);
     m_group = m_settings.value("group").toBool();
+    m_rawFirst = m_settings.value("rawFirst").toBool();
     m_shuffle = m_settings.value("shuffle").toBool();
     m_loop = m_settings.value("loop", m_settings.value("repeat", false)).toBool();
     m_confirmTrash = m_settings.value("confirmTrash", true).toBool();
@@ -164,7 +166,7 @@ QVariant ViewerSession::data(const QModelIndex &item, int role) const
     case Name: return QFileInfo(photo.path).fileName();
     case Thumbnail:
         return QString("image://thumbnails/%1/").arg(m_profile) + QString::fromLatin1(
-            photo.key().toUtf8().toBase64(QByteArray::Base64UrlEncoding));
+            (photo.picture.isEmpty() ? photo.key() : photo.picture).toUtf8().toBase64(QByteArray::Base64UrlEncoding));
     case Favorite: return m_stars.paths.contains(photo.path);
     case Pair: return photo.pair();
     default: return {};
@@ -257,6 +259,7 @@ void ViewerSession::openPath(const QString &file)
     if (!m_onlyStars && m_folder == info.absolutePath() && known != m_photos.end()) {
         // The filmstrip already shows this folder, so only the photo changes.
         photo.alternate = known->alternate;
+        photo.picture = known->picture;
         const int row = int(known - m_photos.begin());
         auto photos = m_photos;
         photos[row] = photo;
@@ -340,9 +343,7 @@ void ViewerSession::scan(bool restoring, const QString &opened, const std::funct
             int row = -1;
             for (int i = 0; i < photos.size(); ++i) {
                 if (!selected.isEmpty() && photos[i].alternate == selected) {
-                    const auto other = photos[i].path;
-                    photos[i] = Photo(selected);
-                    photos[i].alternate = other;
+                    photos[i] = photos[i].turned();
                 }
                 if (photos[i].path == selected) {
                     row = i;
@@ -353,6 +354,8 @@ void ViewerSession::scan(bool restoring, const QString &opened, const std::funct
                 if (!selected.isEmpty() && !m_onlyStars && (count() == 1 || selected == opened))
                     return;
                 const int next = photos.isEmpty() ? -1 : qBound(0, m_index, int(photos.size()) - 1);
+                if (next >= 0)
+                    arrange(photos[next]);
                 resetAlbum(std::move(photos), next);
                 if (!count() && !m_onlyStars)
                     fail(tr("No photos found in this folder"));
@@ -360,9 +363,13 @@ void ViewerSession::scan(bool restoring, const QString &opened, const std::funct
                     say();
                 return;
             }
+            // Opened by itself, a RAW showed the JPEG inside it. In a stack it is developed.
+            const bool develops = Imaging::isRaw(path())
+                && m_photos.at(m_index).alternate.isEmpty() && !photos.at(row).alternate.isEmpty();
             // A sort or filter refresh must not authorize writes to unseen replacements.
             auto selectedPhoto = m_photos.at(m_index);
             selectedPhoto.alternate = photos.at(row).alternate;
+            selectedPhoto.picture = photos.at(row).picture;
             photos[row] = selectedPhoto;
             beginResetModel();
             m_photos = std::move(photos);
@@ -371,6 +378,10 @@ void ViewerSession::scan(bool restoring, const QString &opened, const std::funct
             endResetModel();
             if (count() < 2)
                 m_timer.stop();
+            if (develops) {
+                m_cache.remove(selectedPhoto.key());
+                startDecode(selectedPhoto, m_zoomed);
+            }
             preload();
         });
 }
@@ -382,6 +393,8 @@ void ViewerSession::select(int row)
     m_direction = row < m_index ? -1 : 1;
     m_index = row;
     m_digest.clear();
+    if (arrange(m_photos[row]))
+        emit dataChanged(createIndex(row, 0), createIndex(row, 0));
     if (!m_photos.at(row).unchanged())
         return retry();
     load();
@@ -406,12 +419,25 @@ void ViewerSession::switchPair()
 {
     if (pair().isEmpty())
         return;
-    const auto old = path();
-    auto &item = m_photos[m_index];
-    item = Photo(item.alternate);
-    item.alternate = old;
+    emit pairSwitching();
+    m_photos[m_index] = m_photos.at(m_index).turned();
+    m_rawFirst = rawFront();
+    m_direction = 0; // Nobody is browsing, so a RAW develops at once.
+    m_settings.setValue("rawFirst", m_rawFirst);
+    emit preferencesChanged();
     load();
     sendRowChanged();
+}
+
+bool ViewerSession::rawFront() const { return !pair().isEmpty() && Imaging::isRaw(path()); }
+
+bool ViewerSession::arrange(Photo &photo) const
+{
+    // The other file may be gone since the folder was read.
+    if (photo.pair().isEmpty() || Imaging::isRaw(photo.path) == m_rawFirst || !QFileInfo::exists(photo.alternate))
+        return false;
+    photo = photo.turned();
+    return true;
 }
 
 void ViewerSession::setDisplayProfile(const QColorSpace &target)
@@ -633,6 +659,8 @@ void ViewerSession::preloadNext()
     const int workers = m_cache.maxCost() >= 128 * 1024 ? 2 : 1;
     while (m_preloading.size() < workers && !m_preloadRows.isEmpty()) {
         const int row = m_preloadRows.takeFirst();
+        if (arrange(m_photos[row]))
+            emit dataChanged(createIndex(row, 0), createIndex(row, 0));
         const auto item = m_photos.at(row);
         const auto key = item.key();
         if (m_cache.contains(key) || m_preloading.contains(key))
@@ -686,6 +714,7 @@ bool ViewerSession::verifyCurrent()
     // A Finder tag also updates the file version. Only different contents make another photo.
     Photo now(photo.path);
     now.alternate = photo.alternate;
+    now.picture = photo.picture;
     if (m_digest.isEmpty() || fileDigest(photo.path) != m_digest || !now.unchanged())
         return false;
     if (const int angle = m_angles.take(photo.key()))
@@ -701,9 +730,10 @@ void ViewerSession::replaceCurrent()
     auto &photo = m_photos[m_index];
     m_angles.remove(photo.key());
     m_digest.clear();
-    const auto other = photo.alternate;
-    photo = Photo(photo.path);
-    photo.alternate = other;
+    Photo now(photo.path);
+    now.alternate = photo.alternate;
+    now.picture = photo.picture;
+    photo = now;
 }
 
 void ViewerSession::fail(const QString &message, const QString &action,
@@ -863,6 +893,8 @@ void ViewerSession::trash()
     else
         items.removeAt(m_index);
     const int next = qMin(m_index, int(items.size()) - 1);
+    if (next >= 0)
+        arrange(items[next]);
     resetAlbum(std::move(items), next);
     const auto say = [this, starFailed] {
         if (starFailed)

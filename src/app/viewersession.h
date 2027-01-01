@@ -52,6 +52,9 @@ class ViewerSession : public QAbstractListModel
     Q_PROPERTY(bool favorite READ favorite NOTIFY stateChanged)
     Q_PROPERTY(bool favoritesOnly READ favoritesOnly NOTIFY stateChanged)
     Q_PROPERTY(QString pair READ pair NOTIFY stateChanged)
+    // Whether the RAW of a pair is in front: on screen, and in the pairs browsing comes to.
+    Q_PROPERTY(bool rawFront READ rawFront NOTIFY stateChanged)
+    Q_PROPERTY(bool rawFirst READ rawFirst NOTIFY preferencesChanged)
     Q_PROPERTY(bool playing READ playing NOTIFY stateChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
     Q_PROPERTY(bool canSave READ canSave NOTIFY stateChanged)
@@ -112,6 +115,8 @@ public:
     bool favorite() const { return m_stars.paths.contains(path()); }
     bool favoritesOnly() const { return m_onlyStars; }
     QString pair() const { return m_index < 0 ? QString() : m_photos.at(m_index).pair(); }
+    bool rawFront() const;
+    bool rawFirst() const { return m_rawFirst; }
     bool playing() const { return m_timer.isActive(); }
     bool busy() const { return m_busy; }
     bool canSave() const;
@@ -175,6 +180,7 @@ public:
     // Puts back the last photo moved to the Trash since ShotView opened, then the one before.
     Q_INVOKABLE void undoTrash();
     Q_INVOKABLE void togglePlay();
+    // Brings the other file of the pair to the front, and its kind in the pairs that follow.
     Q_INVOKABLE void switchPair();
     Q_INVOKABLE void retry();
     Q_INVOKABLE void closeViewer() { emit closeRequested(); }
@@ -191,6 +197,8 @@ signals:
     void failed();
     void copied();
     void trashed();
+    // Just before the other file of the pair takes the place of this one.
+    void pairSwitching();
     void frameChanged();
     void preferencesChanged();
     void touringChanged();
@@ -216,6 +224,8 @@ private:
     void replaceCurrent();
     void cache(const QString &key, const DecodedPhoto &photo);
     void sendRowChanged();
+    // Puts the file of a pair in front that the last switch chose.
+    bool arrange(Photo &photo) const;
 
     FavoritesStore m_stars;
     QSettings m_settings;
@@ -230,7 +240,7 @@ private:
     int m_index = -1;
     int m_direction = 0;
     int m_sort = 0;
-    bool m_onlyStars = false, m_group = false, m_shuffle = false;
+    bool m_onlyStars = false, m_group = false, m_rawFirst = false, m_shuffle = false;
     bool m_starsShown = false; // Whether m_photos holds only favorites. Until a scan ends, m_onlyStars may differ.
     bool m_loop = false;
     bool m_confirmTrash = true;

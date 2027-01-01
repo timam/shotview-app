@@ -22,7 +22,7 @@ Item {
 
     readonly property bool mac: Qt.platform.os === "osx"
     // Each row of keys, and how wide those are that are not square.
-    readonly property var rows: ["` 1 2 3 4 5 6 7 8 9 0 - + DELETE", "TAB Q W E R T Y U I O P [ ] \\", "CAPS A S D F G H J K L ; ' RETURN", "SHIFT Z X C V B N M , . / RSHIFT", "FN CTRL ALT CMD SPACE RCMD RALT LEFT RIGHT"].map(row => row.split(" "))
+    readonly property var rows: ["` 1 2 3 4 5 6 7 8 9 0 - + DELETE", "TAB Q W E R T Y U I O P [ ] \\", "CAPS A S D F G H J K L ; ' RETURN", "SHIFT Z X C V B N M , . / RSHIFT", "FN CTRL ALT CMD SPACE RCMD RALT LEFT UPDOWN RIGHT"].map(row => row.split(" "))
     readonly property var widths: ({
             DELETE: 2,
             TAB: 1.5,
@@ -56,6 +56,7 @@ Item {
                 SPACE: qsTr("SLIDESHOW"),
                 LEFT: qsTr("PREVIOUS"),
                 RIGHT: qsTr("NEXT"),
+                UPDOWN: qsTr("RAW / JPG"),
                 // Not on Windows yet.
                 E: mac ? qsTr("OPEN IN") : undefined
             },
@@ -102,7 +103,7 @@ Item {
 
     function arrange(): var {
         const shown = full ? rows : rows.map(row => row.filter(key => used.includes(key)));
-        const wide = key => full ? widths[key] ?? 1 : ["DELETE", "SPACE"].includes(key) ? 1.7 : 1;
+        const wide = key => full ? widths[key] ?? 1 : key === "DELETE" ? 1.7 : ["LEFT", "UPDOWN", "RIGHT"].includes(key) ? .9 : 1;
         const units = shown.map(row => row.reduce((sum, key) => sum + wide(key), 0));
         const unit = (width - 2 * edge) / Math.max(...units);
         const under = labelSize + (height > 500 ? 12 : 6);
@@ -130,12 +131,14 @@ Item {
                 CMD: "⌘",
                 SHIFT: "⇧",
                 ALT: "⌥",
-                "-": "−"
+                "-": "−",
+                UPDOWN: "↑ ↓"
             } : {
                 CMD: "CTRL",
                 ALT: "ALT",
                 DELETE: "BACKSPACE",
-                "-": "−"
+                "-": "−",
+                UPDOWN: "↑ ↓"
             })[key] ?? key;
     }
 
@@ -159,6 +162,8 @@ Item {
             pressed = {
                 [Qt.Key_Left]: "LEFT",
                 [Qt.Key_Right]: "RIGHT",
+                [Qt.Key_Up]: "UPDOWN",
+                [Qt.Key_Down]: "UPDOWN",
                 [Qt.Key_Space]: "SPACE",
                 [Qt.Key_Backspace]: "DELETE",
                 [Qt.Key_Delete]: "DELETE",
@@ -286,7 +291,7 @@ Item {
                     Shape {
                         id: arrow
                         anchors.centerIn: parent
-                        visible: ["LEFT", "RIGHT"].includes(cell.key)
+                        visible: ["LEFT", "UPDOWN", "RIGHT"].includes(cell.key)
                         width: 100
                         height: 62
                         scale: Math.min(cell.height, 84) * .0052
@@ -299,7 +304,7 @@ Item {
                             joinStyle: ShapePath.MiterJoin
                             capStyle: ShapePath.FlatCap
                             PathSvg {
-                                path: "M2 31H92M66 4L93 31L66 58"
+                                path: cell.key === "UPDOWN" ? "M19 61V5M-2 27L19 5L40 27M81 1V57M60 35L81 57L102 35" : "M2 31H92M66 4L93 31L66 58"
                             }
                         }
                     }

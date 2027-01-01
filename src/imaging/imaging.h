@@ -13,11 +13,12 @@ struct Photo;
 namespace Imaging {
 
 // An empty maximum requests native pixels, which develops a RAW. With a maximum, a RAW shows the
-// camera's JPEG inside it when that is large enough. originalSize includes EXIF orientation.
+// camera's JPEG inside it when that is large enough, unless developed is set.
+// originalSize includes EXIF orientation.
 // Results retain the source color space, or are Display P3. Untagged images are treated as sRGB.
 // With hdr, a photo that holds light above white keeps it: see isHdr().
 QImage load(const QString &path, QSize maxSize, QString *error, QSize *originalSize = nullptr,
-            bool hdr = false);
+            bool hdr = false, bool developed = false);
 // The pixels are floats, encoded like Display P3, where 1 is white and more is brighter than white.
 bool isHdr(const QImage &image);
 bool isRaw(const QString &path);

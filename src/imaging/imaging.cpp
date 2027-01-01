@@ -623,7 +623,8 @@ bool isHdr(const QImage &image)
     return image.format() == QImage::Format_RGBA16FPx4_Premultiplied;
 }
 
-QImage load(const QString &path, QSize maxSize, QString *error, QSize *originalSize, bool hdr)
+QImage load(const QString &path, QSize maxSize, QString *error, QSize *originalSize, bool hdr,
+            bool developed)
 {
     if (error)
         error->clear();
@@ -642,7 +643,7 @@ QImage load(const QString &path, QSize maxSize, QString *error, QSize *originalS
     Q_UNUSED(hdr) // shortcut: HDR shows on macOS only, until the Windows decoders and window support it
 #endif
     if (rawTypes.contains(type)) {
-        if (!maxSize.isEmpty())
+        if (!maxSize.isEmpty() && !developed)
             image = readRawPreview(path, maxSize, originalSize, true);
         if (image.isNull())
             image = develop(path, maxSize, originalSize);

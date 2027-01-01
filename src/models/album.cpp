@@ -41,6 +41,15 @@ bool Photo::unchanged() const
     return !version.isEmpty() && modified.isValid() && Photo(path).key() == key();
 }
 
+Photo Photo::turned() const
+{
+    Photo other(alternate);
+    other.alternate = path;
+    if (!Imaging::isRaw(path))
+        other.picture = key();
+    return other;
+}
+
 QList<Photo> scanFolder(const QString &folder, int sortMode, bool groupRaw,
                         bool favoritesOnly, const QSet<QString> &favorites)
 {

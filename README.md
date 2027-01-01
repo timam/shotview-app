@@ -137,7 +137,7 @@ At fit, controls fade after two idle seconds, even with the pointer resting on a
 
 When you open a photo, ShotView prepares up to two photos on either side. As you browse, it looks up to five photos ahead in your current direction and two behind. It prepares fewer photos when memory is limited.
 
-ShotView shows the JPEG inside a RAW file, such as a Canon CR3, if it covers the screen: same shape, long side at least 90% of what’s needed. Otherwise it develops the RAW, as it always does to zoom past fit or copy. A held arrow key still shows previews until you pause. Colors and framing may shift slightly after developing.
+ShotView shows the JPEG inside a RAW file, such as a Canon CR3, if it covers the screen: same shape, long side at least 90% of what’s needed. Otherwise it develops the RAW, as it always does in a stack, to zoom past fit or copy. A held arrow key still shows previews until you pause. Colors and framing may shift slightly after developing.
 
 On macOS, Core Image develops on the graphics chip. LibRaw, on the processor, takes unsupported cameras, GoPro GPR, files that look incomplete or have a data length it doesn’t know, and Macs without a working graphics chip. Windows uses LibRaw. Both use the camera’s white balance, else daylight.
 
@@ -162,7 +162,7 @@ Messages appear as one line over the photo. They close after 4 seconds, or 8 if 
 Open **ShotView → Preferences…** on Mac or choose **Preferences…** from the viewer’s **More options** menu on Windows. Changes apply immediately. The photo dims and becomes the page, and a row of frames takes the filmstrip’s place. Point at a frame or click it to open its settings. A filled word is on and a hollow one is off, so click a hollow word to choose it. Press Esc, or click × or outside the photo to close Preferences.
 
 - **DEFAULT FOR**, on Mac, shows every supported format in a pane over the photo. Click a format to open its photos in ShotView by default, and confirm in the window macOS shows. Its pane then lifts, and the photo shines through. Click it again to give the format back to Preview. Type a format or a camera maker, such as CR3 or Nikon, to find it.
-- **BROWSING** controls what ShotView starts with, sort order, stacks, what happens at the last photo, scrolling and Trash. **STACK** shows a RAW and the JPEG or HEIC the camera saved with it as one photo. **AT THE END** applies to browsing and slideshows. **RIGHT AWAY** moves photos to Trash without a question.
+- **BROWSING** controls what ShotView starts with, sort order, stacks, what happens at the last photo, scrolling and Trash. **STACK** shows a RAW and the JPEG or HEIC the camera saved with it as one photo. Press **↑** for the RAW and **↓** for the JPEG or HEIC, or click the open thumbnail; your choice stays for the next stacks. **AT THE END** applies to browsing and slideshows. **RIGHT AWAY** moves photos to Trash without a question.
 - **VIEWING** controls how dark the desktop is, how long controls stay visible, the filmstrip and the maps in the photo information. Drag through **DARK**.
 - **SLIDESHOW** controls the time each photo is shown, from a second to an hour, and the order. Click a number, scroll or type one.
 - **SHORTCUTS** shows the keys ShotView uses where they are on a US keyboard. Press **?** to open it from a photo. Hold ⌘ (Ctrl on Windows), or click it, to see what the keys do with it. On Mac, ⇧ and ⌥ add more. Keys only light up here, except those that move around Preferences or close it.

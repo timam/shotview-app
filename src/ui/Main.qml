@@ -224,8 +224,10 @@ ApplicationWindow {
     }
     onZoomedChanged: {
         session.zoomed(zoomed);
-        if (zoomed)
+        if (zoomed) {
             info = false;
+            turn.end();
+        }
     }
 
     Connections {
@@ -485,9 +487,13 @@ ApplicationWindow {
                 }
             case Qt.Key_Up:
             case Qt.Key_Down:
-                if (!window.zoomed)
+                // The RAW of a stack lies above, the JPEG or HEIC below.
+                if (window.zoomed)
+                    view.panBy(Qt.point(0, event.key === Qt.Key_Down ? -40 : 40));
+                else if (!window.grid && window.session.pair && window.session.rawFront === (event.key === Qt.Key_Down))
+                    window.session.switchPair();
+                else
                     return;
-                view.panBy(Qt.point(0, event.key === Qt.Key_Down ? -40 : 40));
                 break;
             case Qt.Key_Return:
             case Qt.Key_Enter:
@@ -665,8 +671,35 @@ ApplicationWindow {
             property real laid: 1
             property int side: 1
             readonly property bool sized: view.source.width > 0
+            // True while this photo leaves for the other file of its pair.
+            property bool turning: false
+            readonly property bool busy: window.session.busy
+            onBusyChanged: {
+                if (!busy && turn.held)
+                    turn.go();
+            }
+            Connections {
+                target: window.session
+                function onPairSwitching() {
+                    photo.turning = true;
+                    if (window.grid || window.zoomed || !photo.sized)
+                        turn.end();
+                    else
+                        turn.hold(photo.source, Qt.size(photo.width, photo.height), photo.rotation, !window.session.rawFront);
+                }
+                function onFailed() {
+                    turn.end();
+                }
+            }
             function leave() {
                 lay.stop();
+                if (turning) {
+                    turning = false;
+                    last.holding = false;
+                    laid = 1;
+                    return;
+                }
+                turn.end();
                 window.placeMap?.rest();
                 details.calm = !pace.running;
                 colors.cross = details.calm && !window.session.reducedMotion;
@@ -719,7 +752,8 @@ ApplicationWindow {
             source: window.session.imageSource
             width: Math.max(0, view.source.width * view.scale)
             height: view.source.width > 0 ? width * view.source.height / view.source.width : 0
-            opacity: Math.min(1, laid / .22)
+            // A RAW that still develops shows its small preview. The other file covers that until it is ready.
+            opacity: turn.held ? 0 : Math.min(1, laid / .22)
             x: centerX - width / 2 + side * 48 * Math.pow(1 - laid, 3)
             y: centerY - height / 2
             rotation: view.rotation
@@ -728,6 +762,15 @@ ApplicationWindow {
             HoverHandler {
                 cursorShape: Qt.OpenHandCursor
             }
+        }
+
+        PairTurn {
+            id: turn
+            objectName: "pairTurn"
+            x: photo.centerX - width / 2
+            y: photo.centerY - height / 2
+            visible: active && !window.grid
+            animate: !window.session.reducedMotion
         }
 
         Item {
@@ -835,7 +878,7 @@ ApplicationWindow {
             objectName: "photoLoading"
             anchors.centerIn: parent
             anchors.horizontalCenterOffset: view.center.x - parent.width / 2
-            waiting: window.session.busy && !photo.visible && !window.grid
+            waiting: window.session.busy && !photo.visible && !turn.active && !window.grid
             animate: !window.session.reducedMotion
         }
 
@@ -898,7 +941,9 @@ ApplicationWindow {
             model: visible ? window.session.photos : null
             currentIndex: model ? window.session.index : -1
             cellWidth: width / Math.max(1, Math.floor(width / 240))
-            cellHeight: cellWidth / 1.44
+            // With stacks, the names of their files have room under the photo.
+            readonly property int foot: window.session.groupRaw ? 24 : 0
+            cellHeight: cellWidth / 1.44 + foot
             highlightMoveDuration: 0
             keyNavigationEnabled: false
             ScrollBar.vertical: ScrollBar {}
@@ -906,9 +951,24 @@ ApplicationWindow {
                 width: library.cellWidth
                 height: library.cellHeight
                 selected: index === window.session.index
+                rawFront: selected ? window.session.rawFront : window.session.rawFirst
+                animate: !window.session.reducedMotion
+                bottomInset: library.foot
                 onClicked: {
                     window.session.select(index);
                     window.switchGrid();
+                }
+                PairWords {
+                    objectName: "gridPairWords"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 2
+                    pair: parent.selected ? parent.pair : ""
+                    rawFront: window.session.rawFront
+                    keys: false
+                    waiting: false
+                    animate: false
+                    onChosen: window.session.switchPair()
                 }
             }
         }
@@ -1129,7 +1189,8 @@ ApplicationWindow {
             id: dock
             readonly property bool tight: width < 560
             readonly property bool stacked: film.visible && window.narrow
-            readonly property real rowCenter: stacked ? height - 30 : height / 2
+            // With stacks, the names of their files have room under the filmstrip.
+            readonly property real rowCenter: stacked ? height - 30 : film.visible && window.session.groupRaw ? 28 : height / 2
 
             // The filmstrip and its buttons share the photo's center line beside its details.
             readonly property real room: width - (window.infoBeside ? details.width + window.infoGap : 0)
@@ -1285,7 +1346,20 @@ ApplicationWindow {
                         hoverEnabled: true
                         opacity: selected ? Math.max(0, 1 - dock.parted) : room * (.76 + .24 * lift)
                         selected: index === window.session.index
-                        onClicked: window.session.select(index)
+                        rawFront: selected ? window.session.rawFront : window.session.rawFirst
+                        animate: !window.session.reducedMotion
+                        onSelectedChanged: arrived.restart()
+                        // The second click of two that open a photo doesn't turn its stack.
+                        Timer {
+                            id: arrived
+                            interval: 400
+                        }
+                        onClicked: {
+                            if (!selected)
+                                window.session.select(index);
+                            else if (pair && !arrived.running)
+                                window.session.switchPair();
+                        }
                     }
                     MouseArea {
                         property real travel: 0
@@ -1322,6 +1396,19 @@ ApplicationWindow {
                         }
                     }
                 }
+            }
+
+            PairWords {
+                objectName: "pairWords"
+                x: Math.round(dock.stacked ? dock.center - width / 2 : filmFrame.x + film.preferredHighlightBegin + (film.stride - width) / 2)
+                y: (dock.stacked ? dock.rowCenter : dock.rowCenter + 38) - height / 2
+                opacity: film.visible ? filmFrame.opacity * Math.max(0, 1 - 2 * dock.parted) : 0
+                pair: window.session.pair
+                rawFront: window.session.rawFront
+                keys: !window.zoomed
+                waiting: turn.waiting
+                animate: !window.session.reducedMotion
+                onChosen: window.session.switchPair()
             }
 
             DefaultOffer {
@@ -1412,7 +1499,7 @@ ApplicationWindow {
                 // Previous and next sit at the filmstrip's ends, or side by side when it is hidden or above.
                 x: dock.center - width / 2
                 y: dock.rowCenter - height / 2
-                spacing: film.visible && !dock.stacked ? film.width + 2 * film.growth * film.stride + 16 : (defaultOffer.visible || copiedNote.visible || trashedNote.visible || trashOffer.visible || rotationOffer.visible) && !dock.stacked ? (trashOffer.visible ? trashOffer : rotationOffer.visible ? rotationOffer : defaultOffer).width + 16 : 4
+                spacing: film.visible && !dock.stacked ? film.width + 2 * film.growth * film.stride + 16 : (defaultOffer.visible || copiedNote.visible || trashedNote.visible || trashOffer.visible || rotationOffer.visible) && !dock.stacked ? (trashOffer.visible ? trashOffer : rotationOffer.visible ? rotationOffer : defaultOffer).width + 16 : dock.stacked && window.session.pair ? 84 : 4
                 StepButton {
                     direction: -1
                 }

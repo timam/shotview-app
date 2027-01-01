@@ -1023,6 +1023,69 @@ private slots:
         s.setGroupRaw(false);
         QTRY_COMPARE(s.count(), 4);
     }
+
+    void stackChoiceStays()
+    {
+        QTemporaryDir dir;
+        const auto raw = dngWith({{plainJpeg({64, 64}, Qt::red), {64, 64}}});
+        for (const auto name : {"a.jpg", "b.jpg", "c.jpg"})
+            QVERIFY(QFile::copy(path("img2.jpg"), dir.filePath(name)));
+        for (const auto name : {"a.dng", "b.dng"}) {
+            QFile file(dir.filePath(name));
+            QVERIFY(file.open(QFile::WriteOnly) && file.write(raw) == raw.size());
+        }
+        const auto restore = qScopeGuard([] { QSettings().clear(); });
+        {
+            ViewerSession s;
+            std::unique_ptr<QQuickImageProvider> provider(s.imageProvider());
+            const auto red = [&] {
+                const auto color = provider->requestImage("current/test", nullptr, {})
+                                       .convertedToColorSpace(QColorSpace::SRgb).pixelColor(32, 32);
+                return color.red() > 240 && color.green() < 20;
+            };
+            s.setGroupRaw(true);
+            s.openPath(dir.filePath("a.jpg"));
+            QTRY_COMPARE(s.count(), 3);
+            QVERIFY(!s.rawFront());
+            const auto picture = s.thumbnail();
+            s.switchPair();
+            QCOMPARE(s.fileName(), "a.dng");
+            QVERIFY(s.rawFront() && s.rawFirst());
+            QCOMPARE(s.thumbnail(), picture); // Nothing loads again in the filmstrip.
+            QTRY_VERIFY(!s.busy());
+            QVERIFY(!red()); // Developed, not the JPEG inside.
+            s.step(1);
+            QCOMPARE(s.fileName(), "b.dng");
+            s.step(1);
+            QCOMPARE(s.fileName(), "c.jpg");
+            QVERIFY(!s.rawFront() && s.rawFirst());
+        }
+        ViewerSession s;
+        std::unique_ptr<QQuickImageProvider> provider(s.imageProvider());
+        // The file that was opened shows, whatever the choice.
+        s.openPath(dir.filePath("b.jpg"));
+        QTRY_COMPARE(s.count(), 3);
+        QCOMPARE(s.fileName(), "b.jpg");
+        s.step(-1);
+        QCOMPARE(s.fileName(), "a.dng");
+        s.switchPair();
+        QCOMPARE(s.fileName(), "a.jpg");
+        QVERIFY(!s.rawFirst());
+        // A RAW opened by itself is developed too, once its JPEG is known.
+        s.openPath(dir.filePath("b.dng"));
+        QCOMPARE(s.fileName(), "b.dng");
+        QTRY_COMPARE(s.pair(), "JPEG");
+        QTRY_VERIFY(!s.busy());
+        QTRY_VERIFY(provider->requestImage("current/test", nullptr, {})
+                        .convertedToColorSpace(QColorSpace::SRgb).pixelColor(32, 32).green() > 20);
+        // A RAW that is gone meanwhile leaves its JPEG in front.
+        QVERIFY(QFile::remove(dir.filePath("a.dng")));
+        s.switchPair();
+        s.switchPair();
+        QVERIFY(s.rawFirst());
+        s.select(0);
+        QCOMPARE(s.fileName(), "a.jpg");
+    }
 };
 QTEST_MAIN(SessionTest)
 #include "tst_session.moc"
