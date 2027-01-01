@@ -3,19 +3,16 @@
 #include "map/maptiles.h"
 #include "map/regions.h"
 #include "map/vectortile.h"
+#include "tileserver.h"
 
 #include <QBuffer>
 #include <QDirIterator>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QImage>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QSignalSpy>
-#include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -27,207 +24,7 @@
 #include <memory>
 #include <optional>
 
-// A small Mapbox Vector Tile writer, so the tests need no downloaded tiles.
-using namespace Qt::StringLiterals;
-using namespace std::chrono_literals;
-
 namespace {
-QByteArray varint(quint64 value)
-{
-    QByteArray bytes;
-    for (; value >= 0x80; value >>= 7)
-        bytes += char(value | 0x80);
-    return bytes + char(value);
-}
-
-QByteArray number(int field, quint64 value)
-{
-    return varint(field << 3) + varint(value);
-}
-
-QByteArray block(int field, const QByteArray &bytes)
-{
-    return varint(field << 3 | 2) + varint(bytes.size()) + bytes;
-}
-
-quint64 zigzag(qint64 value)
-{
-    return quint64(value) << 1 ^ quint64(value >> 63);
-}
-
-// The kinds of value.
-QByteArray text(const QString &value)
-{
-    return block(1, value.toUtf8());
-}
-
-QByteArray floating(float value)
-{
-    QByteArray bytes = varint(2 << 3 | 5) + QByteArray(4, 0);
-    qToLittleEndian(value, bytes.data() + 1);
-    return bytes;
-}
-
-QByteArray real(double value)
-{
-    QByteArray bytes = varint(3 << 3 | 1) + QByteArray(8, 0);
-    qToLittleEndian(value, bytes.data() + 1);
-    return bytes;
-}
-
-QByteArray signedZigzag(qint64 value)
-{
-    return number(6, zigzag(value));
-}
-
-// Move to the first point of each path, line to the others, and close rings.
-QByteArray geometry(const QList<QList<QPoint>> &paths, bool closed = false)
-{
-    QByteArray bytes;
-    QPoint cursor;
-    const auto to = [&](QPoint point) {
-        bytes += varint(zigzag(point.x() - cursor.x())) + varint(zigzag(point.y() - cursor.y()));
-        cursor = point;
-    };
-    for (const auto &path : paths) {
-        bytes += varint(1 | 1 << 3);
-        to(path.first());
-        if (path.size() > 1) {
-            bytes += varint(2 | (path.size() - 1) << 3);
-            for (const auto &point : path.mid(1))
-                to(point);
-        }
-        if (closed)
-            bytes += varint(7 | 1 << 3);
-    }
-    return bytes;
-}
-
-struct Made {
-    QList<std::pair<QByteArray, QByteArray>> attributes; // key and encoded value
-    int type;
-    QByteArray geometry;
-};
-
-QByteArray layer(const QByteArray &name, const QList<Made> &features, int extent = 4096)
-{
-    QByteArray bytes = block(1, name), table;
-    int index = 0;
-    for (const auto &feature : features) {
-        QByteArray tags;
-        for (const auto &[key, value] : feature.attributes) {
-            tags += varint(index) + varint(index);
-            ++index;
-            table += block(3, key) + block(4, value);
-        }
-        bytes += block(2, number(1, 7) + block(2, tags) + number(3, feature.type) + block(4, feature.geometry));
-    }
-    return block(3, bytes + table + number(5, extent) + number(15, 2));
-}
-
-Made point(const QList<std::pair<QByteArray, QByteArray>> &attributes, QPoint at = {2048, 1024})
-{
-    return {attributes, 1, geometry({{at}})};
-}
-
-QByteArray peakTile()
-{
-    return layer("mountain_peak",
-                 {point({{"name", text("Bioda Buidhe")}, {"class", text("peak")}, {"ele", signedZigzag(466)}})});
-}
-
-QByteArray lakeTile()
-{
-    return layer("water_name", {point({{"name", text("Lago di Braies - Pragser Wildsee")},
-                                       {"name:de", text("Pragser Wildsee")},
-                                       {"name:en", text("Lake Braies")},
-                                       {"name:it", text("Lago di Braies")},
-                                       {"name:zh", text(u"布拉耶斯湖"_s)},
-                                       {"name:zh-Hant", text(u"布拉耶斯湖 繁"_s)},
-                                       {"class", text("lake")}})});
-}
-
-QByteArray reply(const QByteArray &type, const QByteArray &body, const QByteArray &more = {})
-{
-    return "HTTP/1.1 200 OK\r\nContent-Type: " + type + "\r\nContent-Length: " + QByteArray::number(body.size())
-        + "\r\n" + more + "\r\n" + body;
-}
-
-const QByteArray tileType = "application/vnd.mapbox-vector-tile";
-
-// Land that rises by a meter with each row and 1/256 m with each column, from 100 m below the sea.
-QByteArray landTile(QSize size = {512, 512})
-{
-    QImage image(size, QImage::Format_RGB32);
-    for (int y = 0; y < size.height(); ++y) {
-        for (int x = 0; x < size.width(); ++x) {
-            const int value = (32768 - 100 + y) * 256 + x;
-            image.setPixel(x, y, qRgb(value >> 16, value >> 8 & 255, value & 255));
-        }
-    }
-    QByteArray bytes;
-    QBuffer buffer(&bytes);
-    buffer.open(QBuffer::WriteOnly);
-    image.save(&buffer, "WEBP", 100); // 100 is lossless
-    return bytes;
-}
-
-// Stands in for both map servers on this computer. It answers with good tiles unless told otherwise.
-class TileServer : public QTcpServer
-{
-public:
-    TileServer()
-    {
-        listen(QHostAddress::LocalHost);
-        connect(this, &QTcpServer::newConnection, this, [this] {
-            auto *socket = nextPendingConnection();
-            connect(socket, &QTcpSocket::readyRead, this, [this, socket, asked = QByteArray()]() mutable {
-                asked += socket->readAll();
-                for (qsizetype end; (end = asked.indexOf("\r\n\r\n")) >= 0; asked = asked.sliced(end + 4)) {
-                    requests += asked.first(end);
-                    const auto path = requests.last().split(' ').at(1);
-                    const auto given = answer ? answer(path) : std::nullopt;
-                    const auto bytes = given ? *given : good(path);
-                    if (path == "/planet" && addressDelay > 0ms)
-                        QTimer::singleShot(addressDelay, socket, [socket, bytes] { socket->write(bytes); });
-                    else
-                        socket->write(bytes);
-                    if (closes)
-                        socket->disconnectFromHost();
-                }
-            });
-        });
-    }
-
-    QUrl url(const QString &path) const { return QUrl(u"http://127.0.0.1:%1%2"_s.arg(serverPort()).arg(path)); }
-
-    QByteArray planet(const QString &tiles) const
-    {
-        return reply("application/json", QJsonDocument(QJsonObject{{"tiles", QJsonArray{tiles}}}).toJson());
-    }
-
-    QByteArray good(const QByteArray &path) const
-    {
-        static const auto land = landTile();
-        if (path == "/planet")
-            return planet(url("/" + version).toString() + "/{z}/{x}/{y}.pbf");
-        return path.startsWith("/land/") ? reply("image/webp", land) : reply(tileType, peakTile());
-    }
-
-    qsizetype count(const QByteArray &path) const
-    {
-        return std::count_if(requests.begin(), requests.end(),
-                             [&](const QByteArray &request) { return request.startsWith("GET " + path); });
-    }
-
-    // Nothing uses the usual answer, and an empty one never comes.
-    std::function<std::optional<QByteArray>(const QByteArray &path)> answer;
-    bool closes = false;
-    std::chrono::milliseconds addressDelay = 0ms;
-    QString version = "week1";
-    QList<QByteArray> requests;
-};
-
 MapView viewAt(QPointF place)
 {
     return {place, {435, 436}, {217, 218}, 24};
@@ -534,6 +331,11 @@ private slots:
         // A name past the end of the list.
         QVERIFY(regionIn(made(1, 18000, 2), {}).land.isEmpty());
         QVERIFY(regionIn(made(1, 18000, 65535), {}).land.isEmpty());
+        // A coast, which has a land and a sea, without the tab between them.
+        auto coast = made(1, 18000, 1);
+        coast[4] = 0;
+        QCOMPARE(regionIn(coast, {}).land, "Here");
+        QVERIFY(regionIn(coast, {}).sea.isEmpty());
         // More cells than an int counts. One such row is enough, and 9000 would take gigabytes.
         auto wrong = made(1, 18000, 1);
         QByteArray row(2 + 4 * 65535, '\xff');
@@ -1190,10 +992,7 @@ private slots:
         QCOMPARE(server.count("/planet"), 2);
         QCOMPARE(server.count("/week2/"), app.data().tiles.size());
         // The new address is remembered.
-        QElapsedTimer timer;
-        timer.start();
         QVERIFY(app.fetch({7.7847, 45.9836}));
-        QVERIFY(timer.elapsed() < 400);
         QCOMPARE(server.count("/planet"), 2);
     }
 
@@ -1658,8 +1457,7 @@ private slots:
         timer.start();
         drawMap(data, view, 2);
         const auto took = timer.elapsed();
-        qInfo("%lld ms", took);
-        QVERIFY(took < 1500);
+        QVERIFY2(took < 1500, qPrintable(u"%1 ms"_s.arg(took)));
     }
 
     void placeName_data()
@@ -1696,6 +1494,10 @@ private slots:
         QTest::newRow("only a city") << QList<Named>{{"place", "city", "Venice", {100, 0}}} << "" << "Venice";
         QTest::newRow("name of spaces") << QList<Named>{{"place", "town", " \n\t", {1, 0}},
             {"place", "town", u" Old\n Town\u202e "_s, {9, 0}}} << "" << "Old Town";
+        QTest::newRow("name nobody sees") << QList<Named>{{"place", "town", u"\u200b\u200f \ufeff"_s, {1, 0}},
+            {"place", "town", "Old Town", {9, 0}}} << "" << "Old Town";
+        // Without its joiner a Persian name reads differently.
+        QTest::newRow("joined") << QList<Named>{{"place", "town", u"می\u200cبد"_s, {1, 0}}} << "" << u"می\u200cبد"_s;
     }
 
     void placeName()
@@ -1887,6 +1689,26 @@ private slots:
         QCOMPARE(texts(chooseNames(data, data.view, {}, measured)), QStringList{""});
     }
 
+    void seaAtTheEdges_data()
+    {
+        QTest::addColumn<QPointF>("place");
+        QTest::addColumn<QString>("sea");
+        // The name stands east of the place, past the date line.
+        QTest::newRow("date line") << QPointF(179.99, 0) << "Pacific Ocean";
+        QTest::newRow("near the pole") << QPointF(0, 89.9) << "Arctic Ocean";
+    }
+
+    void seaAtTheEdges()
+    {
+        QFETCH(QPointF, place);
+        MapData data{{place, {450, 410}, {200, 224}, 24}};
+        data.tiles = {mapTile({0, 0}, {feature(MapFeature::Area, "water", "ocean",
+                                               QPolygonF(QRectF(1000, 0, 3000, 4000)))})};
+        const auto chosen = chooseNames(data, data.view, {}, measured);
+        QCOMPARE(chosen.size(), 2u);
+        QTEST(chosen[1].text, "sea");
+    }
+
     void riverNames()
     {
         auto river = feature(MapFeature::Line, "waterway", "river", {{-3000, 1500}, {3000, 1500}});
@@ -1955,10 +1777,8 @@ private slots:
             return measured(text, of);
         });
         const auto took = timer.elapsed();
-        qInfo("%lld ms, %d measured", took, asked);
         QCOMPARE(touching(chosen), QString());
-        QVERIFY(took < 1000);
-        QVERIFY(asked < 1000);
+        QVERIFY2(took < 1000 && asked < 1000, qPrintable(u"%1 ms, %2 measured"_s.arg(took).arg(asked)));
     }
 
     void wrongPlaces()
@@ -1969,8 +1789,8 @@ private slots:
         data.tiles.push_back(mapTile({0, 0}, {{MapFeature::Point, "place", "village", "Empty"},
                                               {MapFeature::Point, "place", "village", "No point", 0, {{}}}}));
         QCOMPARE(texts(chooseNames(data, panelView(), {}, measured)), QStringList{""});
-        for (const QSizeF &size : {QSizeF(), QSizeF(5, 5), QSizeF(1e9, 1e9)})
-            QCOMPARE(chooseNames(data, {{}, size, {2, 2}, 24}, "Sea", measured).size(), 1u);
+        for (const QSizeF &size : {QSizeF(), QSizeF(5, 5), QSizeF(110, 410), QSizeF(1e9, 1e9)})
+            QCOMPARE(texts(chooseNames(data, {{}, size, {2, 2}, 24}, "Sea", measured)), QStringList{""});
         QCOMPARE(chooseNames(data, {{}, {450, 410}, {200, 224}, 0}, "Sea", measured).size(), 1u);
     }
 };

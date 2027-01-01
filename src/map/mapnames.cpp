@@ -25,6 +25,8 @@ constexpr double gap = 4; // between two names
 using Kinds = std::initializer_list<QLatin1StringView>;
 constexpr Kinds districts{QLatin1StringView("town"), QLatin1StringView("suburb"), QLatin1StringView("quarter"),
                           QLatin1StringView("neighbourhood")};
+constexpr Kinds lakes{QLatin1StringView("lake"), QLatin1StringView("bay")};
+constexpr Kinds peaks{QLatin1StringView("peak"), QLatin1StringView("volcano")};
 
 struct Found {
     const MapFeature *feature;
@@ -34,7 +36,7 @@ struct Found {
 };
 
 // Named things of these kinds within a distance in meters, the nearest first.
-std::vector<Found> near(const MapData &data, QLatin1StringView layer, Kinds kinds, double within)
+std::vector<Found> nearest(const MapData &data, QLatin1StringView layer, Kinds kinds, double within)
 {
     std::vector<Found> found;
     for (const auto &tile : data.tiles) {
@@ -63,11 +65,12 @@ std::vector<Found> near(const MapData &data, QLatin1StringView layer, Kinds kind
 
 std::vector<Found> towns(const MapData &data, double within, bool city, bool village)
 {
-    auto found = near(data, QLatin1StringView("place"), districts, within);
-    for (const auto &[wanted, kind] : {std::pair(city, QLatin1StringView("city")), {village, QLatin1StringView("village")}}) {
+    auto found = nearest(data, QLatin1StringView("place"), districts, within);
+    for (const auto &[wanted, kind] : {std::pair(city, QLatin1StringView("city")),
+                                       {village, QLatin1StringView("village")}}) {
         if (!wanted)
             continue;
-        const auto more = near(data, QLatin1StringView("place"), {kind}, within);
+        const auto more = nearest(data, QLatin1StringView("place"), {kind}, within);
         found.insert(found.end(), more.begin(), more.end());
     }
     std::stable_sort(found.begin(), found.end(), [](const Found &a, const Found &b) { return a.away < b.away; });
@@ -79,17 +82,22 @@ bool inTown(const MapData &data)
     return !towns(data, 1500, true, false).empty();
 }
 
-// In one line, without characters that would turn the direction of what follows.
+// In one line, without characters that would turn the direction of what follows. Empty if nothing in it
+// can be seen.
 QString cleaned(const QString &name)
 {
     QString text;
+    bool seen = false;
     for (const QChar letter : name.left(100)) { // no name that long fits
         const char16_t code = letter.unicode();
         const bool turns = (code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069);
         if (!turns && (letter.isSpace() || letter.category() != QChar::Other_Control))
             text += letter;
+        // Joiners belong to Bengali and Persian names, but are none alone.
+        seen |= !letter.isSpace() && letter.category() != QChar::Other_Control
+            && letter.category() != QChar::Other_Format;
     }
-    return text.simplified();
+    return seen ? text.simplified() : QString();
 }
 
 QString firstName(const std::vector<Found> &found)
@@ -124,9 +132,10 @@ QString placeName(const MapData &data, const QString &sea)
         return name;
     if (const auto name = firstName(towns(data, 250, true, true)); !name.isEmpty())
         return name;
-    auto sights = near(data, QLatin1StringView("poi"), {QLatin1StringView("attraction"), QLatin1StringView("viewpoint")}, 300);
-    for (const auto &more : {near(data, QLatin1StringView("water_name"), {QLatin1StringView("lake"), QLatin1StringView("bay")}, 300),
-                             near(data, QLatin1StringView("mountain_peak"), {QLatin1StringView("peak"), QLatin1StringView("volcano")}, 300)})
+    auto sights = nearest(data, QLatin1StringView("poi"),
+                          {QLatin1StringView("attraction"), QLatin1StringView("viewpoint")}, 300);
+    for (const auto &more : {nearest(data, QLatin1StringView("water_name"), lakes, 300),
+                             nearest(data, QLatin1StringView("mountain_peak"), peaks, 300)})
         sights.insert(sights.end(), more.begin(), more.end());
     std::stable_sort(sights.begin(), sights.end(), [](const Found &a, const Found &b) { return a.away < b.away; });
     if (const auto name = firstName(sights); !name.isEmpty())
@@ -150,7 +159,8 @@ QString heightText(int meters)
 class Names
 {
 public:
-    Names(const MapData &data, const MapView &view, const std::function<QSizeF(const QString &, MapName::Kind)> &measure)
+    Names(const MapData &data, const MapView &view,
+          const std::function<QSizeF(const QString &, MapName::Kind)> &measure)
         : data(data), view(view), measure(measure), ground(groundOf(data, view))
     {
         // From the panel's left edge to the coordinates, and where the picture is strong enough.
@@ -158,6 +168,8 @@ public:
         area = QRectF(QPointF(47, top * .4), QPointF(view.size.width() - 64, view.size.height() - bottom * .4));
         taken.append(QRectF(view.dot - QPointF(9, 9), QSizeF(18, 18)));
         names.push_back({{}, {}, view.dot, MapName::Place});
+        if (isNowhere())
+            return;
 
         const size_t across = ground.width + 1;
         blocked.resize(across * (ground.height + 1));
@@ -170,7 +182,7 @@ public:
         }
     }
 
-    bool isNowhere() const { return ground.width == 0; }
+    bool isNowhere() const { return ground.width == 0 || !area.isValid(); }
 
     void addPlace(const QString &name)
     {
@@ -246,8 +258,8 @@ public:
 
     void addPeaks()
     {
-        auto found = near(data, QLatin1StringView("mountain_peak"), {QLatin1StringView("peak"), QLatin1StringView("volcano")},
-                          std::numeric_limits<double>::infinity());
+        auto found = nearest(data, QLatin1StringView("mountain_peak"), peaks,
+                             std::numeric_limits<double>::infinity());
         std::erase_if(found, [](const Found &one) { return one.feature->height == 0; });
         std::stable_sort(found.begin(), found.end(), [](const Found &a, const Found &b) {
             return a.feature->height > b.feature->height;
@@ -258,8 +270,8 @@ public:
     void addLakes()
     {
         int tries = 50;
-        for (const auto &lake : near(data, QLatin1StringView("water_name"), {QLatin1StringView("lake"), QLatin1StringView("bay")},
-                                     std::numeric_limits<double>::infinity())) {
+        for (const auto &lake : nearest(data, QLatin1StringView("water_name"), lakes,
+                                        std::numeric_limits<double>::infinity())) {
             if (!hasRoomFor(MapName::Water, 2) || tries == 0)
                 return;
             // Long ones have a line to write along.
@@ -276,8 +288,9 @@ public:
     {
         // One river comes in many pieces.
         QMap<QString, std::vector<Spot>> rivers;
-        for (const auto &piece : near(data, QLatin1StringView("waterway"), {QLatin1StringView("river"), QLatin1StringView("canal")},
-                                      std::numeric_limits<double>::infinity())) {
+        for (const auto &piece : nearest(data, QLatin1StringView("waterway"),
+                                         {QLatin1StringView("river"), QLatin1StringView("canal")},
+                                         std::numeric_limits<double>::infinity())) {
             auto spots = along(piece);
             std::erase_if(spots, [&](const Spot &spot) { return QLineF(spot.at, view.dot).length() < 60; });
             if (const auto name = spots.empty() ? QString() : nameAround(piece); !name.isEmpty()) {
@@ -332,7 +345,8 @@ private:
     bool hasRoomFor(MapName::Kind kind, int atMost) const
     {
         return names.size() <= most
-            && std::count_if(names.begin(), names.end(), [&](const MapName &name) { return name.kind == kind; }) < atMost;
+            && std::count_if(names.begin(), names.end(),
+                             [&](const MapName &name) { return name.kind == kind; }) < atMost;
     }
 
     bool isFree(const QRectF &box) const
