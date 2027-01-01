@@ -8,6 +8,8 @@ Each camera gets its own drawing, made from a front-on photo of that model and s
 
 The app finds a drawing by its file name, so the next build picks up a new SVG without another step. Names a camera writes that differ from its drawing, such as `Canon EOS Kiss X80` for `canon/eos-1300d`, go in `assets/cameras/names.tsv`: drawing, tab, model.
 
+Name a new Panasonic Lumix file with the `dc-` or `dmc-` its model has, as in `panasonic/lumix-dc-g9` for `DC-G9`. Without it the app doesn’t find the drawing, unless `names.tsv` lists the model.
+
 The `camera-vector` skill in `.agents/skills/camera-vector/` describes how to draw, check and accept one.
 
 ## Retired Flickr matching

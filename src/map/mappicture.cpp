@@ -392,19 +392,29 @@ void addLines(std::vector<float> &lines, const MapData &data, const MapView &vie
 {
     const bool city = isCity(view);
     const double pixelsPerPoint = canvas.width / view.size.width();
-    std::map<Stroke, std::vector<QPolygonF>> strokes; // the thin ones first
+    struct Road {
+        Stroke stroke;
+        const MapData::Tile *tile;
+        const MapFeature *feature;
+    };
+    std::vector<Road> found;
     for (const auto &tile : data.tiles) {
         if (tile.tile.zoom > 13) // brings only names
             continue;
         for (const auto &feature : tile.features) {
             const auto stroke = strokeFor(feature, city);
-            if (stroke.width <= 0 || !wanted(feature))
-                continue;
-            visit(tile, feature, view, canvas, [&](Drawn &road) {
-                if (budget.allows(1 + road.points.size() * .5 + road.length * stroke.width * pixelsPerPoint * .04))
-                    strokes[stroke].push_back(std::move(road.points));
-            });
+            if (stroke.width > 0 && wanted(feature))
+                found.push_back({stroke, &tile, &feature});
         }
+    }
+    // The large ones get their share of the time first, and lie on top of the thin ones.
+    std::stable_sort(found.begin(), found.end(), [](const Road &a, const Road &b) { return a.stroke > b.stroke; });
+    std::map<Stroke, std::vector<QPolygonF>> strokes;
+    for (const auto &[stroke, tile, feature] : found) {
+        visit(*tile, *feature, view, canvas, [&](Drawn &road) {
+            if (budget.allows(1 + road.points.size() * .5 + road.length * stroke.width * pixelsPerPoint * .04))
+                strokes[stroke].push_back(std::move(road.points));
+        });
     }
     // Drawn solid and weakened together, so that a crossing or a road in two tiles is no brighter.
     QImage layer(canvas.width, canvas.height, QImage::Format_Alpha8);

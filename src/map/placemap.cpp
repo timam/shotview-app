@@ -214,6 +214,9 @@ public:
 
     void stop() { tiles.cancel(); }
 
+    // A large city takes some 20 MB, and comes back from its files within 0.1 s.
+    void letGo() { data = {}; }
+
 private:
     void draw()
     {
@@ -311,8 +314,7 @@ void PlaceMap::show(QPointF place, QSizeF size, QPointF point, bool closer, doub
     const auto sameView = [&](const Wanted &other) {
         return other.view.size == size && other.view.dot == point && other.pixelRatio == pixelRatio;
     };
-    if (m_state == u"hidden" || closer != m_wanted.closer
-        || metersBetween(place, m_wanted.view.place) > m_metersPerPoint) {
+    if (m_state == u"hidden" || !isFor(place, closer)) {
         cancel();
         m_metersPerPoint = nearest;
         m_wanted.view.place = place;
@@ -332,9 +334,15 @@ void PlaceMap::show(QPointF place, QSizeF size, QPointF point, bool closer, doub
     m_rest.start();
 }
 
+bool PlaceMap::isFor(QPointF place, bool closer) const
+{
+    return closer == m_wanted.closer && metersBetween(place, m_wanted.view.place) <= m_metersPerPoint;
+}
+
 void PlaceMap::hide()
 {
     cancel();
+    QMetaObject::invokeMethod(m_drawer.get(), [drawer = m_drawer.get()] { drawer->letGo(); });
     // A finished map stays for the next look at this photo.
     if (m_state != u"ready")
         setState(u"hidden"_s);
@@ -348,7 +356,7 @@ void PlaceMap::rest()
 
 void PlaceMap::retry()
 {
-    if (m_state == u"failed")
+    if (m_state == u"failed" || m_behind)
         start();
 }
 
@@ -363,6 +371,7 @@ void PlaceMap::networkChanged(QNetworkInformation::Reachability now)
 void PlaceMap::start()
 {
     m_rest.stop();
+    m_behind = false;
     QMetaObject::invokeMethod(m_drawer.get(), [drawer = m_drawer.get(), number = ++m_latest, wanted = m_wanted] {
         drawer->start(number, wanted);
     });
@@ -371,6 +380,7 @@ void PlaceMap::start()
 void PlaceMap::cancel()
 {
     m_rest.stop();
+    m_behind = false;
     ++m_latest;
     QMetaObject::invokeMethod(m_drawer.get(), [drawer = m_drawer.get()] { drawer->stop(); });
 }
@@ -392,7 +402,8 @@ void PlaceMap::take(const Drawn &drawn)
 void PlaceMap::fail()
 {
     // A map that only had to grow with the window stays as it is.
-    if (m_state != u"ready")
+    m_behind = m_state == u"ready";
+    if (!m_behind)
         setState(u"failed"_s);
     if (m_watching)
         return;

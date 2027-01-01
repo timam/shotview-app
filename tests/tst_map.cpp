@@ -1,6 +1,7 @@
 #include "map/mapnames.h"
 #include "map/mappicture.h"
 #include "map/maptiles.h"
+#include "map/placemap.h"
 #include "map/regions.h"
 #include "map/vectortile.h"
 #include "tileserver.h"
@@ -1267,6 +1268,110 @@ private slots:
         QCOMPARE(brightness(drawMap(data, data.view, 2)), 0.);
     }
 
+    void largeRoadsFirst()
+    {
+        // Lanes that use up all the time there is come first, in another tile than the main road.
+        MapFeature lanes{MapFeature::Line, "transportation", "minor", {}, 0, {}};
+        for (int i = 0; i < 40'000; ++i) {
+            const double y = i % 1000 / 1000. * .3;
+            lanes.parts.push_back(QPolygonF(QList<QPointF>{{.1, y}, {.9, y}}));
+        }
+        const MapFeature motorway{MapFeature::Line, "transportation", "motorway", {}, 0,
+                                  {QPolygonF(QList<QPointF>{{.1, .55}, {.9, .55}})}};
+        MapData data{panelView()};
+        data.tiles = {mapTile({0, 0}, {motorway})};
+        const QRectF low(0, 290, 450, 60);
+        const double alone = brightness(drawMap(data, data.view, 2), low);
+        QVERIFY(alone > 0);
+        data.tiles = {mapTile({0, 0}, {lanes}), mapTile({0, 0}, {motorway})};
+        QCOMPARE(brightness(drawMap(data, data.view, 2), low), alone);
+    }
+
+    void placeMapTriesAgain()
+    {
+        TileServer server;
+        QTemporaryDir folder;
+        PlaceMap map(server.url("/planet"), server.url("/land"), folder.path(), 10s);
+        const auto show = [&](double height) { map.show(skye, {450, height}, {200, 224}, false, 1); };
+        show(410);
+        QTRY_COMPARE(map.state(), "ready");
+        // The window grows while the network is gone. The map stays, and grows once it is back.
+        server.answer = [](const QByteArray &) { return std::optional("HTTP/1.1 500 Broken\r\nContent-Length: 0\r\n\r\n"_ba); };
+        auto asked = server.requests.size();
+        const auto offline = [&] {
+            map.networkChanged(QNetworkInformation::Reachability::Disconnected);
+            map.networkChanged(QNetworkInformation::Reachability::Online);
+        };
+        show(1800);
+        QTRY_VERIFY(server.requests.size() > asked);
+        QTest::qWait(300);
+        QCOMPARE(map.state(), "ready");
+        QCOMPARE(map.frame().height(), 410.);
+        server.answer = {};
+        offline();
+        QTRY_COMPARE(map.frame().height(), 1800.);
+        // Not once it is hidden.
+        server.answer = [](const QByteArray &) { return std::optional("HTTP/1.1 500 Broken\r\nContent-Length: 0\r\n\r\n"_ba); };
+        show(4000);
+        asked = server.requests.size();
+        QTRY_VERIFY(server.requests.size() > asked);
+        QTest::qWait(300);
+        map.hide();
+        asked = server.requests.size();
+        offline();
+        QTest::qWait(300);
+        QCOMPARE(server.requests.size(), asked);
+    }
+
+    void placeMapLetsGo()
+    {
+        TileServer server;
+        QTemporaryDir folder;
+        PlaceMap map(server.url("/planet"), server.url("/land"), folder.path(), 10s);
+        map.show(skye, {450, 410}, {200, 224}, false, 1);
+        QTRY_COMPARE(map.state(), "ready");
+        // Without its files, only tiles in memory could draw another size.
+        QVERIFY(QDir(folder.path()).removeRecursively());
+        auto asked = server.requests.size();
+        map.show(skye, {450, 400}, {200, 220}, false, 1);
+        QTRY_COMPARE(map.frame().height(), 400.);
+        QCOMPARE(server.requests.size(), asked);
+        map.hide();
+        QCOMPARE(map.state(), "ready"); // The picture stays for the next look.
+        map.show(skye, {450, 410}, {200, 224}, false, 1);
+        QTRY_COMPARE(map.frame().height(), 410.);
+        QVERIFY(server.requests.size() > asked);
+    }
+
+    void placeMapEndsAtAnyTime()
+    {
+        TileServer server;
+        QTemporaryDir folder;
+        const auto start = [&] {
+            auto map = std::make_unique<PlaceMap>(server.url("/planet"), server.url("/land"), folder.path(), 10s);
+            map->show(skye, {450, 716}, {200, 386}, true, 2);
+            return map;
+        };
+        start().reset(); // during the wait
+        server.answer = [](const QByteArray &) { return std::optional(QByteArray()); }; // never
+        auto map = start();
+        QTRY_VERIFY(server.requests.size() > 0);
+        map.reset(); // during the fetch
+        server.answer = {};
+        map = start();
+        QTRY_COMPARE(map->state(), "ready");
+        map.reset();
+        // From the files, the rest takes some 100 ms after the wait, most of it drawing.
+        int early = 0;
+        for (int after = 240; after < 400; after += 8) {
+            map = start();
+            QTest::qWait(after);
+            early += map->state() == u"waiting";
+            map.reset();
+        }
+        QVERIFY(early > 1);
+    }
+
     void roadsAndRivers()
     {
         // One line down through the place, at double resolution.
@@ -1795,5 +1900,5 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(MapTest)
+QTEST_MAIN(MapTest)
 #include "tst_map.moc"

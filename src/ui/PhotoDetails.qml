@@ -138,7 +138,12 @@ Item {
         const left = below ? mapArea.x : 9 - gap;
         return Qt.rect(left, mapArea.y, Math.round(width) + 43 - left, mapArea.height);
     }
-    readonly property string mapStage: mapArea.width ? map?.state ?? "waiting" : "hidden"
+    readonly property string mapStage: {
+        const state = map?.state ?? "waiting";
+        if (!mapArea.width)
+            return "hidden";
+        return map?.isFor(seen.place, lone) ? state : "waiting";
+    }
 
     signal closed
     // The value with the keyboard focus is gone.

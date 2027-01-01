@@ -3428,6 +3428,60 @@ private slots:
         QCOMPARE(server.requests.size(), last);
     }
 
+    void mapWithoutMovement_data()
+    {
+        QTest::addColumn<QByteArray>("without");
+        QTest::newRow("reduced motion") << "animate"_ba;
+        QTest::newRow("in a rush") << "calm"_ba;
+    }
+
+    void mapWithoutMovement()
+    {
+        QFETCH(QByteArray, without);
+        TileServer server;
+        const auto map = useMap(server);
+        auto *info = openInfo(QStringLiteral(SAMPLE_DIR "/IMG_2841.jpg"), {1440, 980});
+        QVERIFY(info);
+        info->setProperty(without, false);
+        auto *picture = info->findChild<QQuickItem *>("placeMap");
+        QVERIFY(picture);
+        // Every step of the map, and the picture it had.
+        QList<std::pair<double, QString>> steps;
+        QObject here; // ends the connection with the list
+        connect(picture, &QQuickItem::opacityChanged, &here, [&] { steps.append({picture->opacity(), map->picture()}); });
+        const auto go = [&](int photo, QPointF place) {
+            tell(info, QString("%1.jpg\nCamera  EOS R5\nGPS  57.6282 N, 6.2905 W").arg(photo), camera("Canon", "EOS R5", "canon/eos-r5"),
+                 place, "Highland, Scotland");
+            return QTest::qWaitFor([&] { return said(info, "infoName") == QString::number(photo); });
+        };
+        QVERIFY(go(1, peak()));
+        QTRY_COMPARE(picture->opacity(), 1.);
+        const auto first = map->picture();
+        QCOMPARE(steps.size(), 1);
+        QVERIFY(go(2, {}));
+        QTRY_COMPARE(picture->opacity(), 0.);
+        QTest::qWait(100);
+        QVERIFY(go(3, peak(50)));
+        QTRY_COMPARE(picture->opacity(), 1.);
+        // The first map never came back at the new place, not even for a moment.
+        QVERIFY(map->picture() != first);
+        QCOMPARE(steps, (QList<std::pair<double, QString>>{{1, first}, {0, first}, {1, map->picture()}}));
+        // After a failure the map is there at once too.
+        server.answer = [](const QByteArray &) {
+            return std::optional("HTTP/1.1 500 Broken\r\nContent-Length: 0\r\n\r\n"_ba);
+        };
+        QVERIFY(go(4, peak(100)));
+        QTRY_COMPARE(map->state(), "failed");
+        if (without == "animate") {
+            server.answer = {};
+            steps.clear();
+            map->retry();
+            QTRY_COMPARE(map->state(), "ready");
+            QVERIFY(!picture->property("opening").toBool());
+            QCOMPARE(steps, (QList<std::pair<double, QString>>{{1, map->picture()}}));
+        }
+    }
+
     void mapFollowsWindow()
     {
         TileServer server;
@@ -3514,9 +3568,17 @@ private slots:
         QCOMPARE(cross->opacity(), 1.);
         auto *again = visualItem(info, "mapAgain");
         again->forceActiveFocus(Qt::TabFocusReason);
+        // A key that is held down tries once.
+        asked = server.requests.size();
+        for (const auto key : {Qt::Key_Return, Qt::Key_Enter}) {
+            QKeyEvent held(QEvent::KeyPress, key, {}, {}, true);
+            QCoreApplication::sendEvent(window, &held);
+        }
+        QTest::qWait(150);
+        QCOMPARE(server.requests.size(), asked);
         // Enter brings the map. It opens from the point, and the keyboard goes back to the photo.
         server.answer = {};
-        QTest::keyClick(window, Qt::Key_Return);
+        QTest::keyClick(window, Qt::Key_Enter);
         QTRY_COMPARE(map->state(), "ready");
         auto *picture = visualItem(info, "placeMap");
         QVERIFY(picture);

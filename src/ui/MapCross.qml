@@ -180,7 +180,10 @@ Item {
             if (!event.isAutoRepeat)
                 click();
         }
-        Keys.onEnterPressed: click()
+        Keys.onEnterPressed: event => {
+            if (!event.isAutoRepeat)
+                click();
+        }
         HoverHandler {
             cursorShape: Qt.PointingHandCursor
         }

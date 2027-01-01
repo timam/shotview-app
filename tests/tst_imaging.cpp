@@ -457,7 +457,10 @@ private slots:
             const auto row = QString::fromUtf8(line).split('\t');
             QCOMPARE(row.size(), 2);
             QVERIFY2(QFile::exists(":/cameras/" + row[0] + ".svg"), line);
-            QVERIFY2(!Imaging::findCamera(row[0].section('/', 0, 0), row[1]).drawing.isEmpty(), line);
+            const auto found = Imaging::findCamera(row[0].section('/', 0, 0), row[1]).drawing;
+            // Unless the camera has got a drawing of its own name since.
+            const auto letters = [](QString name) { return name.toLower().remove(QRegularExpression("[^a-z0-9]")); };
+            QVERIFY2(found == row[0] || letters(found).endsWith(letters(row[1])), qPrintable(line + " found " + found));
         }
     }
 
@@ -497,6 +500,8 @@ private slots:
         QTest::newRow("turned ellipse")
             << group("<ellipse cx=\"50\" cy=\"40\" rx=\"20\" ry=\"5\" transform=\"rotate(90 40 40)\"/>")
             << QRectF(35, 30, 10, 40);
+        QTest::newRow("turned circle")
+            << group("<circle cx=\"50\" cy=\"40\" r=\"10\" transform=\"rotate(90 40 40)\"/>") << QRectF(30, 40, 20, 20);
         const auto nothing = [&](const char *name, const char *shape) {
             QTest::newRow(name) << group("<path d=\"M1 1 L9 9\"/>") + group(shape) << QRectF();
         };

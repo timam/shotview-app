@@ -5,8 +5,16 @@
 #include <QImage>
 #include <QNetworkInformation>
 #include <QObject>
+#include <QPointF>
+#include <QRectF>
+#include <QSizeF>
+#include <QString>
+#include <QThread>
 #include <QTimer>
+#include <QUrl>
 
+#include <atomic>
+#include <chrono>
 #include <memory>
 
 class MapDrawer;
@@ -51,6 +59,8 @@ public:
     // Another photo came. Its place follows, so wait for it.
     Q_INVOKABLE void rest();
     Q_INVOKABLE void retry();
+    // Whether the state is about a photo's place: a map may still be another photo's until show().
+    Q_INVOKABLE bool isFor(QPointF place, bool closer) const;
     // Tries a failed map again when the network is back.
     void networkChanged(QNetworkInformation::Reachability now);
 
@@ -89,6 +99,7 @@ private:
     quint64 m_sequence = 0;
     QTimer m_rest;
     bool m_watching = false, m_offline = false;
+    bool m_behind = false; // the map on screen failed to grow
     std::atomic<quint64> m_latest = 0; // the work whose result still counts
     QThread m_thread;
     std::unique_ptr<MapDrawer> m_drawer;

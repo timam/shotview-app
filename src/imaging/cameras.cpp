@@ -117,7 +117,7 @@ QString pathData(QStringView shape, const QXmlStreamAttributes &attributes)
     if (!transform.isEmpty()) {
         static const Pattern rotation("^rotate\\((\\S+) (\\S+) (\\S+)\\)$");
         const auto match = rotation.matchView(transform);
-        if (circle || !match.hasMatch())
+        if (!match.hasMatch())
             return {};
         angle = number(match.capturedView(1));
         const QPointF pivot(number(match.capturedView(2)), number(match.capturedView(3)));
