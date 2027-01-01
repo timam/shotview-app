@@ -1329,3 +1329,12 @@ Outcome: Nikon Z9, Z5, Z50, D500, D7500 and D3500, Fujifilm X-T2, X-T30 and X100
 - S9: the white body needs a threshold of 244 and a filled centre.
 - X-M5: the lens release covers part of the mount ring, so the ring is an open arc there.
 - The second photos of the Sigma BF, Sony FX2 and RX1R III, and Fujifilm X-M5 are also maker photos, so they check the shape but are not independent.
+
+## 2027-01-01: Panasonic S5 II, G97, Sony ZV-E10 II, A1 II, A7C II, ZV-E1, FX30, and six shared bodies
+
+- All seven new drawings passed the first run. The second version only cleaned up lines.
+- Shared bodies, each confirmed by a photo of the second camera: S5 IIX (S5 II), A9 III (A1 II), A7CR (A7C II), S1II and S1IIE (S1RII), OM-1 Mark II (OM-1). `SOURCES.md` names the photo that was traced, so a shared drawing lists its twin's photo.
+- The OM-1 Mark II photo is slightly angled. Its parts match the OM-1, but the outline was not measured separately.
+- Where a mount ring sits outside the lens, end panel lines and lens-release lines at the ring radius. `B` clips at the lens and leaves the line crossing the ring.
+- Leave out tally lamps and base seams this small: at 144 pixels they become blobs or a thick edge.
+- Sony's second photos of the ZV-E10 II, A7C II and ZV-E1 are also maker photos, so they are not independent. The G97, A1 II and FX30 second photos have a lens fitted.
