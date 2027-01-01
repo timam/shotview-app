@@ -210,6 +210,7 @@ private slots:
             if (!alone)
                 QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), album.filePath("a.jpg")));
             ViewerSession session;
+            QSignalSpy trashed(&session, &ViewerSession::trashed);
             {
                 const FoldersWait wait;
                 session.openPath(album.filePath("b.jpg"));
@@ -221,13 +222,72 @@ private slots:
             QTRY_VERIFY(!session.folderReading());
             QVERIFY(!session.folderPending());
             QCOMPARE(session.count(), alone ? 0 : 1);
-            QCOMPARE(session.error(), "Moved to Trash");
-            session.resolveError();
+            // The filmstrip says it when there is one.
+            QCOMPARE(trashed.size(), alone ? 0 : 1);
+            QCOMPARE(session.errorAction(), alone ? "Undo" : "");
+            session.undoTrash();
             QCOMPARE(session.fileName(), "b.jpg");
             QTRY_VERIFY(!session.folderReading());
             QCOMPARE(session.count(), alone ? 1 : 2);
             QVERIFY(!session.folderPending() && session.error().isEmpty());
         }
+    }
+
+    void trashWhileAnAlbumIsReadAgain()
+    {
+        QTemporaryDir album;
+        for (auto name : {"a.jpg", "b.jpg", "c.jpg"})
+            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), album.filePath(name)));
+        ViewerSession session;
+        const auto shown = [&] { return !session.busy() && !session.imageSource().isEmpty(); };
+        session.openPath(album.filePath("b.jpg"));
+        QTRY_COMPARE(session.count(), 3);
+        session.toggleFavorite();
+
+        // A file that came meanwhile still shows.
+        QVERIFY(QFile::copy(album.filePath("a.jpg"), album.filePath("d.jpg")));
+        {
+            const FoldersWait wait;
+            session.openPath(album.filePath("a.jpg"));
+            QTRY_VERIFY(shown());
+            session.trash();
+            QCOMPARE(session.count(), 2);
+        }
+        QTRY_VERIFY(!session.folderReading());
+        QCOMPARE(session.count(), 3);
+
+        session.select(1);
+        QCOMPARE(session.fileName(), "c.jpg");
+        QTRY_VERIFY(shown());
+        {
+            const FoldersWait wait;
+            session.toggleFavorites();
+            session.trash();
+        }
+        QTRY_VERIFY(!session.folderReading());
+        QVERIFY(session.favoritesOnly());
+        QCOMPARE(session.count(), 1);
+        QCOMPARE(session.fileName(), "b.jpg");
+
+        // No favorites are left, and nothing else could say where the photo went.
+        session.toggleFavorites();
+        QTRY_COMPARE(session.count(), 2);
+        QCOMPARE(session.fileName(), "b.jpg");
+        QTRY_VERIFY(shown());
+        {
+            const FoldersWait wait;
+            session.toggleFavorites();
+            session.trash();
+            QCOMPARE(session.count(), 1);
+        }
+        QTRY_VERIFY(!session.folderReading());
+        QCOMPARE(session.count(), 0);
+        QCOMPARE(session.error(), "Moved to Trash");
+        QCOMPARE(session.errorAction(), "Undo");
+        session.resolveError();
+        QCOMPARE(session.fileName(), "b.jpg");
+        QVERIFY(session.favorite());
+        session.toggleFavorite();
     }
 
     void declinedFolderKeepsThePhoto()

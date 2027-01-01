@@ -199,7 +199,8 @@ signals:
 private:
     void rememberFolder();
     // A photo that was just opened stays, even when the folder doesn't list it.
-    void scan(bool restoring = false, const QString &opened = {});
+    // When the scan shows another photo or none, say repeats what that took off the screen.
+    void scan(bool restoring = false, const QString &opened = {}, const std::function<void()> &say = {});
     void resetAlbum(QList<Photo> photos, int target);
     void load(bool full = false);
     void startDecode(const Photo &photo, bool full);

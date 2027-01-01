@@ -285,7 +285,7 @@ void ViewerSession::resetAlbum(QList<Photo> photos, int target)
     load();
 }
 
-void ViewerSession::scan(bool restoring, const QString &opened)
+void ViewerSession::scan(bool restoring, const QString &opened, const std::function<void()> &say)
 {
     const auto request = ++m_scan;
     if (m_folder.isEmpty())
@@ -312,14 +312,14 @@ void ViewerSession::scan(bool restoring, const QString &opened)
         // macOS doesn't report its question, but only a person takes this long to answer.
         const bool asked = timer.elapsed() > 500;
         return Scan{asked, readable, scanFolder(folder, sort, group, stars, favorites)};
-    }).then(this, [this, request, restoring, opened, stars = m_onlyStars](Scan result) {
+    }).then(this, [this, request, restoring, opened, say, stars = m_onlyStars](Scan result) {
             --m_scansRunning;
             m_folderAsked |= result.asked;
             if (request != m_scan) {
                 emit stateChanged();
                 return;
             }
-            const bool pending = std::exchange(m_folderPending, false);
+            m_folderPending = false;
             const auto announce = qScopeGuard([this] { emit stateChanged(); });
             auto photos = std::move(result.photos);
             if (restoring) {
@@ -329,11 +329,9 @@ void ViewerSession::scan(bool restoring, const QString &opened)
                 }
                 emit viewerRequested();
             }
-            // What trash() said while the folder was still read, which the new album must not hide.
-            const bool said = pending && !count() && !m_error.isEmpty();
             if (!result.readable) {
                 m_onlyStars = m_starsShown;
-                if (!count() && !said)
+                if (!count() && !say)
                     fail(tr("Couldn’t open that folder"));
                 return;
             }
@@ -355,13 +353,11 @@ void ViewerSession::scan(bool restoring, const QString &opened)
                 if (!selected.isEmpty() && !m_onlyStars && (count() == 1 || selected == opened))
                     return;
                 const int next = photos.isEmpty() ? -1 : qBound(0, m_index, int(photos.size()) - 1);
-                const auto message = m_error, action = m_errorAction;
-                const auto resolve = m_resolve;
                 resetAlbum(std::move(photos), next);
-                if (said)
-                    fail(message, action, resolve);
-                else if (!count() && !m_onlyStars)
+                if (!count() && !m_onlyStars)
                     fail(tr("No photos found in this folder"));
+                if (say)
+                    say();
                 return;
             }
             // A sort or filter refresh must not authorize writes to unseen replacements.
@@ -868,18 +864,21 @@ void ViewerSession::trash()
         items.removeAt(m_index);
     const int next = qMin(m_index, int(items.size()) - 1);
     resetAlbum(std::move(items), next);
-    if (m_folderPending)
-        scan(); // The folder's other photos are still unknown.
+    const auto say = [this, starFailed] {
+        if (starFailed)
+            return fail(tr("Moved to Trash, but still in favorites"));
+        if (!canUndoTrash())
+            return;
+        if (count())
+            emit trashed();
+        else // There is no filmstrip to say it.
+            fail(tr("Moved to Trash"), tr("Undo"), [this] { undoTrash(); });
+    };
+    if (m_scansRunning)
+        scan(false, {}, say); // The one under way still counts the photo.
     else
         ++m_scan;
-    if (starFailed)
-        return fail(tr("Moved to Trash, but still in favorites"));
-    if (!canUndoTrash())
-        return;
-    if (count())
-        emit trashed();
-    else // There is no filmstrip to say it.
-        fail(tr("Moved to Trash"), tr("Undo"), [this] { undoTrash(); });
+    say();
 }
 
 void ViewerSession::undoTrash()
