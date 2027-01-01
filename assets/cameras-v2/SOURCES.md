@@ -102,7 +102,9 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | canon/powershot-v1.svg | Amazon |
 | casio/exilim-ex-z5.svg | Etsy UK listing |
 | fujifilm/finepix-av105.svg | PicClick listing |
+| fujifilm/finepix-x100.svg | PhotographyReview |
 | fujifilm/finepix-z20fd.svg | Imaging Resource |
+| fujifilm/x-e2.svg | May Anh VN |
 | fujifilm/x-e3.svg | Canosa |
 | fujifilm/x-e4.svg | Zshop |
 | fujifilm/x-e5.svg | Vistek |
@@ -116,6 +118,8 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | fujifilm/x-s10.svg | PetaPixel |
 | fujifilm/x-s20.svg | Fujifilm X India |
 | fujifilm/x-t1.svg | Adorama |
+| fujifilm/x-t10.svg | Lucky Tech Cameras |
+| fujifilm/x-t100.svg | Doss |
 | fujifilm/x-t2.svg | Komehyo |
 | fujifilm/x-t20.svg | DPReview |
 | fujifilm/x-t200.svg | Adorama |
@@ -128,6 +132,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | fujifilm/x100t.svg | One Scene |
 | fujifilm/x100v.svg | Best Buy |
 | fujifilm/x100vi.svg | digiDirect |
+| fujifilm/x70.svg | Pixinfo |
 | hp/photosmart-mz67.svg | Adorama |
 | kodak/easyshare-m532.svg | Cashify |
 | leica/d-lux-8.svg | Leica Store Indonesia |
@@ -189,7 +194,10 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | olympus/om-3.svg | Vistek |
 | olympus/om-5-ii.svg | Samy's Camera |
 | olympus/om-5.svg | Croma |
+| olympus/om-d-e-m1-mark-ii.svg | Mercari Shops |
 | olympus/om-d-e-m1.svg | Anh Duc Digital |
+| olympus/om-d-e-m10-ii.svg | Backscatter |
+| olympus/om-d-e-m10-iii.svg | Backscatter |
 | olympus/om-d-e-m10-mark-iv.svg | Backscatter |
 | olympus/om-d-e-m10.svg | ePHOTOzine |
 | olympus/om-d-e-m5-mark-ii.svg | Camera Boy |
@@ -209,6 +217,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | panasonic/lumix-dc-gh6.svg | Sweetwater |
 | panasonic/lumix-dc-gh7.svg | Sweetwater |
 | panasonic/lumix-dc-gx9.svg | Canon Rumors |
+| panasonic/lumix-dc-s1.svg | Amazon |
 | panasonic/lumix-dc-s1ii.svg | Sweetwater |
 | panasonic/lumix-dc-s1iie.svg | Sweetwater |
 | panasonic/lumix-dc-s1rii.svg | Sweetwater |
@@ -217,6 +226,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | panasonic/lumix-dc-s5.svg | Best Buy |
 | panasonic/lumix-dc-zs200.svg | Broadway Camera |
 | panasonic/lumix-dmc-fs15.svg | Crutchfield |
+| panasonic/lumix-dmc-g85.svg | XTECHZ+ |
 | panasonic/lumix-dmc-gh4.svg | Panasonic |
 | panasonic/lumix-s9.svg | Avatar Shop |
 | pentax/k-1-mark-ii.svg | Imaging Resource |
@@ -262,6 +272,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | sony/cyber-shot-dsc-rx1.svg | 1WorldSync |
 | sony/cyber-shot-dsc-rx10-iii.svg | DPReview |
 | sony/cyber-shot-dsc-rx10-iv.svg | DPReview |
+| sony/cyber-shot-dsc-rx100-ii.svg | CameraEgg |
 | sony/cyber-shot-dsc-rx100-iii.svg | Scentre |
 | sony/cyber-shot-dsc-rx100-iv.svg | Scentre |
 | sony/cyber-shot-dsc-rx100-v.svg | Scentre |

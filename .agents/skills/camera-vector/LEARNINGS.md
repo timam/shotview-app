@@ -1398,3 +1398,12 @@ Outcome: Nikon Z9, Z5, Z50, D500, D7500 and D3500, Fujifilm X-T2, X-T30 and X100
 - Shared bodies, each laid over a photo of the other model: RX10 IV = RX10 III, RX100 IV = RX100 V = RX100 III, and RX100 VI = RX100 VII. The RX100 IV and V photos are taken slightly from above, so their seam, lamp and lens match but the exact outline is not confirmed.
 - The RX10 III photo has its flash raised. The flash was removed from the cut-out and the closed top edge was measured on Sony's RX10 IV photo, so that top edge is not checked against an RX10 III photo.
 - The NEX-5 photo is silver on grey, so part of its cut-out was traced by hand along the photo edge. Its score is less independent than the others.
+
+## 2027-01-01: Fujifilm X-T100, X-T10, X-E2, X70, Olympus E-M1 II, E-M10 II, E-M10 III, Panasonic G85, S1, Sony RX100 II, and one shared body
+
+- Shared body: FinePix X100 = X100S. The X100 photo fills its frame, so the parts match but the bottom edge is not confirmed.
+- A shop file called "E-M10 II" showed the first E-M10. Its plain grip and black dials gave it away. Compare the dials and the grip before trusting a file name.
+- Hanging strap rings are not part of the body. Remove them from the cut-out and draw the plain eyelet.
+- When two dials stand less than 15 photo pixels apart, draw a shallow notch between them. A full-depth gap turns into a black blob.
+- `T()` already returns a path, so never wrap it in `P()`: the result is moved and shrunk, and the score barely notices.
+- The second S1 photo that shows the whole front is the same maker picture, so only a boxed shop photo with a cap fitted confirms it independently.
