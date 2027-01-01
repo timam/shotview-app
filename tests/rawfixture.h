@@ -3,6 +3,7 @@
 #include <QBuffer>
 #include <QByteArray>
 #include <QColor>
+#include <QDataStream>
 #include <QImage>
 #include <QList>
 #include <QSize>
@@ -125,6 +126,78 @@ inline QByteArray plainJpeg(QSize size, QColor color)
     QImage image(size, QImage::Format_RGB32);
     image.fill(color);
     return jpegBytes(image);
+}
+
+struct ExifTag
+{
+    quint16 tag, type;
+    quint32 count;
+    QByteArray value;
+};
+
+// A TIFF directory that starts at the offset, followed by the values too long for it.
+inline QByteArray tiffDirectory(const QList<ExifTag> &tags, quint32 offset, QDataStream::ByteOrder order)
+{
+    QByteArray entries, values;
+    QDataStream out(&entries, QIODevice::WriteOnly);
+    out.setByteOrder(order);
+    const auto after = offset + 2 + 12 * tags.size() + 4;
+    out << quint16(tags.size());
+    for (const auto &[tag, type, count, value] : tags) {
+        out << tag << type << count;
+        if (value.size() > 4) {
+            out << quint32(after + values.size());
+            values += value;
+        } else {
+            out.writeRawData((value + QByteArray(4 - value.size(), '\0')).constData(), 4);
+        }
+    }
+    out << quint32(0);
+    return entries + values;
+}
+
+// Degrees, minutes and seconds, each as a numerator and a denominator.
+using GpsAngle = QList<std::pair<quint32, quint32>>;
+
+// A small JPEG with a camera and a position in its EXIF. An empty value is left out.
+inline QByteArray exifJpeg(const GpsAngle &latitude, const char *latitudeRef, const GpsAngle &longitude,
+                           const char *longitudeRef, const QByteArray &make = {},
+                           const QByteArray &model = {},
+                           QDataStream::ByteOrder order = QDataStream::BigEndian)
+{
+    const auto text = [](quint16 tag, const QByteArray &value) {
+        return ExifTag{tag, 2, quint32(value.size() + 1), value + '\0'};
+    };
+    QList<ExifTag> position;
+    const auto angle = [&](quint16 tag, const char *ref, const GpsAngle &parts) {
+        if (parts.isEmpty())
+            return;
+        QByteArray value;
+        QDataStream out(&value, QIODevice::WriteOnly);
+        out.setByteOrder(order);
+        for (const auto &[numerator, denominator] : parts)
+            out << numerator << denominator;
+        position << text(tag, ref) << ExifTag{quint16(tag + 1), 5, quint32(parts.size()), value};
+    };
+    angle(1, latitudeRef, latitude);
+    angle(3, longitudeRef, longitude);
+    QList<ExifTag> main;
+    if (!make.isEmpty())
+        main << text(0x10f, make);
+    if (!model.isEmpty())
+        main << text(0x110, model);
+    main << ExifTag{0x8825, 4, 1, QByteArray(4, '\0')};
+    // The position's directory follows the main one, which needs its offset.
+    const auto offset = quint32(8 + tiffDirectory(main, 8, order).size());
+    const bool little = order == QDataStream::LittleEndian;
+    little ? qToLittleEndian(offset, main.last().value.data()) : qToBigEndian(offset, main.last().value.data());
+    const auto start = little ? QByteArray("II*\0\x08\0\0\0", 8) : QByteArray("MM\0*\0\0\0\x08", 8);
+    const auto tiff = start + tiffDirectory(main, 8, order) + tiffDirectory(position, offset, order);
+    QByteArray header("\xff\xe1\0\0Exif\0\0", 10);
+    qToBigEndian(quint16(tiff.size() + 8), header.data() + 2);
+    auto jpeg = plainJpeg({4, 4}, Qt::green);
+    jpeg.insert(2, header + tiff);
+    return jpeg;
 }
 
 // Red above, blue below, to show how a photo is turned.

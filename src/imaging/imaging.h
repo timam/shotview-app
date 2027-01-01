@@ -2,6 +2,7 @@
 
 #include <QImage>
 #include <QObject>
+#include <QPointF>
 #include <QSize>
 #include <QString>
 #include <QStringList>
@@ -25,7 +26,12 @@ QImage rawPreview(const QString &path, QSize bounds, QSize *originalSize = nullp
 // The small picture a camera saves inside the photo. Fast, but an editor may leave an outdated one,
 // so show it only until load() is ready. Null when the file has none.
 QImage storedThumbnail(const QString &path);
-QString details(const QString &path);
+struct Details {
+    QString text;  // The file name, then a label, two spaces and a value on each line.
+    QPointF place; // (longitude, latitude), null when there is none.
+    QString make, model; // As the camera wrote them.
+};
+Details details(const QString &path);
 QStringList extensions();
 // The final JPEG layout and file contents are checked again before atomic replacement.
 bool canSave(const QString &path);

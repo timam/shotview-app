@@ -483,10 +483,11 @@ void ViewerSession::load(bool full)
     const auto photo = m_photos.at(m_index);
     // The details are ready long before the photo. Until then the last ones stand, so the text never goes blank.
     (void)QtConcurrent::run(&m_detailsPool, Imaging::details, photo.path)
-        .then(this, [this, revision](const QString &details) {
-            if (revision != m_revision || details == m_details)
+        .then(this, [this, revision](const Imaging::Details &details) {
+            if (revision != m_revision || (details.text == m_details && details.place == m_place))
                 return;
-            m_details = details;
+            m_details = details.text;
+            m_place = details.place;
             emit detailsChanged();
         });
     const auto key = photo.key();

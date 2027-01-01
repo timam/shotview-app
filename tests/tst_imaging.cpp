@@ -146,7 +146,7 @@ private slots:
             QVERIFY2(!image.isNull(), qPrintable(error));
             QVERIFY(image.width() <= 128 && image.height() <= 128);
             QVERIFY(image.colorSpace().isValid());
-            QVERIFY(Imaging::details(path).contains(name));
+            QVERIFY(Imaging::details(path).text.contains(name));
         }
     }
 
@@ -165,7 +165,7 @@ private slots:
         QCOMPARE(original, QSize(2, 2));
         QCOMPARE(image.size(), QSize(1, 1));
         QVERIFY(image.colorSpace().isValid());
-        QVERIFY(Imaging::details(file.fileName()).contains("test.hdr"));
+        QVERIFY(Imaging::details(file.fileName()).text.contains("test.hdr"));
     }
 
     void lightAboveWhite()
@@ -315,20 +315,105 @@ private slots:
         QVERIFY(file.seek(0));
         QCOMPARE(file.write(jpeg), jpeg.size());
         file.close();
-        const auto details = Imaging::details(path);
-        QVERIFY(details.contains("Camera  QT6"));
+        const auto info = Imaging::details(path);
+        const auto details = info.text;
+        QCOMPARE(info.make, "QT6");
+        QVERIFY(details.contains("Maker  QT6") && !details.contains("Camera  "));
         // Without a date from the camera, the file's own date stands in.
         QVERIFY(details.contains("Modified  ") && !details.contains("Taken  "));
-        QCOMPARE(Imaging::cameraText("Canon", "Canon EOS R5"), "Canon EOS R5");
-        QCOMPARE(Imaging::cameraText("SONY", "ILCE-7M4"), "SONY ILCE-7M4");
         QCOMPARE(Imaging::exifDateText("0000:00:00 00:00:00"), QString());
         QVERIFY(Imaging::exifDateText("2026:08:24 19:42:05").startsWith("24 "));
     }
 
+    void placeFromFile_data()
+    {
+        QTest::addColumn<GpsAngle>("latitude");
+        QTest::addColumn<QByteArray>("latitudeRef");
+        QTest::addColumn<GpsAngle>("longitude");
+        QTest::addColumn<QByteArray>("longitudeRef");
+        QTest::addColumn<QPointF>("place");
+        QTest::addColumn<QString>("line");
+        const GpsAngle north{{57, 1}, {37, 1}, {4152, 100}}, west{{6, 1}, {17, 1}, {258, 10}};
+        const GpsAngle none, zero{{0, 1}, {0, 1}, {0, 1}};
+        const QByteArray n("N"), s("S"), e("E"), w("W");
+        QTest::newRow("north west") << north << n << west << w << QPointF(-6.2905, 57.6282)
+                                    << "GPS  57.6282 N, 6.2905 W";
+        QTest::newRow("south east") << north << s << west << e << QPointF(6.2905, -57.6282)
+                                    << "GPS  57.6282 S, 6.2905 E";
+        QTest::newRow("equator") << zero << n << west << w << QPointF(-6.2905, 0)
+                                 << "GPS  0.0000 N, 6.2905 W";
+        const auto row = [&](const char *name, const GpsAngle &latitude, const GpsAngle &longitude) {
+            QTest::newRow(name) << latitude << n << longitude << w << QPointF() << QString();
+        };
+        QTest::newRow("little-endian") << north << n << west << w << QPointF(-6.2905, 57.6282)
+                                       << "GPS  57.6282 N, 6.2905 W";
+        row("zeros", zero, zero);
+        row("latitude 91", {{91, 1}, {0, 1}, {0, 1}}, west);
+        row("longitude 181", north, {{181, 1}, {0, 1}, {0, 1}});
+        row("zero denominator", {{57, 1}, {37, 0}, {4152, 100}}, west);
+        row("zero over zero", north, {{0, 0}, {0, 0}, {0, 0}});
+        row("two parts", {{57, 1}, {37, 1}}, west);
+        row("latitude only", north, none);
+        row("longitude only", none, west);
+    }
+
+    void placeFromFile()
+    {
+        QFETCH(GpsAngle, latitude);
+        QFETCH(QByteArray, latitudeRef);
+        QFETCH(GpsAngle, longitude);
+        QFETCH(QByteArray, longitudeRef);
+        QFETCH(QPointF, place);
+        QFETCH(QString, line);
+        QTemporaryDir dir;
+        QFile file(dir.filePath("place.jpg"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        const auto order = QByteArrayView(QTest::currentDataTag()) == "little-endian"
+            ? QDataStream::LittleEndian : QDataStream::BigEndian;
+        const auto jpeg = exifJpeg(latitude, latitudeRef.constData(), longitude,
+                                   longitudeRef.constData(), "NIKON CORPORATION ", "NIKON Z 6  ", order);
+        QCOMPARE(file.write(jpeg), jpeg.size());
+        file.close();
+        const auto details = Imaging::details(file.fileName());
+        QCOMPARE(details.make, "NIKON CORPORATION");
+        QCOMPARE(details.model, "NIKON Z 6");
+        QVERIFY2(details.text.contains("\nMaker  Nikon\nCamera  NIKON Z 6"), qPrintable(details.text));
+        if (line.isEmpty()) {
+            QVERIFY2(details.place.isNull() && !details.text.contains("GPS"), qPrintable(details.text));
+            return;
+        }
+        QVERIFY2(qAbs(details.place.x() - place.x()) < 0.0001 && qAbs(details.place.y() - place.y()) < 0.0001,
+                 qPrintable(details.text));
+        QVERIFY2(details.text.endsWith(line), qPrintable(details.text));
+    }
+
+    void makerName_data()
+    {
+        QTest::addColumn<QString>("make");
+        QTest::addColumn<QString>("name");
+        QTest::newRow("Nikon") << "NIKON CORPORATION" << "Nikon";
+        QTest::newRow("Sony") << "SONY" << "Sony";
+        QTest::newRow("Olympus") << "OLYMPUS IMAGING CORP." << "Olympus";
+        QTest::newRow("Leica") << "LEICA CAMERA AG" << "Leica";
+        QTest::newRow("Apple") << "Apple" << "";
+        QTest::newRow("unknown") << "Hasselblad" << "Hasselblad";
+        QTest::newRow("none") << "" << "";
+    }
+
+    void makerName()
+    {
+        QFETCH(QString, make);
+        QFETCH(QString, name);
+        QCOMPARE(Imaging::makerName(make), name);
+    }
+
     void rawMetadata()
     {
-        const auto details = Imaging::details(QStringLiteral(GPR_SAMPLE_DIR "/HERO7/GOPR9231.GPR"));
-        for (auto label : {"Taken  ", "Camera  GoPro", "ISO  ", "Aperture  ƒ/", "Shutter  1/"})
+        const auto info = Imaging::details(QStringLiteral(GPR_SAMPLE_DIR "/HERO7/GOPR9231.GPR"));
+        const auto details = info.text;
+        QCOMPARE(info.make, "GoPro");
+        QVERIFY(!info.model.isEmpty());
+        for (auto label : {"Taken  ", "Maker  GoPro", "Camera  ", "ISO  ", "Aperture  ƒ/", "Shutter  1/"})
             QVERIFY2(details.contains(label), qPrintable(details));
     }
 
@@ -686,7 +771,7 @@ private slots:
         QVERIFY2(!full.isNull(), qPrintable(error));
         QCOMPARE(full.size(), size);
         QVERIFY(full.colorSpace().isValid());
-        QVERIFY(!Imaging::details(path).isEmpty());
+        QVERIFY(!Imaging::details(path).text.isEmpty());
     }
 
     void truncatedGoPro()
@@ -715,8 +800,8 @@ private slots:
         QVERIFY(file.open(QFile::WriteOnly));
         QCOMPARE(file.write("invalid"), 7);
         file.close();
-        QVERIFY(Imaging::details(path).contains("invalid.jpg"));
-        QCOMPARE(Imaging::details(dir.filePath("gone.jpg")), "gone.jpg");
+        QVERIFY(Imaging::details(path).text.contains("invalid.jpg"));
+        QCOMPARE(Imaging::details(dir.filePath("gone.jpg")).text, "gone.jpg");
         QString error;
         QVERIFY(Imaging::load(path, {}, &error).isNull());
         QVERIFY(!error.isEmpty());

@@ -85,8 +85,8 @@ PhotoInfo readImageIO(const QString &path)
         const auto text = [](id value) {
             return QString::fromNSString([value description]).trimmed();
         };
-        result.camera = cameraText(text(tiff[(NSString *)kCGImagePropertyTIFFMake]),
-                                   text(tiff[(NSString *)kCGImagePropertyTIFFModel]));
+        result.make = text(tiff[(NSString *)kCGImagePropertyTIFFMake]);
+        result.model = text(tiff[(NSString *)kCGImagePropertyTIFFModel]);
         result.lens = text(exif[(NSString *)kCGImagePropertyExifLensModel]);
         result.taken = exifDateText(text(exif[(NSString *)kCGImagePropertyExifDateTimeOriginal]));
         id iso = exif[(NSString *)kCGImagePropertyExifISOSpeedRatings];
@@ -104,13 +104,11 @@ PhotoInfo readImageIO(const QString &path)
             result.shutter = shutterText(t);
         NSNumber *latitude = gps[(NSString *)kCGImagePropertyGPSLatitude];
         NSNumber *longitude = gps[(NSString *)kCGImagePropertyGPSLongitude];
-        // Cameras without a fix can write exact zeros.
-        if (latitude && longitude && (latitude.doubleValue || longitude.doubleValue)) {
-            result.gps = QString("%1° %2, %3° %4")
-                .arg(latitude.doubleValue, 0, 'f', 6)
-                .arg(text(gps[(NSString *)kCGImagePropertyGPSLatitudeRef]))
-                .arg(longitude.doubleValue, 0, 'f', 6)
-                .arg(text(gps[(NSString *)kCGImagePropertyGPSLongitudeRef]));
+        if (latitude && longitude) {
+            result.place = placeAt(latitude.doubleValue,
+                                   text(gps[(NSString *)kCGImagePropertyGPSLatitudeRef]),
+                                   longitude.doubleValue,
+                                   text(gps[(NSString *)kCGImagePropertyGPSLongitudeRef]));
         }
     }
     return result;
