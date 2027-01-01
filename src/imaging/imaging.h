@@ -27,6 +27,11 @@ QImage rawPreview(const QString &path, QSize bounds, QSize *originalSize = nullp
 // The small picture a camera saves inside the photo. Fast, but an editor may leave an outdated one,
 // so show it only until load() is ready. Null when the file has none.
 QImage storedThumbnail(const QString &path);
+#ifdef Q_OS_MACOS
+// The small picture iCloud keeps of a photo that isn't on this Mac, without downloading the photo.
+// Null for any other photo, and when iCloud doesn't answer.
+QImage cloudThumbnail(const QString &path, QSize bounds);
+#endif
 struct Details {
     QString text;  // The file name, then a label, two spaces and a value on each line.
     QPointF place; // (longitude, latitude), null when there is none.

@@ -199,8 +199,13 @@ QImage thumbnail(const QString &id, const QSize &wanted, const QString &cachePat
     const auto path = QString::fromUtf8(key).section('/', 2);
     QImage image;
     const bool saved = !cachePath.isEmpty() && image.load(file, "PNG");
+#ifdef Q_OS_MACOS
+    // Anything else would wait for the whole photo to download, and hold up the thumbnails behind it.
+    if (!saved)
+        image = Imaging::cloudThumbnail(path, {320, 320});
+#endif
     if (id.startsWith("quick-")) {
-        if (!saved)
+        if (!saved && image.isNull())
             image = Imaging::storedThumbnail(path);
         if (image.isNull()) {
             // Nothing to show yet, which is not an error.
@@ -209,7 +214,7 @@ QImage thumbnail(const QString &id, const QSize &wanted, const QString &cachePat
         }
     } else if (!saved) {
         QString error;
-        if (Imaging::isRaw(path))
+        if (image.isNull() && Imaging::isRaw(path))
             image = Imaging::rawPreview(path, {320, 320});
         if (image.isNull())
             image = Imaging::load(path, {320, 320}, &error);

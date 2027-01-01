@@ -128,6 +128,10 @@ private slots:
         };
         QVERIFY(save("plain.jpg"));
         QVERIFY(Imaging::storedThumbnail(folder.filePath("plain.jpg")).isNull());
+#ifdef Q_OS_MACOS
+        // Only a photo that is not on this Mac comes from iCloud.
+        QVERIFY(Imaging::cloudThumbnail(folder.filePath("plain.jpg"), {320, 320}).isNull());
+#endif
         bytes.insert(2, header + exif);
         QVERIFY(save("camera.jpg"));
         const auto found = Imaging::storedThumbnail(folder.filePath("camera.jpg"));
