@@ -1,14 +1,30 @@
+#include "map/maptiles.h"
 #include "map/regions.h"
 #include "map/vectortile.h"
 
+#include <QBuffer>
+#include <QDirIterator>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QRandomGenerator>
+#include <QRegularExpression>
+#include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
 #include <QtEndian>
 #include <QtTest>
 
+#include <functional>
+#include <optional>
+
 // A small Mapbox Vector Tile writer, so the tests need no downloaded tiles.
 using namespace Qt::StringLiterals;
+using namespace std::chrono_literals;
 
 namespace {
 QByteArray varint(quint64 value)
@@ -125,6 +141,110 @@ QByteArray lakeTile()
                                        {"name:zh-Hant", text(u"布拉耶斯湖 繁"_s)},
                                        {"class", text("lake")}})});
 }
+
+QByteArray reply(const QByteArray &type, const QByteArray &body, const QByteArray &more = {})
+{
+    return "HTTP/1.1 200 OK\r\nContent-Type: " + type + "\r\nContent-Length: " + QByteArray::number(body.size())
+        + "\r\n" + more + "\r\n" + body;
+}
+
+const QByteArray tileType = "application/vnd.mapbox-vector-tile";
+
+// Land that rises by a meter with each row and 1/256 m with each column, from 100 m below the sea.
+QByteArray landTile(QSize size = {512, 512})
+{
+    QImage image(size, QImage::Format_RGB32);
+    for (int y = 0; y < size.height(); ++y) {
+        for (int x = 0; x < size.width(); ++x) {
+            const int value = (32768 - 100 + y) * 256 + x;
+            image.setPixel(x, y, qRgb(value >> 16, value >> 8 & 255, value & 255));
+        }
+    }
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QBuffer::WriteOnly);
+    image.save(&buffer, "WEBP", 100); // 100 is lossless
+    return bytes;
+}
+
+// Stands in for both map servers on this computer. It answers with good tiles unless told otherwise.
+class TileServer : public QTcpServer
+{
+public:
+    TileServer()
+    {
+        listen(QHostAddress::LocalHost);
+        connect(this, &QTcpServer::newConnection, this, [this] {
+            auto *socket = nextPendingConnection();
+            connect(socket, &QTcpSocket::readyRead, this, [this, socket, asked = QByteArray()]() mutable {
+                asked += socket->readAll();
+                for (qsizetype end; (end = asked.indexOf("\r\n\r\n")) >= 0; asked = asked.sliced(end + 4)) {
+                    requests += asked.first(end);
+                    const auto path = requests.last().split(' ').at(1);
+                    const auto given = answer ? answer(path) : std::nullopt;
+                    socket->write(given ? *given : good(path));
+                    if (closes)
+                        socket->disconnectFromHost();
+                }
+            });
+        });
+    }
+
+    QUrl url(const QString &path) const { return QUrl(u"http://127.0.0.1:%1%2"_s.arg(serverPort()).arg(path)); }
+
+    QByteArray planet(const QString &tiles) const
+    {
+        return reply("application/json", QJsonDocument(QJsonObject{{"tiles", QJsonArray{tiles}}}).toJson());
+    }
+
+    QByteArray good(const QByteArray &path) const
+    {
+        static const auto land = landTile();
+        if (path == "/planet")
+            return planet(url("/" + version).toString() + "/{z}/{x}/{y}.pbf");
+        return path.startsWith("/land/") ? reply("image/webp", land) : reply(tileType, peakTile());
+    }
+
+    qsizetype count(const QByteArray &path) const
+    {
+        return std::count_if(requests.begin(), requests.end(),
+                             [&](const QByteArray &request) { return request.startsWith("GET " + path); });
+    }
+
+    // Nothing uses the usual answer, and an empty one never comes.
+    std::function<std::optional<QByteArray>(const QByteArray &path)> answer;
+    bool closes = false;
+    QString version = "week1";
+    QList<QByteArray> requests;
+};
+
+MapView viewAt(QPointF place)
+{
+    return {place, {435, 436}, {217, 218}, 24};
+}
+
+const QPointF skye(-6.2905, 57.6282);
+
+// One app start, on a server and a cache folder that may outlive it.
+struct Fetcher {
+    Fetcher(const TileServer &server, const QTemporaryDir &folder, std::chrono::milliseconds limit = 10s)
+        : tiles(server.url("/planet"), server.url("/land"), folder.path(), limit)
+    {
+    }
+    // Waits for the end of a fetch.
+    bool fetch(QPointF place = skye)
+    {
+        ready.clear();
+        failed.clear();
+        tiles.fetch(viewAt(place));
+        return QTest::qWaitFor([&] { return ready.size() + failed.size() > 0; }, 5000) && failed.isEmpty();
+    }
+    MapData data() const { return ready.last().first().value<MapData>(); }
+
+    MapTiles tiles;
+    QSignalSpy ready{&tiles, &MapTiles::ready};
+    QSignalSpy failed{&tiles, &MapTiles::failed};
+};
 } // namespace
 
 class MapTest : public QObject
@@ -421,6 +541,426 @@ private slots:
         QCOMPARE(most.size(), 1);
         QCOMPARE(most.front().parts.front().size(), 2'000'000);
         QVERIFY(readTile(line(2'000'001), {}).empty());
+    }
+
+    void tilesFor_data()
+    {
+        QTest::addColumn<QPointF>("place");
+        QTest::addColumn<int>("zoom");
+        QTest::addColumn<int>("landZoom");
+        QTest::addColumn<MapTile>("middle"); // the tile the place lies in, from the formula of the web map
+        QTest::newRow("Skye") << skye << 13 << 11 << MapTile{13, 3952, 2483};
+        QTest::newRow("equator") << QPointF(0.01, -0.01) << 13 << 11 << MapTile{13, 4096, 4096};
+        QTest::newRow("date line") << QPointF(179.99, 0.01) << 13 << 11 << MapTile{13, 8191, 4095};
+        QTest::newRow("other side") << QPointF(-180, 0.01) << 13 << 11 << MapTile{13, 0, 4095};
+        QTest::newRow("latitude 84.9") << QPointF(10, 84.9) << 10 << 9 << MapTile{10, 540, 4};
+        QTest::newRow("top of the map") << QPointF(10, 85.05) << 10 << 10 << MapTile{10, 540, 0};
+    }
+
+    void tilesFor()
+    {
+        QFETCH(QPointF, place);
+        QFETCH(MapTile, middle);
+        const auto tiles = ::tilesFor(viewAt(place), 13);
+        QVERIFY(!tiles.isEmpty() && tiles.size() <= 25);
+        QVERIFY(tiles.contains(middle));
+        const int across = 1 << tiles.first().zoom;
+        for (const auto &tile : tiles) {
+            QTEST(tile.zoom, "zoom");
+            QVERIFY(tile.x >= 0 && tile.x < across && tile.y >= 0 && tile.y < across);
+            QCOMPARE(tiles.count(tile), 1);
+        }
+        const auto land = ::tilesFor(viewAt(place), 11, 9);
+        QVERIFY(!land.isEmpty() && land.size() <= 9);
+        QTEST(land.first().zoom, "landZoom");
+    }
+
+    void noTiles()
+    {
+        for (const auto &place : {QPointF(10, 89), QPointF(10, 90), QPointF(10, -90), QPointF(10, 91),
+                                  QPointF(qQNaN(), 0), QPointF(1e300, 0), QPointF(0, qInf())})
+            QVERIFY(::tilesFor(viewAt(place), 13).isEmpty());
+        auto view = viewAt(skye);
+        for (const double scale : {0., -1., 1e300, qQNaN(), qInf()}) {
+            view.metersPerPoint = scale;
+            QVERIFY(::tilesFor(view, 13).isEmpty());
+        }
+    }
+
+    void fetches()
+    {
+        QTemporaryDir folder;
+        TileServer server;
+        const auto check = [](const MapData &data) {
+            const auto tiles = ::tilesFor(data.view, 13);
+            QCOMPARE(data.view.place, skye);
+            QCOMPARE(data.tiles.size(), tiles.size() + 1);
+            QCOMPARE(std::count_if(data.tiles.begin(), data.tiles.end(), [](const auto &tile) {
+                // The photo's place, at 0, 0, is in one tile of each zoom.
+                return tile.area.contains(0, 0);
+            }), 2);
+            for (const auto &tile : data.tiles) {
+                QCOMPARE(tile.features.size(), 1);
+                QCOMPARE(tile.features.front().name, "Bioda Buidhe");
+                QVERIFY(tile.tile.zoom == 14 ? tile.area.contains(0, 0) : tiles.contains(tile.tile));
+                // 40075 km around the equator, less by the cosine of the latitude.
+                QVERIFY(qAbs(tile.area.width() * (1 << tile.tile.zoom) - 21'455'000) < 10'000);
+            }
+            QVERIFY(!data.land.empty() && data.land.size() <= 9);
+            for (const auto &land : data.land) {
+                QCOMPARE(land.heights.size(), 512 * 512);
+                QCOMPARE(land.heights[0], -100.f);
+                QCOMPARE(land.heights[3 * 512 + 128], -96.5f);
+            }
+        };
+        {
+            Fetcher app(server, folder);
+            QVERIFY(app.fetch());
+            check(app.data());
+            QCOMPARE(server.count("/planet"), 1);
+            const auto asked = server.requests.size();
+            QCOMPARE(asked, 1 + qsizetype(app.data().tiles.size() + app.data().land.size()));
+            QVERIFY(app.fetch());
+            QCOMPARE(server.requests.size(), asked);
+        }
+        Fetcher app(server, folder);
+        server.close();
+        qDeleteAll(server.findChildren<QTcpSocket *>());
+        QVERIFY(app.fetch());
+        check(app.data());
+        QVERIFY(!app.fetch({12.0854, 46.6943}));
+        QCOMPARE(app.failed.size(), 1);
+    }
+
+    void acrossTheDateLine()
+    {
+        QTemporaryDir folder;
+        TileServer server;
+        Fetcher app(server, folder);
+        for (const double longitude : {179.99, -179.99}) {
+            QVERIFY(app.fetch({longitude, 0.01}));
+            QRectF all;
+            for (const auto &tile : app.data().tiles)
+                all |= tile.area;
+            QVERIFY(all.contains(QRectF(-217 * 24, -218 * 24, 435 * 24, 436 * 24)));
+            QVERIFY(all.width() < 25'000);
+        }
+    }
+
+    void nothingToFetch()
+    {
+        QTemporaryDir folder;
+        TileServer server;
+        Fetcher app(server, folder);
+        QVERIFY(app.fetch({10, 89}));
+        QVERIFY(app.data().tiles.empty() && app.data().land.empty());
+        QVERIFY(server.requests.isEmpty());
+    }
+
+    void packedAndEmptyTiles()
+    {
+        QTemporaryDir folder;
+        TileServer server;
+        server.answer = [](const QByteArray &path) -> std::optional<QByteArray> {
+            if (path.contains("/14/"))
+                return reply(tileType, {});
+            if (path.endsWith(".pbf"))
+                return reply(tileType + "; charset=binary", qCompress(peakTile()).sliced(4), "Content-Encoding: deflate\r\n");
+            return {};
+        };
+        Fetcher app(server, folder);
+        QVERIFY(app.fetch());
+        for (const auto &tile : app.data().tiles)
+            QCOMPARE(tile.features.size(), tile.tile.zoom == 14 ? 0 : 1);
+    }
+
+    // Answers that are no tile.
+    void hotelPage_data()
+    {
+        QTest::addColumn<QByteArray>("bad");
+        QTest::addColumn<bool>("closes");
+        const QByteArray page = "<!DOCTYPE html><html><body>Welcome! Please sign in.</body></html>";
+        const auto cut = [](QByteArray whole, int bytes) { return whole.chopped(bytes); };
+        const auto tile = peakTile() + lakeTile();
+        QTest::newRow("page") << reply("text/html", page) << false;
+        QTest::newRow("page said to be a tile") << reply(tileType, page) << false;
+        QTest::newRow("tile said to be a page") << reply("text/html", tile) << false;
+        QTest::newRow("sign in elsewhere") << "HTTP/1.1 302 Found\r\nLocation: /elsewhere\r\nContent-Length: 0\r\n\r\n"_ba << false;
+        QTest::newRow("not found") << "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"_ba << false;
+        QTest::newRow("part") << reply(tileType, tile).replace("200 OK", "206 Partial Content") << false;
+        // Cut between two layers, what is left is a good tile.
+        QTest::newRow("cut") << cut(reply(tileType, tile), lakeTile().size()) << true;
+        const auto chunk = [](const QByteArray &bytes) { return QByteArray::number(bytes.size(), 16) + "\r\n" + bytes + "\r\n"; };
+        const auto chunked = "HTTP/1.1 200 OK\r\nContent-Type: " + tileType + "\r\nTransfer-Encoding: chunked\r\n\r\n";
+        QTest::newRow("cut chunks") << chunked + chunk(peakTile()) << true;
+        const auto packed = reply(tileType, qCompress(tile).sliced(4), "Content-Encoding: deflate\r\n");
+        QTest::newRow("cut and packed") << cut(packed, 20) << true;
+        QTest::newRow("damaged") << reply(tileType, cut(tile, 1)) << false;
+        // The reader adds 18 bytes of its own, which a layer cut by as many would take for its rest.
+        QTest::newRow("damaged to fit") << reply(tileType, cut(tile, 18)) << false;
+        QTest::newRow("endless") << chunked + chunk(QByteArray(6 << 20, 'a')) << false;
+        QTest::newRow("too large") << reply(tileType, peakTile() + block(9, QByteArray(6 << 20, 'a'))) << false;
+    }
+
+    void hotelPage()
+    {
+        QFETCH(QByteArray, bad);
+        QFETCH(bool, closes);
+        QTemporaryDir folder;
+        TileServer server;
+        server.answer = [&](const QByteArray &path) -> std::optional<QByteArray> {
+            server.closes = closes && path.endsWith(".pbf");
+            if (path.startsWith("/land/"))
+                return "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"_ba;
+            return path.endsWith(".pbf") ? std::optional(bad) : std::nullopt;
+        };
+        {
+            Fetcher app(server, folder);
+            QVERIFY(!app.fetch());
+            QCOMPARE(app.failed.size(), 1);
+        }
+        QCOMPARE(server.count("/elsewhere"), 0);
+        QVERIFY(!QDirIterator(folder.path(), {"*.d"}, QDir::Files, QDirIterator::Subdirectories).hasNext());
+        server.answer = {};
+        server.closes = false;
+        Fetcher app(server, folder);
+        QVERIFY(app.fetch());
+    }
+
+    void hotelPageForTheAddress_data()
+    {
+        QTest::addColumn<QByteArray>("type");
+        QTest::addColumn<QString>("address"); // {server} is this one
+        QTest::newRow("page") << "text/html"_ba << "{server}/week1/{z}/{x}/{y}.pbf";
+        QTest::newRow("empty") << "application/json"_ba << "";
+        QTest::newRow("without numbers") << "application/json"_ba << "{server}/week1/tile.pbf";
+        QTest::newRow("not encrypted") << "application/json"_ba << "http://tiles.invalid/{z}/{x}/{y}.pbf";
+        QTest::newRow("another server") << "application/json"_ba << "https://tiles.invalid/{z}/{x}/{y}.pbf";
+        QTest::newRow("another port") << "application/json"_ba << "http://127.0.0.1:1/{z}/{x}/{y}.pbf";
+        QTest::newRow("by name") << "application/json"_ba << "http://localhost:{port}/{z}/{x}/{y}.pbf";
+        QTest::newRow("file") << "application/json"_ba << "file:///{z}/{x}/{y}.pbf";
+    }
+
+    void hotelPageForTheAddress()
+    {
+        QFETCH(QByteArray, type);
+        QFETCH(QString, address);
+        QTemporaryDir folder;
+        TileServer server;
+        address.replace("{server}", server.url("").toString()).replace("{port}", QString::number(server.serverPort()));
+        server.answer = [&](const QByteArray &path) {
+            return path == "/planet" ? std::optional(server.planet(address).replace("application/json", type)) : std::nullopt;
+        };
+        Fetcher app(server, folder);
+        QVERIFY(!app.fetch());
+        QCOMPARE(app.failed.size(), 1);
+        QCOMPARE(server.requests.size(), 1);
+        server.answer = {};
+        QVERIFY(app.fetch());
+        QCOMPARE(server.count("/planet"), 2);
+    }
+
+    void onlyEncrypted()
+    {
+        QTemporaryDir folder;
+        TileServer server;
+        // This computer by its name is not surely this computer.
+        const auto named = [&](const QString &path) { return QUrl(u"http://localhost:%1%2"_s.arg(server.serverPort()).arg(path)); };
+        MapTiles map(named("/planet"), server.url("/land"), folder.path(), 10s);
+        MapTiles land(server.url("/planet"), named("/land"), folder.path(), 10s);
+        for (auto *tiles : {&map, &land}) {
+            QSignalSpy failed(tiles, &MapTiles::failed);
+            tiles->fetch(viewAt(skye));
+            QTRY_COMPARE(failed.size(), 1);
+        }
+        QVERIFY(server.requests.isEmpty());
+    }
+
+    void withoutLand_data()
+    {
+        QTest::addColumn<QByteArray>("bad");
+        QTest::newRow("sea") << "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"_ba;
+        QTest::newRow("page") << reply("text/html", "<html>");
+        QTest::newRow("no picture") << reply("image/webp", "<html>");
+        QTest::newRow("another size") << reply("image/webp", landTile({256, 512}));
+        QByteArray png;
+        QBuffer buffer(&png);
+        buffer.open(QBuffer::WriteOnly);
+        QImage(512, 512, QImage::Format_RGB32).save(&buffer, "PNG");
+        QTest::newRow("another format") << reply("image/webp", png);
+        QTest::newRow("cut") << reply("image/webp", landTile().chopped(200));
+    }
+
+    void withoutLand()
+    {
+        QFETCH(QByteArray, bad);
+        QTemporaryDir folder;
+        TileServer server;
+        server.answer = [&](const QByteArray &path) { return path.startsWith("/land/") ? std::optional(bad) : std::nullopt; };
+        Fetcher app(server, folder);
+        QVERIFY(app.fetch());
+        QVERIFY(app.data().land.empty());
+        // Not kept either.
+        server.answer = {};
+        QVERIFY(app.fetch());
+        QVERIFY(!app.data().land.empty());
+    }
+
+    void damagedCache()
+    {
+        QTemporaryDir folder;
+        TileServer server;
+        Fetcher app(server, folder);
+        QVERIFY(app.fetch());
+        int files = 0;
+        QDirIterator kept(folder.path(), {"*.d"}, QDir::Files, QDirIterator::Subdirectories);
+        while (kept.hasNext()) {
+            // The disk was full or the power went.
+            QFile file(kept.next());
+            QVERIFY(file.resize(file.size() - 10));
+            ++files;
+        }
+        QCOMPARE(files, app.data().tiles.size() + app.data().land.size());
+        server.requests.clear();
+        QVERIFY(app.fetch());
+        QCOMPARE(server.requests.size(), files);
+    }
+
+    void cancels()
+    {
+        QTemporaryDir folder;
+        TileServer server;
+        Fetcher app(server, folder);
+        app.tiles.fetch(viewAt(skye));
+        app.tiles.cancel();
+        // The answer hangs, and comes too late.
+        server.answer = [](const QByteArray &) { return QByteArray(); };
+        app.tiles.fetch(viewAt(skye));
+        QTRY_COMPARE(server.count("/planet"), 1);
+        app.tiles.cancel();
+        QTest::qWait(200);
+        QCOMPARE(app.ready.size() + app.failed.size(), 0);
+        // The result is on its way to this thread already.
+        server.answer = {};
+        QVERIFY(app.fetch());
+        app.ready.clear();
+        app.tiles.fetch(viewAt(skye));
+        QThread::msleep(300);
+        app.tiles.cancel();
+        QTest::qWait(100);
+        QCOMPARE(app.ready.size() + app.failed.size(), 0);
+    }
+
+    void onlyTheLastPhoto()
+    {
+        QTemporaryDir folder;
+        TileServer server;
+        Fetcher app(server, folder);
+        for (int photo = 0; photo < 10; ++photo) {
+            app.tiles.fetch(viewAt({double(photo), 45}));
+            QTest::qWait(photo); // some get as far as asking
+        }
+        QVERIFY(app.fetch());
+        QTest::qWait(100);
+        QCOMPARE(app.ready.size(), 1);
+        QCOMPARE(app.data().view.place, skye);
+        QVERIFY(app.failed.isEmpty());
+    }
+
+    void givesUpInTime()
+    {
+        QTemporaryDir folder;
+        TileServer server;
+        QByteArray silent = ".pbf";
+        server.answer = [&](const QByteArray &path) {
+            return path.contains(silent) ? std::optional(QByteArray()) : std::nullopt;
+        };
+        QElapsedTimer timer;
+        timer.start();
+        {
+            Fetcher app(server, folder, 300ms);
+            QVERIFY(!app.fetch());
+            QCOMPARE(app.failed.size(), 1);
+            QVERIFY(timer.elapsed() >= 290 && timer.elapsed() < 1500);
+        }
+        // Land that never comes doesn't cost the map.
+        QTemporaryDir other;
+        silent = "/land/";
+        Fetcher app(server, other, 300ms);
+        QVERIFY(app.fetch());
+        QVERIFY(app.data().land.empty() && !app.data().tiles.empty());
+    }
+
+    void remembersTheAddress()
+    {
+        QTemporaryDir folder;
+        TileServer server;
+        {
+            Fetcher app(server, folder);
+            QVERIFY(app.fetch());
+        }
+        // The address changes every week, which would leave the saved tiles unused.
+        server.version = "week2";
+        server.requests.clear();
+        Fetcher app(server, folder);
+        QVERIFY(app.fetch());
+        QVERIFY(server.requests.isEmpty());
+
+        QFile file(folder.filePath("address"));
+        QVERIFY(file.open(QFile::ReadWrite));
+        QVERIFY(file.setFileTime(QDateTime::currentDateTime().addDays(-31), QFile::FileModificationTime));
+        file.close();
+        QVERIFY(app.fetch());
+        QCOMPARE(server.count("/planet"), 1);
+        QCOMPARE(server.count("/week2/"), app.data().tiles.size());
+
+        // The server dropped the version before the 30 days were over.
+        server.version = "week3";
+        server.requests.clear();
+        server.answer = [](const QByteArray &path) {
+            return path.startsWith("/week2/") ? std::optional("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"_ba)
+                                              : std::nullopt;
+        };
+        QVERIFY(app.fetch({12.0854, 46.6943}));
+        QCOMPARE(server.count("/planet"), 1);
+        QCOMPARE(server.count("/week3/"), app.data().tiles.size());
+
+        // Past its time and without an answer, the old address still finds the saved tiles.
+        QVERIFY(file.open(QFile::ReadWrite));
+        QVERIFY(file.setFileTime(QDateTime::currentDateTime().addDays(-31), QFile::FileModificationTime));
+        file.close();
+        server.answer = [](const QByteArray &) { return "HTTP/1.1 500 No\r\nContent-Length: 0\r\n\r\n"_ba; };
+        QVERIFY(app.fetch({12.0854, 46.6943}));
+    }
+
+    void sendsNothingPrivate()
+    {
+        QTemporaryDir folder;
+        TileServer server;
+        server.answer = [&](const QByteArray &path) {
+            return server.good(path).replace("\r\n\r\n", "\r\nSet-Cookie: who=me; Path=/\r\n\r\n");
+        };
+        Fetcher app(server, folder);
+        QVERIFY(app.fetch());
+        QVERIFY(app.fetch({12.0854, 46.6943}));
+        QVERIFY(server.requests.size() > 30);
+        const QRegularExpression address("^GET (/planet|/week1/1[0-4]/\\d+/\\d+\\.pbf|/land/\\d+/\\d+/\\d+\\.webp) HTTP/1.1$");
+        for (const auto &request : std::as_const(server.requests)) {
+            auto lines = request.split('\n');
+            QVERIFY2(address.match(QString::fromUtf8(lines.takeFirst().trimmed())).hasMatch(), request);
+            QStringList names;
+            for (const auto &line : lines) {
+                const auto name = line.first(line.indexOf(':')).toLower();
+                const auto value = line.sliced(name.size() + 1).trimmed();
+                names += QString::fromUtf8(name);
+                if (name == "user-agent")
+                    QVERIFY2(QRegularExpression("^ShotView/\\d+\\.\\d+\\.\\d+$").match(QString::fromUtf8(value)).hasMatch(), value);
+                if (name == "accept-language")
+                    QCOMPARE(value, "*");
+            }
+            names.sort();
+            QCOMPARE(names, (QStringList{"accept-encoding", "accept-language", "connection", "host", "user-agent"}));
+        }
     }
 };
 
