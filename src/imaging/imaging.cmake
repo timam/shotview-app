@@ -11,8 +11,8 @@ target_include_directories(shotviewcore PRIVATE ${LIBRAW_INCLUDE_DIR})
 target_link_libraries(shotviewcore PRIVATE ${LIBRAW_LIBRARY})
 
 if(APPLE)
-    target_sources(shotviewcore PRIVATE src/imaging/imageio.mm)
-    target_link_libraries(shotviewcore PRIVATE "-framework ImageIO" "-framework CoreGraphics")
+    target_sources(shotviewcore PRIVATE src/imaging/imageio.mm src/imaging/coreimage.mm)
+    target_link_libraries(shotviewcore PRIVATE "-framework ImageIO" "-framework CoreGraphics" "-framework CoreImage")
 else()
     # Image I/O covers both on macOS, where the App Store rules out Exiv2's GPL license.
     find_package(exiv2 REQUIRED CONFIG)

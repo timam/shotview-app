@@ -58,6 +58,7 @@ class ViewerSession : public QAbstractListModel
     Q_PROPERTY(bool loop READ loop WRITE setLoop NOTIFY preferencesChanged)
     Q_PROPERTY(bool confirmTrash READ confirmTrash WRITE setConfirmTrash NOTIFY preferencesChanged)
     Q_PROPERTY(bool folderPending READ folderPending NOTIFY stateChanged)
+    Q_PROPERTY(bool folderReading READ folderReading NOTIFY stateChanged)
     Q_PROPERTY(bool folderDenied READ folderDenied NOTIFY stateChanged)
     Q_PROPERTY(bool folderAccessAsked READ folderAccessAsked NOTIFY stateChanged)
     Q_PROPERTY(bool reopenLastFolder READ reopenLastFolder WRITE setReopenLastFolder NOTIFY preferencesChanged)
@@ -65,12 +66,19 @@ class ViewerSession : public QAbstractListModel
     Q_PROPERTY(int dim READ dim WRITE setDim NOTIFY preferencesChanged)
     Q_PROPERTY(int hideControlsAfter READ hideControlsAfter WRITE setHideControlsAfter NOTIFY preferencesChanged)
     Q_PROPERTY(bool filmstripOnOpen READ filmstripOnOpen WRITE setFilmstripOnOpen NOTIFY preferencesChanged)
+    Q_PROPERTY(bool canUndoTrash READ canUndoTrash NOTIFY stateChanged)
+    Q_PROPERTY(bool photoOpened READ photoOpened NOTIFY preferencesChanged)
+    Q_PROPERTY(bool touring READ touring WRITE setTouring NOTIFY touringChanged)
 
 public:
     ViewerSession();
     void openPath(const QString &file);
     void setActive(bool active);
     void setDisplayProfile(const QColorSpace &target);
+    // Whether the display can go brighter than white.
+    void setDisplayHdr(bool hdr);
+    // Safe to call from the render thread.
+    bool showsHdr() const;
     QQuickImageProvider *imageProvider() { return new PhotoProvider(m_frame); }
     QQuickAsyncImageProvider *thumbnailProvider() { return new ThumbnailProvider(m_frame); }
     QObject *photos() { return this; }
@@ -107,6 +115,8 @@ public:
     bool confirmTrash() const { return m_confirmTrash; }
     // True in the sandbox until the folder's other photos are known, including while macOS asks.
     bool folderPending() const { return m_folderPending; }
+    // True in every copy while a folder is read, including one left behind that macOS still asks about.
+    bool folderReading() const { return m_scansRunning > 0; }
     bool folderDenied() const { return m_folderDenied; }
     Q_INVOKABLE void askForFolder();
     // Stays true until ShotView restarts, so other first-use questions can wait for a later launch.
@@ -127,6 +137,12 @@ public:
     void setDim(int dim);
     void setHideControlsAfter(int hideControlsAfter);
     void setFilmstripOnOpen(bool filmstripOnOpen);
+    // True once a first photo was on screen. The start screen no longer offers its lessons then.
+    bool canUndoTrash() const { return !m_trashed.isEmpty(); }
+    bool photoOpened() const { return m_photoOpened; }
+    // True while the lessons run. A photo that opens ends them. Never stored.
+    bool touring() const { return m_touring; }
+    void setTouring(bool touring);
 
     Q_INVOKABLE void openUrl(const QUrl &url);
     Q_INVOKABLE void openFolder(const QUrl &url);
@@ -149,6 +165,8 @@ public:
     Q_INVOKABLE void rotate(int degrees);
     Q_INVOKABLE void save();
     Q_INVOKABLE void trash();
+    // Puts back the last photo moved to the Trash since ShotView opened, then the one before.
+    Q_INVOKABLE void undoTrash();
     Q_INVOKABLE void togglePlay();
     Q_INVOKABLE void switchPair();
     Q_INVOKABLE void retry();
@@ -167,8 +185,11 @@ signals:
     void stateChanged();
     void detailsChanged();
     void failed();
+    void copied();
+    void trashed();
     void frameChanged();
     void preferencesChanged();
+    void touringChanged();
     void closeRequested();
 
 private:
@@ -180,6 +201,7 @@ private:
     void startDecode(const Photo &photo, bool full);
     void display(const DecodedPhoto &result, bool full);
     void showFrame(const QImage &image);
+    void displayChanged();
     void preload();
     void preloadNext();
     void advance();
@@ -212,10 +234,22 @@ private:
     int m_dim = 86;
     int m_hideControlsAfter = 2;
     bool m_filmstripOnOpen = true;
+    bool m_photoOpened = false;
+    bool m_touring = false;
     bool m_folderPending = false, m_folderDenied = false, m_folderAsked = false;
     bool m_busy = false, m_full = false, m_zoomed = false;
+    int m_scansRunning = 0;
+    struct Trashed {
+        Photo original; // Where it was, with its RAW, JPEG or HEIC.
+        Photo inTrash;
+        int row;
+        int angle;
+        bool favorite;
+    };
+    QList<Trashed> m_trashed;
     quint64 m_profile = 0;
-    quint64 m_scan = 0, m_revision = 0, m_sequence = 0;
+    quint64 m_scan = 0, m_revision = 0, m_sequence = 0, m_copy = 0;
+    bool m_hdr = false;
     std::shared_ptr<DisplayFrame> m_frame = std::make_shared<DisplayFrame>();
     Imaging::Animation m_animation;
     QTimer m_timer;

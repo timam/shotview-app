@@ -1,4 +1,5 @@
 #include "app/viewersession.h"
+#include "rawfixture.h"
 #include <QTemporaryDir>
 #include <QScopeGuard>
 #include <QTest>
@@ -8,6 +9,7 @@
 #include <QSettings>
 #include <QClipboard>
 #include <QMimeData>
+#include <QOperatingSystemVersion>
 #include <atomic>
 #include <thread>
 #include <vector>
@@ -118,6 +120,40 @@ private slots:
         QCOMPARE(session.fileName(), "b.jpg");
         session.step(-1);
         QCOMPARE(session.fileName(), "a.jpg");
+    }
+
+    void declinedFolderOutsideTheSandboxOffersNothing()
+    {
+        QTemporaryDir locked;
+        QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), locked.filePath("a.jpg")));
+        const auto all = QFile::permissions(locked.path());
+        QVERIFY(QFile::setPermissions(locked.path(), QFile::ExeOwner));
+        const auto unlock = qScopeGuard([&] { QFile::setPermissions(locked.path(), all); });
+        ViewerSession session;
+        session.openPath(locked.filePath("a.jpg"));
+        QVERIFY(session.folderReading() && !session.folderPending());
+        QTRY_VERIFY(!session.folderReading());
+        QVERIFY(!session.folderDenied() && !session.folderAccessAsked());
+        QCOMPARE(session.count(), 1);
+        QVERIFY(session.error().isEmpty());
+    }
+
+    // The macOS folder window ends a chosen folder with a slash.
+    void chosenFolderOpens()
+    {
+        qputenv("APP_SANDBOX_CONTAINER_ID", "test");
+        const auto cleanup = qScopeGuard([] {
+            qunsetenv("APP_SANDBOX_CONTAINER_ID");
+            QSettings().remove("folderAccess");
+        });
+        QTemporaryDir folder;
+        for (auto name : {"a.jpg", "b.jpg"})
+            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), folder.filePath(name)));
+        ViewerSession session;
+        session.openFolder(QUrl::fromLocalFile(folder.path() + '/'));
+        QTRY_VERIFY(!session.folderPending());
+        QVERIFY(!session.folderDenied());
+        QCOMPARE(session.count(), 2);
     }
 
     void oneFolderCoversThoseInside()
@@ -305,7 +341,61 @@ private slots:
         QCOMPARE(mime->urls().value(0).toLocalFile(), session.path());
         session.copyPath();
         QCOMPARE(clipboard->text(), session.path());
+
+        // A photo larger than the screen is copied in full, also after moving on.
+        QTemporaryDir folder;
+        QImage large(9000, 1000, QImage::Format_RGB32);
+        large.fill(Qt::darkGreen);
+        QVERIFY(large.save(folder.filePath("a.jpg")) && large.save(folder.filePath("b.jpg")));
+        const auto copied = [&] { return qvariant_cast<QImage>(clipboard->mimeData()->imageData()).size(); };
+        session.openPath(folder.filePath("a.jpg"));
+        QTRY_COMPARE(session.count(), 2);
+        QTRY_VERIFY(!session.busy() && !session.imageSource().isEmpty());
+        session.rotate(90);
+        session.copyPhoto();
+        QVERIFY(copied().height() < 9000);
+        session.step(1);
+        QTRY_COMPARE(copied(), QSize(1000, 9000));
+        QCOMPARE(clipboard->mimeData()->urls().value(0).toLocalFile(), folder.filePath("a.jpg"));
+
+        // It never replaces a later copy.
+        QTRY_VERIFY(!session.busy() && !session.imageSource().isEmpty());
+        session.copyPhoto();
+        session.copyPath();
+        QTest::qWait(1000);
+        QCOMPARE(clipboard->text(), session.path());
         clipboard->clear();
+    }
+
+    void copyShownAnimationFrame()
+    {
+        // Two 4000 x 4 frames, wider than the screen: red for 50 ms, then blue for 10 s.
+        const auto bytes = QByteArray::fromBase64(
+            "R0lGODlhoA8EAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQABQAAACwAAAAAoA8EAAACmYSPqcvt"
+            "D6OctNqLs968+w+G4kiW5omm6sq27gvH8kzX9o3n+s73/g8MCofEovGITCqXzKbzCY1Kp9Sq9YrNarfcrvcL"
+            "DovH5LL5jE6r1+y2+w2Py+f0uv2Oz+v3/L7/DxgoOEhYaHiImKi4yNjo+AgZKTlJWWl5iZmpucnZ6fkJGio6"
+            "SlpqeoqaqrrK2ur6ChsrO0tba5tUAAAh+QQA6AMAACwAAAAAoA8EAIAAAP8AAAACmYSPqcvtD6OctNqLs968"
+            "+w+G4kiW5omm6sq27gvH8kzX9o3n+s73/g8MCofEovGITCqXzKbzCY1Kp9Sq9YrNarfcrvcLDovH5LL5jE6r"
+            "1+y2+w2Py+f0uv2Oz+v3/L7/DxgoOEhYaHiImKi4yNjo+AgZKTlJWWl5iZmpucnZ6fkJGio6SlpqeoqaqrrK"
+            "2ur6ChsrO0tba5tUAAA7");
+        QTemporaryDir dir;
+        QFile file(dir.filePath("moving.gif"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QCOMPARE(file.write(bytes), bytes.size());
+        file.close();
+        ViewerSession session;
+        std::unique_ptr<QQuickImageProvider> provider(session.imageProvider());
+        session.openPath(file.fileName());
+        QTRY_VERIFY(!session.imageSource().isEmpty());
+        QTRY_COMPARE(provider->requestImage("current/test", nullptr, {}).pixelColor(0, 0),
+                     QColor(Qt::blue));
+        session.copyPhoto();
+        QThreadPool::globalInstance()->waitForDone();
+        QCoreApplication::processEvents();
+        const auto copied = qvariant_cast<QImage>(QGuiApplication::clipboard()->mimeData()->imageData());
+        QCOMPARE(copied.size(), QSize(4000, 4));
+        QCOMPARE(copied.pixelColor(0, 0), QColor(Qt::blue));
+        QGuiApplication::clipboard()->clear();
     }
 
     void adaptivePreloading()
@@ -354,6 +444,43 @@ private slots:
         QVERIFY(s.imageSource().isEmpty());
     }
 
+    void tourEndsWithAPhoto()
+    {
+        ViewerSession session;
+        QVERIFY(!session.touring());
+        session.setTouring(true);
+        bool pathSet = false;
+        connect(&session, &ViewerSession::touringChanged, &session,
+                [&] { pathSet = !session.path().isEmpty(); });
+
+        // Neither opens anything, so the start screen and its tour stay.
+        session.openPath(path("notes.txt"));
+        QVERIFY(session.touring());
+        QTemporaryDir empty;
+        session.openPath(empty.path());
+        QTRY_VERIFY(!session.folderReading());
+        QVERIFY(session.touring());
+
+        // A missing photo has its own error screen, so it ends the tour too.
+        for (const auto &file : {QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"), path("missing.jpg")}) {
+            session.openPath(empty.path());
+            session.setTouring(true);
+            pathSet = false;
+            session.openPath(file);
+            QVERIFY(!session.touring());
+            QVERIFY(pathSet);
+        }
+
+        // A folder has no photo until its scan answers, so the tour lasts until then.
+        session.openPath(empty.path());
+        session.setTouring(true);
+        pathSet = false;
+        session.openPath(folder.path());
+        QVERIFY(session.touring());
+        QTRY_VERIFY(!session.touring());
+        QVERIFY(pathSet);
+    }
+
     void rescanProtectsReplacement()
     {
         QTemporaryDir dir;
@@ -372,6 +499,23 @@ private slots:
         s.save();
         QVERIFY(!s.error().isEmpty());
         QCOMPARE(QImageReader(file).transformation(), QImageIOHandler::TransformationNone);
+        s.setSortMode(0);
+    }
+
+    void emptiedFolderClosesThePhoto()
+    {
+        QTemporaryDir dir;
+        for (auto name : {"a.jpg", "b.jpg"})
+            QVERIFY(QFile::copy(path("img1.jpg"), dir.filePath(name)));
+        ViewerSession s;
+        s.openPath(dir.filePath("a.jpg"));
+        QTRY_COMPARE(s.count(), 2);
+        QVERIFY(QFile::remove(dir.filePath("a.jpg")) && QFile::remove(dir.filePath("b.jpg")));
+        QSignalSpy changed(&s, &ViewerSession::pathChanged);
+        s.setSortMode(1);
+        QTRY_COMPARE(s.count(), 0);
+        QVERIFY(!changed.isEmpty());
+        QVERIFY(s.path().isEmpty());
         s.setSortMode(0);
     }
 
@@ -416,7 +560,7 @@ private slots:
         const auto thumbnail = Imaging::rawPreview(file.fileName(), {24, 24});
         QCOMPARE(thumbnail.size(), QSize(24, 16));
         QVERIFY(thumbnail.colorSpace().isValid());
-        QVERIFY(qRed(thumbnail.pixel(0, 0)) > 240);
+        QVERIFY(qRed(thumbnail.convertedToColorSpace(QColorSpace::SRgb).pixel(0, 0)) > 240);
 
         QVERIFY(QFile::copy(file.fileName(), dir.filePath("second.dng")));
         QVERIFY(QFile::copy(file.fileName(), dir.filePath("third.dng")));
@@ -458,6 +602,136 @@ private slots:
         QVERIFY(file.open(QFile::ReadOnly));
         QCOMPARE(file.readAll(), bytes);
     }
+
+    void zoomedRawThatCannotBeDeveloped_data()
+    {
+        QTest::addColumn<bool>("early");
+        QTest::newRow("loaded") << false;
+        QTest::newRow("loading") << true;
+    }
+
+    void zoomedRawThatCannotBeDeveloped()
+    {
+        QFETCH(bool, early);
+        // The JPEG inside is whole, but the sensor data starts just before the end of the file.
+        auto bytes = dngWith({{plainJpeg({64, 64}, Qt::red), {64, 64}}});
+        const int entries = qFromLittleEndian<quint16>(bytes.constData() + 8);
+        for (int i = 0; i < entries; ++i) {
+            if (qFromLittleEndian<quint16>(bytes.constData() + 10 + 12 * i) == 273)
+                qToLittleEndian(quint32(bytes.size() - 100), bytes.data() + 18 + 12 * i);
+        }
+        QTemporaryDir dir;
+        QFile file(dir.filePath("cut.dng"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QCOMPARE(file.write(bytes), bytes.size());
+        file.close();
+        ViewerSession session;
+        std::unique_ptr<QQuickImageProvider> provider(session.imageProvider());
+        session.openPath(file.fileName());
+        if (!early)
+            QTRY_VERIFY(!session.busy() && !session.imageSource().isEmpty());
+        session.zoomed(true);
+        QTRY_VERIFY(!session.busy() && !session.error().isEmpty());
+        QVERIFY(!session.imageSource().isEmpty());
+        const auto color = provider->requestImage("current/test", nullptr, {})
+                               .convertedToColorSpace(QColorSpace::SRgb).pixelColor(32, 32);
+        QVERIFY(color.red() > 240 && color.green() < 20);
+    }
+
+    void zoomedBrokenPhotoWhileLoading()
+    {
+        QTemporaryDir dir;
+        QFile file(dir.filePath("broken.dng"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QVERIFY(file.write("broken") > 0);
+        file.close();
+        ViewerSession session;
+        QSignalSpy failed(&session, &ViewerSession::failed);
+        session.openPath(file.fileName());
+        session.zoomed(true);
+        QTRY_VERIFY(!session.busy() && !session.error().isEmpty());
+        QVERIFY(session.imageSource().isEmpty());
+        // It gives up after one more try.
+        const auto failures = failed.size();
+        QTest::qWait(500);
+        QCOMPARE(failed.size(), failures);
+        QVERIFY(!session.busy());
+    }
+
+    void fullSizeJpegInsideRaw()
+    {
+        // The JPEG inside has as many pixels as the RAW, which is still developed to zoom or copy.
+        QTemporaryDir dir;
+        QFile file(dir.filePath("photo.dng"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QVERIFY(file.write(dngWith({{plainJpeg({64, 64}, Qt::red), {64, 64}}})) > 0);
+        file.close();
+        const auto isRed = [](const QImage &image) {
+            const auto color = image.convertedToColorSpace(QColorSpace::SRgb).pixelColor(32, 32);
+            return color.red() > 240 && color.green() < 20;
+        };
+        ViewerSession session;
+        std::unique_ptr<QQuickImageProvider> provider(session.imageProvider());
+        const auto shown = [&] { return provider->requestImage("current/test", nullptr, {}); };
+        const auto copied = [] {
+            return qvariant_cast<QImage>(QGuiApplication::clipboard()->mimeData()->imageData());
+        };
+        session.openPath(file.fileName());
+        QTRY_VERIFY(!session.busy() && !session.imageSource().isEmpty());
+        QVERIFY(isRed(shown()));
+        session.copyPhoto();
+        QTRY_VERIFY(!isRed(copied()));
+        QCOMPARE(copied().size(), QSize(64, 64));
+        session.zoomed(true);
+        QTRY_VERIFY(!isRed(shown()));
+        QCOMPARE(shown().size(), QSize(64, 64));
+    }
+
+#ifdef Q_OS_MACOS
+    void copyDevelopedRaw()
+    {
+        // Apple's full picture is two rows shorter than the size LibRaw reports.
+        QTemporaryDir dir;
+        QFile file(dir.filePath("photo.dng"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QVERIFY(file.write(grayDng({512, 512}, 1, {512, 510})) > 0);
+        file.close();
+        ViewerSession session;
+        std::unique_ptr<QQuickImageProvider> provider(session.imageProvider());
+        session.openPath(file.fileName());
+        QTRY_VERIFY(!session.busy() && !session.imageSource().isEmpty());
+        session.zoomed(true);
+        QTRY_VERIFY(!session.busy());
+        QCOMPARE(session.imageSize(), QSize(512, 512));
+        if (!qEnvironmentVariableIsSet("SHOTVIEW_PROCESSOR"))
+            QCOMPARE(provider->requestImage("current/test", nullptr, {}).size(), QSize(512, 510));
+        QSignalSpy changed(QGuiApplication::clipboard(), &QClipboard::dataChanged);
+        session.copyPhoto();
+        QThreadPool::globalInstance()->waitForDone();
+        QCoreApplication::processEvents();
+        QCOMPARE(changed.size(), 1); // It isn't developed again.
+    }
+
+    void brightPhotoFollowsDisplay()
+    {
+        if (QOperatingSystemVersion::current() < QOperatingSystemVersion(QOperatingSystemVersion::MacOS, 15))
+            QSKIP("HDR photos need macOS 15");
+        if (qEnvironmentVariableIsSet("SHOTVIEW_PROCESSOR"))
+            QSKIP("HDR photos need the graphics chip");
+        ViewerSession session;
+        session.openPath(BRIGHT_PHOTO);
+        QTRY_VERIFY(!session.busy());
+        QVERIFY(!session.showsHdr());
+        session.setDisplayHdr(true);
+        QTRY_VERIFY(session.showsHdr());
+        QTRY_VERIFY(!session.busy());
+        // Other apps get the normal photo.
+        session.copyPhoto();
+        QTRY_VERIFY(!Imaging::isHdr(QGuiApplication::clipboard()->image()));
+        session.setDisplayHdr(false);
+        QTRY_VERIFY(!session.imageSource().isEmpty() && !session.showsHdr());
+    }
+#endif
 
     void largeImage()
     {

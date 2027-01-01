@@ -18,6 +18,11 @@ function maker(name) {
     return makers.get(name) ?? "";
 }
 
+// The offer to make ShotView the default, also in the tour.
+function question(name) {
+    return qsTr("ALWAYS OPEN %1 IN SHOTVIEW?").arg(name);
+}
+
 // Finds a format by its file ending or its maker. Radiance photos also end in .hdr.
 // Spaces are left out, because the space bar also chooses.
 function matches(name, text) {

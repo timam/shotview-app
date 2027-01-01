@@ -69,6 +69,7 @@ Item {
                 O: qsTr("OPEN"),
                 S: qsTr("SAVE ROTATION"),
                 C: qsTr("COPY PHOTO"),
+                Z: qsTr("UNDO TRASH"),
                 M: qsTr("MINIMIZE"),
                 ",": qsTr("PREFERENCES"),
                 SHIFT: qsTr("MORE"),

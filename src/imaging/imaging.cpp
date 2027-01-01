@@ -24,6 +24,9 @@ namespace Imaging {
 QImage decodeWic(const QString &path);
 #elif defined(Q_OS_MACOS)
 QImage decodeImageIO(const QString &path, QSize bounds, QSize *originalSize, bool stored = false);
+QImage decodeCoreImage(const QString &path, QSize bounds, QSize *originalSize, bool hdr);
+QImage decodeCoreImage(const QByteArray &jpeg, QSize bounds);
+QImage developCoreImage(const QString &path, QSize bounds, QSize *originalSize);
 PhotoInfo readImageIO(const QString &path);
 #endif
 
@@ -35,7 +38,14 @@ const QStringList rawTypes{"arw", "cr2", "cr3", "dng", "nef", "nrw", "orf", "pef
 const QStringList heifTypes{"avif", "heic", "heif", "hif"};
 #ifdef Q_OS_MACOS
 const QStringList imageIOTypes{"jxl", "exr", "hdr", "jp2"};
+const QStringList jpegTypes{"jpg", "jpeg", "jpe", "jfif"};
 #endif
+
+// Qt refuses pictures over 256 MB. Allow the 128 megapixels ShotView does, at 4 bytes each.
+[[maybe_unused]] const bool roomForLargePhotos = [] {
+    QImageReader::setAllocationLimit(512);
+    return true;
+}();
 
 void fail(QString *error, const QString &message)
 {
@@ -57,6 +67,9 @@ std::unique_ptr<LibRaw> openRaw(const QString &path)
     // The decoder exceeds the stack available to some Qt worker threads.
     auto raw = std::make_unique<LibRaw>();
     raw->imgdata.params.output_color = 1; // sRGB
+    raw->imgdata.params.use_camera_wb = 1;
+    // Without one, LibRaw would guess from the average color, which takes the red out of a sunset.
+    raw->imgdata.rawparams.options |= LIBRAW_RAWOPTIONS_CAMERAWB_FALLBACK_TO_DAYLIGHT;
 #ifdef Q_OS_WIN
     const auto name = path.toStdWString();
 #else
@@ -70,25 +83,90 @@ std::unique_ptr<LibRaw> openRaw(const QString &path)
     return raw;
 }
 
-int previewIndex(const libraw_thumbnail_list_t &list, QSize bounds)
+QSize photoSize(const LibRaw &raw)
 {
-    // Prefer a screen preview over both the tiny EXIF thumbnail and the full-size JPEG.
-    const int target = qMin(1280, qMax(bounds.width(), bounds.height()));
+    const auto &sizes = raw.imgdata.sizes;
+    const QSize size(sizes.width, sizes.height);
+    return sizes.flip & 4 ? size.transposed() : size;
+}
+
+// Empty when the header is unreadable or claims too many pixels.
+QSize jpegSize(const libraw_thumbnail_t &thumb)
+{
+    if (!thumb.thumb || thumb.tformat != LIBRAW_THUMBNAIL_JPEG)
+        return {};
+    auto bytes = QByteArray::fromRawData(thumb.thumb, thumb.tlength);
+    QBuffer buffer(&bytes);
+    if (!buffer.open(QIODevice::ReadOnly))
+        return {};
+    const auto size = QImageReader(&buffer, "jpeg").size();
+    return qint64(size.width()) * size.height() > 128'000'000 ? QSize() : size;
+}
+
+// False when the JPEG breaks off, which the decoders would show as a gray area.
+// shortcut: a few bad bytes in the middle go unnoticed, until a decoder reports them.
+bool hasEnd(const libraw_thumbnail_t &thumb)
+{
+    const QByteArrayView bytes(thumb.thumb, thumb.tlength);
+    const auto end = bytes.lastIndexOf("\xff\xd9"); // Some cameras add padding after it.
+    // A thumbnail in the JPEG's EXIF has an end of its own, but the picture's scan follows that.
+    return end >= 0 && !bytes.sliced(end).contains("\xff\xda");
+}
+
+int previewFlip(const LibRaw &raw, int index)
+{
+    const auto &item = raw.imgdata.thumbs_list.thumblist[index];
+    const auto &sizes = raw.imgdata.sizes;
+    // LibRaw also reports 0 for a JPEG without an orientation, as in a Nikon NEF. That one lies like
+    // the sensor and turns with the photo, unless its shape shows that it was turned already.
+    // A square one, or one stored upright in a photo turned by 180 degrees, can't be told apart.
+    const bool turned = sizes.flip & 4
+        && (item.twidth < item.theight) != (sizes.width < sizes.height);
+    const bool unknown = item.tflip == 0 && item.tformat == LIBRAW_INTERNAL_THUMBNAIL_JPEG && !turned;
+    return item.tflip > 7 || unknown ? sizes.flip : item.tflip;
+}
+
+// The smallest preview long enough for the view, else the longest.
+// With wholePhoto, only one that covers the view counts.
+int previewIndex(LibRaw &raw, QSize bounds, QSize original, bool wholePhoto)
+{
+    const auto &list = raw.imgdata.thumbs_list;
+    const int count = qMin(list.thumbcount, LIBRAW_THUMBNAIL_MAXCOUNT);
     int best = -1;
-    int edge = 0;
-    for (int i = 0; i < qMin(list.thumbcount, LIBRAW_THUMBNAIL_MAXCOUNT); ++i) {
-        const auto &item = list.thumblist[i];
-        if ((item.tformat != LIBRAW_INTERNAL_THUMBNAIL_JPEG
-             && item.tformat != LIBRAW_INTERNAL_THUMBNAIL_PPM
-             && item.tformat != LIBRAW_INTERNAL_THUMBNAIL_X3F)
-            || item.tlength > 32 * 1024 * 1024
-            || qint64(item.twidth) * item.theight > 128'000'000)
-            continue;
-        const int length = qMax(item.twidth, item.theight);
-        if (best < 0 || (edge < target ? length > edge : length >= target && length < edge)) {
-            best = i;
-            edge = length;
+    QSize bestSize;
+    const auto consider = [&](int index, QSize size) {
+        if (previewFlip(raw, index) & 4)
+            size.transpose();
+        if (qint64(size.width()) * size.height() > 128'000'000
+            || (wholePhoto && !covers(size, bounds, original)))
+            return;
+        const int edge = qMax(size.width(), size.height());
+        const int bestEdge = qMax(bestSize.width(), bestSize.height());
+        if (best < 0 || (longEnough(bestSize, bounds, original)
+                             ? longEnough(size, bounds, original) && edge < bestEdge
+                             : edge > bestEdge)) {
+            best = index;
+            bestSize = size;
         }
+    };
+    // LibRaw lists the full-size JPEG of a Canon CR3 without its size. Only the JPEG itself tells,
+    // so read that when no other is long enough.
+    for (const bool listed : {true, false}) {
+        for (int i = 0; i < count; ++i) {
+            const auto &item = list.thumblist[i];
+            QSize size(item.twidth, item.theight);
+            if ((item.tformat != LIBRAW_INTERNAL_THUMBNAIL_JPEG
+                 && item.tformat != LIBRAW_INTERNAL_THUMBNAIL_PPM
+                 && item.tformat != LIBRAW_INTERNAL_THUMBNAIL_X3F)
+                || !item.tlength || item.tlength > 64 * 1024 * 1024 || size.isEmpty() == listed)
+                continue;
+            if (!listed)
+                size = raw.unpack_thumb_ex(i) ? QSize() : jpegSize(raw.imgdata.thumbnail);
+            if (!size.isEmpty())
+                consider(i, size);
+        }
+        if (best >= 0 && longEnough(bestSize, bounds, original))
+            break;
     }
     return best;
 }
@@ -105,16 +183,18 @@ QImage readPreview(const libraw_thumbnail_t &thumb, QSize bounds)
             return rgb.scaled(bounds, Qt::KeepAspectRatio, Qt::SmoothTransformation);
         return rgb.copy();
     }
-    if (thumb.tformat != LIBRAW_THUMBNAIL_JPEG)
+    const auto size = jpegSize(thumb);
+    if (size.isEmpty())
         return {};
     auto bytes = QByteArray::fromRawData(thumb.thumb, thumb.tlength);
+#ifdef Q_OS_MACOS
+    if (const auto image = decodeCoreImage(bytes, bounds); !image.isNull())
+        return image;
+#endif
     QBuffer buffer(&bytes);
     if (!buffer.open(QIODevice::ReadOnly))
         return {};
     QImageReader reader(&buffer, "jpeg");
-    const auto size = reader.size();
-    if (size.isEmpty() || qint64(size.width()) * size.height() > 128'000'000)
-        return {};
     if (size.width() > bounds.width() || size.height() > bounds.height())
         reader.setScaledSize(size.scaled(bounds, Qt::KeepAspectRatio));
     return reader.read();
@@ -124,19 +204,38 @@ QImage develop(const QString &path, QSize bounds, QSize *originalSize)
 {
     QByteArray dng;
     auto raw = openRaw(path);
+    const bool goPro = path.endsWith(".gpr", Qt::CaseInsensitive);
+#ifdef Q_OS_MACOS
+    // Apple can't read GoPro's compression, and draws what is missing from a cut-off file in black.
+    // shortcut: only a DNG's first tile or strip is checked, and a hole filled with zeros goes
+    // unnoticed. Read the whole tile list if cut-off DNGs turn up. A file LibRaw refuses isn't
+    // checked at all, so a cut-off one from a camera only Apple knows could come out black.
+    const auto complete = [&] {
+        const auto &data = raw->get_internal_data_pointer()->unpacker_data;
+        return holdsData(data.data_offset, data.data_size, QFileInfo(path).size());
+    };
+    if (!goPro && (!raw || complete())) {
+        QSize size;
+        const auto image = developCoreImage(path, bounds, &size);
+        // LibRaw keeps a few more pixels at the edges. The photo has one size, whoever develops it.
+        const auto original = raw ? photoSize(*raw) : size;
+        if (!image.isNull() && covers(size, original, original)) {
+            if (originalSize)
+                *originalSize = original;
+            return image;
+        }
+    }
+#endif
     if (!raw)
         return {};
-    if (path.endsWith(".gpr", Qt::CaseInsensitive)) {
+    if (goPro) {
         const auto &sizes = raw->imgdata.sizes;
         dng = decodeGoPro(path, {sizes.raw_width, sizes.raw_height}, GoProOutput::UncompressedDng);
         if (dng.isEmpty() || raw->open_buffer(dng.data(), dng.size()))
             return {};
-        raw->imgdata.params.use_camera_wb = 1;
     }
     const auto &sizes = raw->imgdata.sizes;
-    QSize original(sizes.width, sizes.height);
-    if (sizes.flip & 4)
-        original.transpose();
+    const auto original = photoSize(*raw);
     // A Bayer block already contains all three colors. Skip full demosaicing
     // only when one output pixel per block still covers the requested view.
     const bool half = !bounds.isEmpty() && raw->imgdata.idata.filters > 1000
@@ -160,6 +259,62 @@ QImage develop(const QString &path, QSize bounds, QSize *originalSize)
                              Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     }
     return result;
+}
+
+// With wholePhoto, null unless the file holds a JPEG that covers the view.
+QImage readRawPreview(const QString &path, QSize bounds, QSize *originalSize, bool wholePhoto)
+{
+    auto raw = openRaw(path);
+    if (!raw || bounds.isEmpty())
+        return {};
+    const auto &sizes = raw->imgdata.sizes;
+    const auto original = photoSize(*raw);
+
+    int flip = sizes.flip;
+    QImage image;
+    if (!wholePhoto && path.endsWith(".gpr", Qt::CaseInsensitive)) {
+        const QSize sensor(sizes.raw_width, sizes.raw_height);
+        const auto rgb = decodeGoPro(path, sensor, GoProOutput::PreviewRgb);
+        const QSize size(sensor.width() / 4, sensor.height() / 4);
+        if (size.isEmpty() || rgb.size() != qint64(size.width()) * size.height() * 3)
+            return {};
+        image = QImage(reinterpret_cast<const uchar *>(rgb.constData()), size.width(), size.height(),
+                       3 * size.width(), QImage::Format_RGB888).copy();
+        // The SDK's RGB preview reverses columns before applying EXIF orientation.
+        flip ^= 1;
+        if (flip & 4)
+            bounds.transpose();
+        if (image.width() > bounds.width() || image.height() > bounds.height())
+            image = image.scaled(bounds, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    } else {
+        const int best = previewIndex(*raw, bounds, original, wholePhoto);
+        if (best < 0 || raw->unpack_thumb_ex(best))
+            return {};
+        flip = previewFlip(*raw, best);
+        auto size = jpegSize(raw->imgdata.thumbnail);
+        if (flip & 4)
+            size.transpose();
+        // The listed size can be wrong.
+        if (wholePhoto && (!covers(size, bounds, original) || !hasEnd(raw->imgdata.thumbnail)))
+            return {};
+        if (flip & 4)
+            bounds.transpose();
+        image = readPreview(raw->imgdata.thumbnail, bounds);
+    }
+    if (image.isNull())
+        return {};
+    // LibRaw applies horizontal and vertical flips before swapping axes.
+    const int x = flip & 1 ? -1 : 1;
+    const int y = flip & 2 ? -1 : 1;
+    if (flip & 4)
+        image = image.transformed(QTransform(0, x, y, 0, 0, 0));
+    else if (flip & 3)
+        image = image.transformed(QTransform::fromScale(x, y));
+    if (!image.colorSpace().isValid())
+        image.setColorSpace(QColorSpace::SRgb);
+    if (originalSize)
+        *originalSize = original;
+    return image;
 }
 
 #ifndef Q_OS_MACOS
@@ -269,55 +424,7 @@ bool isRaw(const QString &path)
 
 QImage rawPreview(const QString &path, QSize bounds, QSize *originalSize)
 {
-    auto raw = openRaw(path);
-    if (!raw || bounds.isEmpty())
-        return {};
-    const auto &sizes = raw->imgdata.sizes;
-    QSize original(sizes.width, sizes.height);
-    if (sizes.flip & 4)
-        original.transpose();
-
-    int flip = sizes.flip;
-    QImage image;
-    if (path.endsWith(".gpr", Qt::CaseInsensitive)) {
-        const QSize sensor(sizes.raw_width, sizes.raw_height);
-        const auto rgb = decodeGoPro(path, sensor, GoProOutput::PreviewRgb);
-        const QSize size(sensor.width() / 4, sensor.height() / 4);
-        if (size.isEmpty() || rgb.size() != qint64(size.width()) * size.height() * 3)
-            return {};
-        image = QImage(reinterpret_cast<const uchar *>(rgb.constData()), size.width(), size.height(),
-                       3 * size.width(), QImage::Format_RGB888).copy();
-        // The SDK's RGB preview reverses columns before applying EXIF orientation.
-        flip ^= 1;
-        if (flip & 4)
-            bounds.transpose();
-        if (image.width() > bounds.width() || image.height() > bounds.height())
-            image = image.scaled(bounds, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    } else {
-        const auto &list = raw->imgdata.thumbs_list;
-        const int best = previewIndex(list, bounds);
-        if (best < 0 || raw->unpack_thumb_ex(best))
-            return {};
-        if (list.thumblist[best].tflip <= 7)
-            flip = list.thumblist[best].tflip;
-        if (flip & 4)
-            bounds.transpose();
-        image = readPreview(raw->imgdata.thumbnail, bounds);
-    }
-    if (image.isNull())
-        return {};
-    // LibRaw applies horizontal and vertical flips before swapping axes.
-    const int x = flip & 1 ? -1 : 1;
-    const int y = flip & 2 ? -1 : 1;
-    if (flip & 4)
-        image = image.transformed(QTransform(0, x, y, 0, 0, 0));
-    else if (flip & 3)
-        image = image.transformed(QTransform::fromScale(x, y));
-    if (!image.colorSpace().isValid())
-        image.setColorSpace(QColorSpace::SRgb);
-    if (originalSize)
-        *originalSize = original;
-    return image;
+    return readRawPreview(path, bounds, originalSize, false);
 }
 
 QImage storedThumbnail(const QString &path)
@@ -339,7 +446,12 @@ QImage storedThumbnail(const QString &path)
     return image.copy(photo);
 }
 
-QImage load(const QString &path, QSize maxSize, QString *error, QSize *originalSize)
+bool isHdr(const QImage &image)
+{
+    return image.format() == QImage::Format_RGBA16FPx4_Premultiplied;
+}
+
+QImage load(const QString &path, QSize maxSize, QString *error, QSize *originalSize, bool hdr)
 {
     if (error)
         error->clear();
@@ -347,8 +459,21 @@ QImage load(const QString &path, QSize maxSize, QString *error, QSize *originalS
         *originalSize = {};
     const auto type = QFileInfo(path).suffix().toLower();
     QImage image;
+#ifdef Q_OS_MACOS
+    // The other formats load no faster this way.
+    if (jpegTypes.contains(type) || heifTypes.contains(type)) {
+        image = decodeCoreImage(path, maxSize, originalSize, hdr);
+        if (!image.isNull())
+            return image;
+    }
+#else
+    Q_UNUSED(hdr) // shortcut: HDR shows on macOS only, until the Windows decoders and window support it
+#endif
     if (rawTypes.contains(type)) {
-        image = develop(path, maxSize, originalSize);
+        if (!maxSize.isEmpty())
+            image = readRawPreview(path, maxSize, originalSize, true);
+        if (image.isNull())
+            image = develop(path, maxSize, originalSize);
         if (image.isNull())
             fail(error, "Cannot develop this RAW photo. Check the file and LibRaw camera support.");
 #ifdef Q_OS_MACOS

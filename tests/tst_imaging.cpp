@@ -2,6 +2,7 @@
 #include "imaging/imaging.h"
 #include "imaging/photoinfo.h"
 #include "models/album.h"
+#include "rawfixture.h"
 
 #include <QBuffer>
 #include <QColorSpace>
@@ -10,18 +11,44 @@
 #include <QFile>
 #include <QImageReader>
 #include <QImageWriter>
+#include <QOperatingSystemVersion>
+#include <qfloat16.h>
 #include <QTemporaryDir>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
 #include <QTransform>
 #include <QtConcurrentRun>
 
+#include <algorithm>
 #include <utility>
 #ifdef Q_OS_UNIX
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
+
+// 128 x 128, all red.
+static QByteArray heicPhoto()
+{
+    return QByteArray::fromBase64(
+        "AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAAAVVtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0"
+        "AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAAEAAQAAAAABeQABAAAAAAAAACkAAAAjaWluZgAAAAAA"
+        "AQAAABVpbmZlAgAAAAABAABodmMxAAAAAA5waXRtAAAAAAABAAAA1WlwcnAAAAC2aXBjbwAAAHdodmND"
+        "AQNwAAAAkAAAAAAAHvAA/P34+AAADwNgAAEAGEABDAH//wNwAAADAJAAAAMAAAMAHroCQGEAAQAqQgEB"
+        "A3AAAAMAkAAAAwAAAwAeoBAgIFlupJKa5uAhoMCAAAAMgAAAAwCEYgABAAdEAcFysCJAAAAAE2NvbHJu"
+        "Y2x4AAEADQAGgAAAABRpc3BlAAAAAAAAAIAAAACAAAAAEHBpeGkAAAAAAwgICAAAABdpcG1hAAAAAAAA"
+        "AAEAAQSBAgMEAAAAMW1kYXQAAAAlKAGvE4DmqHDT//4mlH/9OueH6eXS0nm9kO5rs7ZgRS2lAAAPmA==");
+}
+
+// Tests switch the graphics chip off and leave the setting as it was.
+static auto keepProcessorSetting()
+{
+    return qScopeGuard([set = qEnvironmentVariableIsSet("SHOTVIEW_PROCESSOR"),
+                        value = qgetenv("SHOTVIEW_PROCESSOR")] {
+        set ? void(qputenv("SHOTVIEW_PROCESSOR", value)) : void(qunsetenv("SHOTVIEW_PROCESSOR"));
+    });
+}
 
 class ImagingTest : public QObject
 {
@@ -70,12 +97,6 @@ private slots:
     void storedThumbnail()
     {
 #ifdef Q_OS_MACOS
-        const auto jpeg = [](const QImage &image) {
-            QByteArray bytes;
-            QBuffer buffer(&bytes);
-            image.save(&buffer, "JPEG");
-            return bytes;
-        };
         // A 3:2 photo is red. Its camera thumbnail is blue, between black bars.
         QImage photo(1200, 800, QImage::Format_RGB32);
         photo.fill(Qt::red);
@@ -84,7 +105,7 @@ private slots:
         for (int y = 7; y < 113; ++y)
             for (int x = 0; x < 160; ++x)
                 small.setPixelColor(x, y, Qt::blue);
-        const auto picture = jpeg(small);
+        const auto picture = jpegBytes(small);
         QByteArray exif;
         QDataStream out(&exif, QIODevice::WriteOnly);
         out.writeRawData("Exif\0\0MM\0*", 10);
@@ -96,7 +117,7 @@ private slots:
         QByteArray header("\xff\xe1");
         header += char((exif.size() + 2) >> 8);
         header += char(exif.size() + 2);
-        auto bytes = jpeg(photo);
+        auto bytes = jpegBytes(photo);
         QTemporaryDir folder;
         const auto save = [&](const QString &name) {
             QFile file(folder.filePath(name));
@@ -146,6 +167,69 @@ private slots:
         QVERIFY(image.colorSpace().isValid());
         QVERIFY(Imaging::details(file.fileName()).contains("test.hdr"));
     }
+
+    void lightAboveWhite()
+    {
+        if (QOperatingSystemVersion::current() < QOperatingSystemVersion(QOperatingSystemVersion::MacOS, 15))
+            QSKIP("HDR photos need macOS 15");
+        if (qEnvironmentVariableIsSet("SHOTVIEW_PROCESSOR"))
+            QSKIP("HDR photos need the graphics chip");
+        // 32 x 16, drawn by Core Image: gray on the left and, on the right, white with a gain map
+        // that makes it six times brighter.
+        const QString path = BRIGHT_PHOTO;
+        for (const QSize bounds : {QSize(), QSize(16, 16)}) {
+            QSize original;
+            const auto bright = Imaging::load(path, bounds, nullptr, &original, true);
+            QVERIFY(Imaging::isHdr(bright));
+            QCOMPARE(original, QSize(32, 16));
+            QCOMPARE(bright.size(), bounds.isEmpty() ? QSize(32, 16) : QSize(16, 8));
+            const auto light = [&bright](int x) {
+                return float(reinterpret_cast<const qfloat16 *>(bright.constScanLine(4))[4 * x + 1]);
+            };
+            // Six times white eases to three, which Display P3 stores as 1.62.
+            QVERIFY2(qAbs(light(bright.width() - 2) - 1.62f) < .06f, qPrintable(QString::number(light(bright.width() - 2))));
+            const auto normal = Imaging::load(path, bounds, nullptr);
+            QVERIFY(!Imaging::isHdr(normal));
+            QCOMPARE(normal.pixelColor(normal.width() - 2, 4), QColor(Qt::white));
+            QVERIFY(qAbs(light(1) - normal.pixelColor(1, 4).greenF()) < .02f);
+        }
+        // A photo without extra light stays small in memory, also on an HDR display.
+        const auto plain = QDir(SAMPLE_DIR).filePath(QDir(SAMPLE_DIR).entryList({"*.jpg"}).first());
+        QVERIFY(!Imaging::isHdr(Imaging::load(plain, {128, 128}, nullptr, nullptr, true)));
+    }
+
+    void withoutGraphicsChip()
+    {
+        const char *variable = "SHOTVIEW_PROCESSOR";
+        const auto restore = keepProcessorSetting();
+        QTemporaryDir dir;
+        const auto heic = dir.filePath("test.heic");
+        QFile file(heic);
+        QVERIFY(file.open(QFile::WriteOnly));
+        QCOMPARE(file.write(heicPhoto()), heicPhoto().size());
+        file.close();
+        const QDir samples(SAMPLE_DIR);
+        for (const auto &path : {samples.filePath(samples.entryList({"*.jpg"}).value(0)), heic}) {
+            qunsetenv(variable);
+            const auto chip = Imaging::load(path, {}, nullptr).convertedToColorSpace(QColorSpace::SRgb);
+            qputenv(variable, "1");
+            const auto processor = Imaging::load(path, {}, nullptr)
+                                       .convertedToColorSpace(QColorSpace::SRgb);
+            QVERIFY(!chip.isNull() && !processor.isNull());
+            QCOMPARE(processor.size(), chip.size());
+            qint64 difference = 0;
+            for (int y = 0; y < chip.height(); ++y) {
+                for (int x = 0; x < chip.width(); ++x) {
+                    const QRgb a = chip.pixel(x, y), b = processor.pixel(x, y);
+                    difference += std::abs(qRed(a) - qRed(b)) + std::abs(qGreen(a) - qGreen(b))
+                        + std::abs(qBlue(a) - qBlue(b));
+                }
+            }
+            const double mean = double(difference) / (3.0 * chip.width() * chip.height());
+            QVERIFY2(mean < 2, qPrintable(path + ' ' + QString::number(mean)));
+        }
+        QVERIFY(!Imaging::isHdr(Imaging::load(BRIGHT_PHOTO, {}, nullptr, nullptr, true)));
+    }
 #endif
 
     void colorAndScale()
@@ -190,14 +274,7 @@ private slots:
             "gQAMAAAAABNjb2xybmNseAABAA0ABoAAAAAUaXNwZQAAAAAAAAAgAAAAGAAAABBwaXhpAAAAAAMICAgA"
             "AAAXaXBtYQAAAAAAAAABAAEEgQIDBAAAADFtZGF0EgAKCRgRP3aICGg0IDIaGUeHhiGHnnnmgAAAizy9"
             "aoPNStwI9GqGgYg=");
-        QTest::newRow("heic") << QString("heic") << QByteArray::fromBase64(
-            "AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAAAVVtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0"
-            "AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAAEAAQAAAAABeQABAAAAAAAAACkAAAAjaWluZgAAAAAA"
-            "AQAAABVpbmZlAgAAAAABAABodmMxAAAAAA5waXRtAAAAAAABAAAA1WlwcnAAAAC2aXBjbwAAAHdodmND"
-            "AQNwAAAAkAAAAAAAHvAA/P34+AAADwNgAAEAGEABDAH//wNwAAADAJAAAAMAAAMAHroCQGEAAQAqQgEB"
-            "A3AAAAMAkAAAAwAAAwAeoBAgIFlupJKa5uAhoMCAAAAMgAAAAwCEYgABAAdEAcFysCJAAAAAE2NvbHJu"
-            "Y2x4AAEADQAGgAAAABRpc3BlAAAAAAAAAIAAAACAAAAAEHBpeGkAAAAAAwgICAAAABdpcG1hAAAAAAAA"
-            "AAEAAQSBAgMEAAAAMW1kYXQAAAAlKAGvE4DmqHDT//4mlH/9OueH6eXS0nm9kO5rs7ZgRS2lAAAPmA==");
+        QTest::newRow("heic") << QString("heic") << heicPhoto();
     }
 
     void heif()
@@ -304,12 +381,7 @@ private slots:
 
     void rawOnWorker()
     {
-        // A synthetic 64 × 64 Bayer DNG with two brightness levels and no embedded preview.
-        const auto bytes = qUncompress(QByteArray::fromBase64(
-            "AAAiAHic7c/NDsFAFIbhb6Yi2PhnQ0LsXAU7tgSJq2m650JcyFwWpjqN2VjQxOo9k0m/tHPOM91ul2pI"
-            "GumumoxCmSKv8hhla5JX7vidhJzvesiLVGob6ydJx/1GnZB365O6YY6s1It6h1EeRda4PD+TJtGZS5bk"
-            "I/y2umbmNd9f0vZckX2b+mX2DQP3vsPUFTMfD2nuWmr6nPoXZ1fMH+rfVf6VPjy/+f5THSquW8WFj4+P"
-            "j4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+PX9l/AmecCiM="));
+        const auto bytes = patternDng();
         QTemporaryDir dir;
         const auto path = dir.filePath("pattern.dng");
         QFile file(path);
@@ -336,6 +408,197 @@ private slots:
         QCOMPARE(original, image.size());
         QCOMPARE(fit.size(), QSize(24, 24));
         QVERIFY(qGray(fit.pixel(18, 12)) > qGray(fit.pixel(6, 12)));
+    }
+
+    void cameraWhite()
+    {
+        QTemporaryDir dir;
+        QFile file(dir.filePath("photo.dng"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QVERIFY(file.write(grayDng({512, 256}, 6)) > 0);
+        file.close();
+        const auto restore = keepProcessorSetting();
+        for (const bool processor : {false, true}) {
+            processor ? qputenv("SHOTVIEW_PROCESSOR", "1") : qunsetenv("SHOTVIEW_PROCESSOR");
+            for (const QSize bounds : {QSize(), QSize(100, 101)}) {
+                QSize original;
+                const auto photo = Imaging::load(file.fileName(), bounds, nullptr, &original);
+                QCOMPARE(original, QSize(256, 512));
+                QCOMPARE(photo.size(), bounds.isEmpty() ? original : QSize(50, 101));
+#ifdef Q_OS_MACOS
+                QCOMPARE(photo.colorSpace() == QColorSpace::DisplayP3, !processor);
+#endif
+                const auto srgb = photo.convertedToColorSpace(QColorSpace::SRgb);
+                const auto dark = srgb.pixelColor(srgb.width() / 2, srgb.height() / 4);
+                const auto light = srgb.pixelColor(srgb.width() / 2, srgb.height() * 3 / 4);
+                QVERIFY(light.green() > dark.green() + 40); // The stored left is above.
+                const auto [low, high] = std::minmax({dark.red(), dark.green(), dark.blue()});
+                QVERIFY2(low > 30 && high < 250 && high - low <= 6, qPrintable(dark.name()));
+            }
+        }
+    }
+
+    void withoutCameraWhite()
+    {
+        // Daylight leaves the green of this scene. A guess from its average color would remove it.
+        auto bytes = grayDng({64, 64}, 1);
+        const auto lastTag = 10 + 12 * (qFromLittleEndian<quint16>(bytes.constData() + 8) - 1);
+        qToLittleEndian(quint16(65000), bytes.data() + lastTag); // Unknown, in place of AsShotNeutral.
+        QTemporaryDir dir;
+        QFile file(dir.filePath("photo.dng"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QCOMPARE(file.write(bytes), bytes.size());
+        file.close();
+        const auto color = Imaging::load(file.fileName(), {}, nullptr).pixelColor(16, 32);
+        QVERIFY2(color.green() > color.red() + 20 && color.green() > color.blue() + 20,
+                 qPrintable(color.name()));
+    }
+
+#ifdef Q_OS_MACOS
+    void appleCropsMore()
+    {
+        QTemporaryDir dir;
+        QFile file(dir.filePath("photo.dng"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QVERIFY(file.write(grayDng({512, 512}, 1, {512, 256})) > 0);
+        file.close();
+        const auto photo = Imaging::load(file.fileName(), {}, nullptr);
+        QCOMPARE(photo.size(), QSize(512, 512));
+        QCOMPARE(photo.colorSpace(), QColorSpace(QColorSpace::SRgb));
+    }
+#endif
+
+    void coversScreen()
+    {
+        QVERIFY(Imaging::covers({3456, 2304}, {3456, 3456}, {5472, 3648}));
+        QVERIFY(Imaging::covers({3200, 2400}, {3456, 3456}, {4640, 3472}));
+        QVERIFY(!Imaging::covers({1620, 1080}, {3456, 3456}, {5472, 3648}));
+        QVERIFY(!Imaging::covers({1920, 1080}, {3456, 3456}, {1920, 1280}));
+        QVERIFY(!Imaging::covers({}, {3456, 3456}, {5472, 3648}));
+    }
+
+    void sensorDataComplete()
+    {
+        QVERIFY(Imaging::holdsData(1000, 9000, 10'000));
+        QVERIFY(Imaging::holdsData(1000, 9016, 10'000)); // Fujifilm counts 16 bytes too many.
+        QVERIFY(!Imaging::holdsData(1000, 9000, 6000));
+        QVERIFY(!Imaging::holdsData(8000, 9000, 6000));
+        QVERIFY(!Imaging::holdsData(1000, 0, 10'000));
+        QVERIFY(!Imaging::holdsData(1000, 5'000'000'000, 4'000'000'000));
+    }
+
+    void rawJpegInside_data()
+    {
+        QTest::addColumn<QByteArray>("bytes");
+        QTest::addColumn<bool>("used");
+        const auto red = plainJpeg({48, 48}, Qt::red);
+        auto huge = red;
+        huge.replace(huge.indexOf("\xff\xc0") + 5, 4, QByteArray::fromHex("4e204e20")); // 20,000 square.
+        QTest::newRow("covers") << dngWith({{red, {48, 48}}}) << true;
+        QTest::newRow("larger one has the right shape")
+            << dngWith({{plainJpeg({48, 32}, Qt::blue), {48, 32}}, {plainJpeg({64, 64}, Qt::red), {64, 64}}}) << true;
+        QTest::newRow("wrong shape") << dngWith({{plainJpeg({48, 32}, Qt::red), {48, 32}}}) << false;
+        QTest::newRow("too small") << dngWith({{plainJpeg({16, 16}, Qt::red), {16, 16}}}) << false;
+        QTest::newRow("smaller than listed") << dngWith({{plainJpeg({16, 16}, Qt::red), {48, 48}}}) << false;
+        QTest::newRow("no size listed") << dngWith({{red, {0, 0}}}) << false;
+        QTest::newRow("damaged") << dngWith({{QByteArray(500, 'x'), {48, 48}}}) << false;
+        QTest::newRow("header only") << dngWith({{red.first(20), {48, 48}}}) << false;
+        const auto scan = red.indexOf("\xff\xda");
+        QTest::newRow("damaged after its scan starts")
+            << dngWith({{red.chopped(8) + QByteArray(500, '\0'), {48, 48}}}) << false;
+        // The end marker here belongs to a thumbnail in the JPEG's own EXIF.
+        auto thumbnailOnly = red.first(scan) + QByteArray(500, '\0');
+        thumbnailOnly.insert(2, QByteArray::fromHex("ffe10006ffd90000"));
+        QTest::newRow("damaged before its scan") << dngWith({{thumbnailOnly, {48, 48}}}) << false;
+        QTest::newRow("padded") << dngWith({{red + QByteArray(400, '\0'), {48, 48}}}) << true;
+        QTest::newRow("too many pixels") << dngWith({{huge, {48, 48}}}) << false;
+    }
+
+    void rawJpegInside()
+    {
+        QFETCH(QByteArray, bytes);
+        QFETCH(bool, used);
+        const auto isRed = [](const QImage &image) {
+            const auto color = image.convertedToColorSpace(QColorSpace::SRgb).pixelColor(12, 12);
+            return color.red() > 240 && color.green() < 20;
+        };
+        QTemporaryDir dir;
+        QFile file(dir.filePath("photo.dng"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QCOMPARE(file.write(bytes), bytes.size());
+        file.close();
+        const auto restore = keepProcessorSetting();
+        for (const bool processor : {false, true}) {
+            processor ? qputenv("SHOTVIEW_PROCESSOR", "1") : qunsetenv("SHOTVIEW_PROCESSOR");
+            QSize original;
+            const auto fit = Imaging::load(file.fileName(), {24, 24}, nullptr, &original);
+            QCOMPARE(fit.size(), QSize(24, 24));
+            QCOMPARE(original, QSize(64, 64));
+            QCOMPARE(isRed(fit), used);
+            const auto full = Imaging::load(file.fileName(), {}, nullptr);
+            QCOMPARE(full.size(), QSize(64, 64));
+            QVERIFY(!isRed(full));
+        }
+    }
+
+    void rawPreviewStaysSmall()
+    {
+        QTemporaryDir dir;
+        QFile file(dir.filePath("photo.dng"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QVERIFY(file.write(dngWith({{plainJpeg({48, 32}, Qt::blue), {48, 32}},
+                                    {plainJpeg({64, 64}, Qt::red), {64, 64}}})) > 0);
+        file.close();
+        QCOMPARE(Imaging::rawPreview(file.fileName(), {24, 24}).size(), QSize(24, 16));
+        QCOMPARE(Imaging::rawPreview(file.fileName(), {64, 64}).size(), QSize(64, 64));
+    }
+
+    void rawPreviewTurns_data()
+    {
+        QTest::addColumn<QSize>("stored");
+        QTest::addColumn<quint16>("orientation");
+        QTest::addColumn<bool>("redAbove");
+        QTest::newRow("already turned") << QSize(32, 48) << quint16(6) << true;
+        QTest::newRow("upside down") << QSize(48, 32) << quint16(3) << false;
+    }
+
+    void rawPreviewTurns()
+    {
+        QFETCH(QSize, stored);
+        QFETCH(quint16, orientation);
+        QFETCH(bool, redAbove);
+        QTemporaryDir dir;
+        QFile file(dir.filePath("photo.dng"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QVERIFY(file.write(dngWith({{twoToneJpeg(stored), stored}}, orientation)) > 0);
+        file.close();
+        const auto preview = Imaging::rawPreview(file.fileName(), {64, 64});
+        QCOMPARE(preview.size(), stored);
+        const auto above = preview.pixelColor(16, 4), below = preview.pixelColor(16, stored.height() - 4);
+        QCOMPARE(above.red() > 200 && above.blue() < 60, redAbove);
+        QCOMPARE(below.red() > 200 && below.blue() < 60, !redAbove);
+    }
+
+    void rawJpegTurnsOnce()
+    {
+        // Only the photo's directory and the JPEG's own EXIF say that the camera was held upright.
+        auto jpeg = twoToneJpeg({48, 48});
+        jpeg.insert(2, QByteArray::fromHex("ffe1002245786966000049492a0008000000"
+                                           "0100120103000100000006000000" "00000000"));
+        QTemporaryDir dir;
+        QFile file(dir.filePath("upright.dng"));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QVERIFY(file.write(dngWith({{jpeg, {48, 48}}}, 6)) > 0);
+        file.close();
+        const auto restore = keepProcessorSetting();
+        for (const bool processor : {false, true}) {
+            processor ? qputenv("SHOTVIEW_PROCESSOR", "1") : qunsetenv("SHOTVIEW_PROCESSOR");
+            const auto fit = Imaging::load(file.fileName(), {24, 24}, nullptr);
+            QCOMPARE(fit.size(), QSize(24, 24));
+            const auto right = fit.pixelColor(20, 12), left = fit.pixelColor(3, 12);
+            QVERIFY(right.red() > 200 && right.blue() < 60); // The stored top is on the right.
+            QVERIFY(left.blue() > 200 && left.red() < 60);
+        }
     }
 
     void invalidRawOnWorker()

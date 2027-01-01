@@ -60,6 +60,12 @@ MenuBar {
         }
     }
 
+    component LessonAction: Action {
+        required property int lesson
+        enabled: bar.available && bar.viewer.tourReady
+        onTriggered: bar.viewer.startLesson(lesson)
+    }
+
     // The system owns the menus. Reserve no space in the overlay.
     height: 0
 
@@ -150,6 +156,13 @@ MenuBar {
     }
     Menu {
         title: qsTr("Edit")
+        Action {
+            text: qsTr("Undo Move to Trash")
+            shortcut: StandardKey.Undo
+            enabled: bar.available && bar.session.canUndoTrash
+            onTriggered: bar.session.undoTrash()
+        }
+        MenuSeparator {}
         Action {
             text: qsTr("Copy Photo")
             shortcut: StandardKey.Copy
@@ -340,6 +353,34 @@ MenuBar {
             shortcut: "?"
             enabled: bar.available
             onTriggered: bar.viewer.showShortcuts()
+        }
+        Menu {
+            title: qsTr("See How")
+            enabled: bar.available && bar.viewer.tourReady
+            LessonAction {
+                lesson: 1
+                text: qsTr("Drag a Photo In")
+            }
+            LessonAction {
+                lesson: 2
+                text: qsTr("Right-Click in Finder")
+            }
+            LessonAction {
+                lesson: 3
+                text: qsTr("Open from the Menu")
+            }
+            LessonAction {
+                lesson: 4
+                text: qsTr("Use the Arrows")
+            }
+            LessonAction {
+                lesson: 5
+                text: qsTr("Double-Click to Zoom")
+            }
+            LessonAction {
+                lesson: 6
+                text: qsTr("Make It Default")
+            }
         }
         Action {
             text: qsTr("About ShotView")

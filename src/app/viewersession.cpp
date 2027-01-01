@@ -74,13 +74,18 @@ DecodedPhoto decodePreview(const Photo &photo, const QColorSpace &target)
     return result;
 }
 
-DecodedPhoto decode(const Photo &photo, QSize bounds, const QColorSpace &target)
+DecodedPhoto decode(const Photo &photo, QSize bounds, const QColorSpace &target, bool hdr)
 {
     DecodedPhoto result;
-    result.image = Imaging::load(photo.path, bounds, nullptr, &result.original);
-    if (!result.image.isNull()) {
-        result.digest = fileDigest(photo.path);
-    }
+    // The digest reads the whole file, so it does that while the photo loads. Waiting for it runs a
+    // job that no thread has taken yet on this one, so a busy pool can't block it for good. A photo
+    // that fails to load doesn't wait for its digest.
+    auto digest = QtConcurrent::run(fileDigest, photo.path);
+    result.image = Imaging::load(photo.path, bounds, nullptr, &result.original, hdr);
+    if (!result.image.isNull())
+        result.digest = digest.result();
+    else
+        digest.cancel();
     if (!photo.version.isEmpty() && !photo.unchanged()) {
         result = {};
         result.changed = true;
@@ -113,6 +118,7 @@ ViewerSession::ViewerSession()
     m_dim = qBound(0, m_settings.value("dim", 86).toInt(), 100);
     m_hideControlsAfter = validIdleSeconds(m_settings.value("hideControlsAfter", 2).toInt());
     m_filmstripOnOpen = m_settings.value("filmstripOnOpen", true).toBool();
+    m_photoOpened = m_settings.value("photoOpened", false).toBool();
     connect(&m_timer, &QTimer::timeout, this, &ViewerSession::advance);
     connect(&m_animation, &Imaging::Animation::frameReady, this, &ViewerSession::showFrame);
 }
@@ -227,7 +233,8 @@ void ViewerSession::askForFolder()
 
 void ViewerSession::openFolder(const QUrl &url)
 {
-    claimFolderAccess(url.toLocalFile(), true);
+    // The macOS folder window adds a slash at the end. Without this, the permission wouldn't match m_folder.
+    claimFolderAccess(QDir::cleanPath(url.toLocalFile()), true);
     if (!url.isLocalFile() || !QFileInfo(url.toLocalFile()).isDir())
         return fail(tr("Couldn’t open that folder"));
     m_timer.stop();
@@ -278,6 +285,7 @@ void ViewerSession::scan(bool restoring)
     if (m_folder.isEmpty())
         return;
     m_folderPending = sandboxed() && count() < 2;
+    ++m_scansRunning;
     emit stateChanged();
     struct Scan {
         bool allowed;
@@ -291,13 +299,16 @@ void ViewerSession::scan(bool restoring)
         timer.start();
         const bool allowed = claimFolderAccess(folder);
         // macOS doesn't report its question, but only a person takes this long to answer.
-        const bool asked = sandboxed() && timer.elapsed() > 500;
+        const bool asked = timer.elapsed() > 500;
         return Scan{allowed, asked, allowed ? scanFolder(folder, sort, group, stars, favorites) : QList<Photo>()};
     }).then(this, [this, request, restoring](Scan result) {
+            --m_scansRunning;
             m_folderAsked |= result.asked;
-            if (request != m_scan)
+            if (request != m_scan) {
+                emit stateChanged();
                 return;
-            const bool reveal = result.allowed && (m_folderDenied || result.asked);
+            }
+            const bool reveal = sandboxed() && result.allowed && (m_folderDenied || result.asked);
             m_folderPending = false;
             m_folderDenied = !result.allowed && !restoring;
             const auto announce = qScopeGuard([this, reveal] {
@@ -404,6 +415,25 @@ void ViewerSession::setDisplayProfile(const QColorSpace &target)
         QMutexLocker lock(&m_frame->mutex);
         m_frame->target = target;
     }
+    displayChanged();
+}
+
+void ViewerSession::setDisplayHdr(bool hdr)
+{
+    if (hdr == m_hdr)
+        return;
+    m_hdr = hdr;
+    displayChanged();
+}
+
+bool ViewerSession::showsHdr() const
+{
+    QMutexLocker lock(&m_frame->mutex);
+    return Imaging::isHdr(m_frame->image);
+}
+
+void ViewerSession::displayChanged()
+{
     ++m_profile;
     m_cache.clear();
     if (count()) {
@@ -417,6 +447,7 @@ void ViewerSession::showFrame(const QImage &image)
     {
         QMutexLocker lock(&m_frame->mutex);
         m_frame->image = image;
+        m_frame->path = path();
     }
     m_source = image.isNull() ? QString() : QString("image://photos/current/%1").arg(++m_sequence);
     emit frameChanged();
@@ -441,6 +472,9 @@ void ViewerSession::load(bool full)
         m_full = false;
         m_zoomed = false;
         showFrame({});
+        // Before pathChanged, so the Dock never shows between the tour and the photo.
+        if (!path().isEmpty())
+            setTouring(false);
         emit pathChanged();
     }
     emit stateChanged();
@@ -478,7 +512,7 @@ void ViewerSession::load(bool full)
 
 void ViewerSession::startDecode(const Photo &photo, bool full)
 {
-    (void)QtConcurrent::run(&m_pool, decode, photo, full ? QSize() : previewSize(), m_frame->target)
+    (void)QtConcurrent::run(&m_pool, decode, photo, full ? QSize() : previewSize(), m_frame->target, m_hdr)
         .then(this, [this, revision = m_revision, full, key = photo.key()](const DecodedPhoto &result) {
             if (revision != m_revision)
                 return;
@@ -523,15 +557,24 @@ void ViewerSession::display(const DecodedPhoto &result, bool full)
     m_busy = false;
     if (!result.image.isNull()) {
         m_size = result.original;
-        m_full = full || m_size == result.image.size();
+        // The JPEG inside a RAW can be full size too, and zooming still develops the RAW.
+        m_full = full || (!Imaging::isRaw(path()) && m_size == result.image.size());
         m_digest = result.digest;
         showFrame(result.image);
         m_animation.start(path());
+        if (!m_photoOpened) {
+            m_photoOpened = true;
+            m_settings.setValue("photoOpened", true);
+            emit preferencesChanged();
+        }
         if (m_zoomed && !m_full)
             return zoomed(true);
     } else {
-        // Without a digest, the frame on screen may belong to a replaced file.
-        if (!full || m_digest.isEmpty())
+        // Without a digest, the frame on screen may belong to a replaced file. Zoomed this early,
+        // the photo hasn't had its fit view yet, so load that: a JPEG inside a RAW may still show.
+        if (full && m_digest.isEmpty())
+            load();
+        else if (!full)
             showFrame({});
         return fail(tr("Couldn’t open this photo"), tr("Try again"), [this] { retry(); });
     }
@@ -582,11 +625,11 @@ void ViewerSession::preloadNext()
         if (m_cache.contains(key) || m_preloading.contains(key))
             continue;
         m_preloading.insert(key);
-        (void)QtConcurrent::run([item, bounds = previewSize(), target = m_frame->target] {
+        (void)QtConcurrent::run([item, bounds = previewSize(), target = m_frame->target, hdr = m_hdr] {
             if (Imaging::isRaw(item.path))
                 return decodePreview(item, target);
             const auto size = bounds.boundedTo({2048, 2048});
-            auto result = decode(item, size, target);
+            auto result = decode(item, size, target, hdr);
             result.preview = size != bounds && result.image.size() != result.original;
             return result;
         }).then(this, [this, profile = m_profile, row, key](const DecodedPhoto &photo) {
@@ -738,18 +781,34 @@ void ViewerSession::copyPhoto()
     }
     if (image.isNull())
         return;
-    if (rotation())
-        image = image.transformed(QTransform().rotate(rotation()));
-    auto *mime = new QMimeData;
-    mime->setImageData(image);
-    mime->setUrls({QUrl::fromLocalFile(path())});
-    QGuiApplication::clipboard()->setMimeData(mime);
+    const auto file = QUrl::fromLocalFile(path());
+    const auto put = [file, turn = QTransform().rotate(rotation())](const QImage &photo) {
+        auto *mime = new QMimeData;
+        mime->setImageData(turn.isIdentity() ? photo : photo.transformed(turn));
+        mime->setUrls({file});
+        QGuiApplication::clipboard()->setMimeData(mime);
+    };
+    const auto request = ++m_copy;
+    put(image);
+    emit copied();
+    // A moving photo can show full-size frames although its first one was scaled down.
+    if ((m_full || (!Imaging::isRaw(path()) && image.size() == m_size)) && !Imaging::isHdr(image))
+        return;
+    // The screen has a smaller or brighter version, or the JPEG inside a RAW. All of the photo takes its place, unless something else was copied since.
+    (void)QtConcurrent::run(decode, m_photos.at(m_index), QSize(), m_frame->target, false)
+        .then(this, [this, request, file, put](const DecodedPhoto &full) {
+            const auto *copied = QGuiApplication::clipboard()->mimeData();
+            if (request == m_copy && !full.image.isNull() && copied && copied->urls().value(0) == file)
+                put(full.image);
+        });
 }
 
 void ViewerSession::copyPath()
 {
-    if (!path().isEmpty())
-        QGuiApplication::clipboard()->setText(path());
+    if (path().isEmpty())
+        return;
+    QGuiApplication::clipboard()->setText(path());
+    emit copied();
 }
 
 void ViewerSession::revealInFileManager()
@@ -777,8 +836,8 @@ void ViewerSession::trash()
     const bool exists = QFileInfo::exists(current);
     if (exists && !verifyCurrent())
         return fail(tr("Photo changed, so it wasn’t deleted"), tr("Reload"), [this] { retry(); });
-    QString message;
-    if (!moveToTrash(current, &message)) {
+    QString message, inTrash;
+    if (!moveToTrash(current, &message, &inTrash)) {
         if (!exists)
             return fail(message);
         if (m_folderDenied)
@@ -786,6 +845,8 @@ void ViewerSession::trash()
         return fail(message, tr("Try again"), [this] { trash(); });
     }
     m_timer.stop();
+    if (!inTrash.isEmpty())
+        m_trashed.append({m_photos.at(m_index), Photo(inTrash), m_index, rotation(), favorite()});
     m_angles.remove(m_photos.at(m_index).key());
     const bool starFailed = favorite() && !m_stars.setFavorite(current, false);
     auto items = m_photos;
@@ -797,7 +858,56 @@ void ViewerSession::trash()
     resetAlbum(std::move(items), next);
     ++m_scan;
     if (starFailed)
-        fail(tr("Moved to Trash, but still in favorites"));
+        return fail(tr("Moved to Trash, but still in favorites"));
+    if (!canUndoTrash())
+        return;
+    if (count())
+        emit trashed();
+    else // There is no filmstrip to say it.
+        fail(tr("Moved to Trash"), tr("Undo"), [this] { undoTrash(); });
+}
+
+void ViewerSession::undoTrash()
+{
+    if (m_trashed.isEmpty())
+        return;
+    const auto last = m_trashed.constLast();
+    const auto file = last.original.path;
+    if (QFileInfo::exists(file))
+        return fail(tr("Another file has taken this photo’s place"));
+    if (!last.inTrash.unchanged()) {
+        m_trashed.removeLast();
+        return fail(tr("That photo is no longer in the Trash"));
+    }
+    if (!restoreFromTrash(last.inTrash.path, file))
+        return fail(tr("Couldn’t put the photo back"), tr("Try again"), [this] { undoTrash(); });
+    m_trashed.removeLast();
+    clearError();
+    Photo photo(file);
+    photo.alternate = last.original.alternate;
+    if (last.angle)
+        m_angles.insert(photo.key(), last.angle);
+    const bool starFailed = last.favorite && !m_stars.setFavorite(file, true);
+    if (QFileInfo(file).absolutePath() != m_folder || (m_onlyStars && !last.favorite)) {
+        openPath(file);
+    } else {
+        // Its RAW, JPEG or HEIC may stand in its place.
+        auto items = m_photos;
+        const auto pair = std::ranges::find_if(items, [&](const Photo &item) {
+            return !photo.alternate.isEmpty() && item.path == photo.alternate;
+        });
+        int row = qMin(last.row, int(items.size()));
+        if (pair == items.end()) {
+            items.insert(row, photo);
+        } else {
+            row = int(pair - items.begin());
+            *pair = photo;
+        }
+        resetAlbum(std::move(items), row);
+        scan(); // The folder may have changed since.
+    }
+    if (starFailed)
+        fail(tr("Couldn’t update favorites"));
 }
 
 void ViewerSession::togglePlay()
@@ -923,4 +1033,12 @@ void ViewerSession::setFilmstripOnOpen(bool filmstripOnOpen)
     m_filmstripOnOpen = filmstripOnOpen;
     m_settings.setValue("filmstripOnOpen", m_filmstripOnOpen);
     emit preferencesChanged();
+}
+
+void ViewerSession::setTouring(bool touring)
+{
+    if (m_touring == touring)
+        return;
+    m_touring = touring;
+    emit touringChanged();
 }

@@ -20,6 +20,7 @@ QImage calmPhoto(QImage photo);
 struct DisplayFrame {
     QMutex mutex;
     QImage image;
+    QString path;
     QColorSpace target = QSurfaceFormat::defaultFormat().colorSpace();
 };
 

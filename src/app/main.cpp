@@ -4,6 +4,8 @@
 #include "platform/singleinstance.h"
 #ifdef Q_OS_MACOS
 #include "platform/macos/defaultviewer.h"
+#include "platform/macos/finderguide.h"
+#include "platform/macos/hdr.h"
 #include "platform/macos/openin.h"
 #include "platform/macos/preferencesname.h"
 #endif
@@ -39,6 +41,7 @@ int main(int argc, char **argv)
 #ifdef Q_OS_MACOS
     PreferencesName preferencesName;
     app.installTranslator(&preferencesName);
+    allowHdr();
 #else
     // On macOS this would replace the bundle icon in the Dock.
     app.setWindowIcon(QIcon(":/qt/qml/ShotView/icons/mark.svg"));
@@ -75,6 +78,8 @@ int main(int argc, char **argv)
     properties.insert("defaultViewer", QVariant::fromValue(&defaultViewer));
     OpenIn openIn;
     properties.insert("openIn", QVariant::fromValue(&openIn));
+    FinderGuide finderGuide;
+    properties.insert("finderGuide", QVariant::fromValue(&finderGuide));
 #endif
     QQmlApplicationEngine engine;
     engine.addImageProvider("photos", session.imageProvider());
@@ -107,7 +112,23 @@ int main(int argc, char **argv)
                      });
     if (path.isEmpty())
         session.restoreLastFolder();
+    const auto followDock = [&] {
+        desktop.setDockHidden(session.touring() || !session.path().isEmpty());
+    };
+    QObject::connect(&session, &ViewerSession::pathChanged, &desktop, followDock);
+    QObject::connect(&session, &ViewerSession::touringChanged, &desktop, followDock);
+    // A photo given at launch opens in ready(), so say so now and the Dock never shows first.
+    desktop.setDockHidden(QFileInfo(path).isFile());
     desktop.show();
+#ifdef Q_OS_MACOS
+    if (showsHdr(window->screen())) {
+        // shortcut: a window opened on an SDR display stays SDR on every display until ShotView restarts.
+        prepareHdr(*window, [&session] { return session.showsHdr(); });
+        const auto updateHdr = [&session](QScreen *screen) { session.setDisplayHdr(showsHdr(screen)); };
+        QObject::connect(window, &QWindow::screenChanged, &session, updateHdr);
+        updateHdr(window->screen());
+    }
+#endif
 #ifdef Q_OS_WIN
     const auto updateProfile = [&session](QScreen *screen) {
         if (screen)
@@ -118,5 +139,6 @@ int main(int argc, char **argv)
 #endif
     session.setActive(app.applicationState() == Qt::ApplicationActive);
     instance.ready();
+    followDock(); // a file that couldn't open leaves the start screen
     return app.exec();
 }

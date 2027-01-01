@@ -5,6 +5,7 @@
 #include "platform/desktop.h"
 #include "platform/singleinstance.h"
 #include "platform/trash.h"
+#include "viewerfixture.h"
 
 #include <QFileInfo>
 #include <QFileOpenEvent>
@@ -80,10 +81,15 @@ private slots:
 #ifdef Q_OS_MACOS
         if (QGuiApplication::platformName() == "cocoa") {
             QTRY_VERIFY(NSApp.isActive);
+            QCOMPARE(NSApp.presentationOptions, original); // the start screen leaves the Dock alone
+            desktop.setDockHidden(true);
             QTRY_VERIFY(NSApp.currentSystemPresentationOptions & NSApplicationPresentationAutoHideDock);
-            QVERIFY(!(NSApp.presentationOptions & NSApplicationPresentationHideDock));
             QVERIFY(NSApp.currentSystemPresentationOptions & NSApplicationPresentationAutoHideMenuBar);
-            QVERIFY(!(NSApp.presentationOptions & NSApplicationPresentationHideMenuBar));
+            QVERIFY(!(NSApp.presentationOptions
+                      & (NSApplicationPresentationHideDock | NSApplicationPresentationHideMenuBar)));
+            desktop.setDockHidden(false); // the last photo went to the Trash
+            QCOMPARE(NSApp.presentationOptions, original);
+            desktop.setDockHidden(true); // closing the window restores it as well
         }
 #endif
         window.close();
@@ -134,6 +140,100 @@ private slots:
             QTRY_COMPARE(window.geometry(), screen->geometry());
         }
         QCursor::setPos(home);
+    }
+
+    void finderFreeArea()
+    {
+#ifdef Q_OS_MACOS
+        const QRect viewer(0, 0, 1440, 900);
+        const QMargins reserved(0, 32, 0, 90);
+        const auto area = [&](QList<QRect> windows) {
+            return FinderGuide::freeArea(viewer, reserved, windows);
+        };
+        QCOMPARE(area({}), QRect(24, 56, 1392, 730)); // everything but 24 at each side
+        QCOMPARE(area({{270, 100, 900, 440}}), QRect(24, 564, 1392, 222)); // below
+        QCOMPARE(area({{460, 340, 900, 440}}), QRect(24, 56, 1392, 260));  // moved down: above
+        QCOMPARE(area({{520, 50, 880, 730}}), QRect(24, 56, 472, 730));    // beside
+        QVERIFY(area({{20, 40, 1400, 760}}).isEmpty());                    // no room
+        QCOMPARE(area({{2000, 100, 900, 440}}), area({}));                 // another display
+        QCOMPARE(area({{270, 100, 900, 440}, {270, 100, 900, 440}}),
+                 QRect(24, 564, 1392, 222)); // listed twice
+        // A viewer on a second display answers in its own coordinates.
+        QCOMPARE(FinderGuide::freeArea(viewer.translated(1440, 0), reserved, {{1710, 100, 900, 440}}),
+                 QRect(24, 564, 1392, 222));
+#else
+        QSKIP("macOS only");
+#endif
+    }
+
+    void finderGuide()
+    {
+#ifdef Q_OS_MACOS
+        FakeFinderGuide guide;
+        guide.setViewer({0, 0, 1440, 900});
+        guide.finderInFront(true);
+        QVERIFY(!guide.guiding()); // not on the start screen
+        guide.setWatching(true);
+        QVERIFY(guide.guiding()); // Finder was already in front
+        guide.windows = {{270, 100, 900, 440}};
+        QTRY_COMPARE(guide.area(), QRect(24, 564, 1392, 222));
+        guide.windows = {{460, 340, 900, 440}};
+        QTRY_COMPARE(guide.area(), QRect(24, 56, 1392, 260)); // follows the window
+        guide.finderInFront(false);
+        QVERIFY(guide.guiding()); // a click that ends it is not a click on the start screen
+        QTRY_VERIFY(!guide.guiding());
+        guide.finderInFront(true);
+        guide.setWatching(false);
+        QVERIFY(!guide.guiding());
+        const int asked = guide.asked; // how often finderWindows() was called
+        QTest::qWait(500);
+        QCOMPARE(guide.asked, asked); // no polling
+#else
+        QSKIP("macOS only");
+#endif
+    }
+
+    void finderGuideRoom()
+    {
+#ifdef Q_OS_MACOS
+        FakeFinderGuide guide;
+        guide.setViewer({1440, 0, 1440, 900});
+        guide.setWatching(true);
+        QTRY_COMPARE(guide.room(), QRect(0, 32, 1440, 778)); // in the viewer's coordinates
+        // While ShotView hides the Dock, macOS doesn't say where it is.
+        guide.hidden = true;
+        guide.margins = {};
+        guide.readReserved();
+        QTest::qWait(50);
+        QCOMPARE(guide.room(), QRect(0, 32, 1440, 778));
+        guide.finderInFront(true);
+        QCOMPARE(guide.area(), QRect(24, 56, 1392, 730)); // the words beside Finder too
+        guide.finderInFront(false);
+        // The Dock comes back right after the start screen, in the same turn.
+        guide.setWatching(false);
+        guide.setWatching(true);
+        guide.hidden = false;
+        guide.margins = {80, 32, 0, 0};
+        QTRY_COMPARE(guide.room(), QRect(80, 32, 1360, 868));
+        guide.margins = {0, 24, 0, 4};
+        guide.setViewer({0, 0, 1440, 900});
+        QTRY_COMPARE(guide.room(), QRect(0, 24, 1440, 872));
+        // A Dock that comes back only with ShotView in front is read then.
+        guide.hidden = true;
+        guide.margins = {0, 24, 0, 90};
+        guide.readReserved();
+        QTest::qWait(50);
+        guide.hidden = false;
+        emit qGuiApp->applicationStateChanged(Qt::ApplicationActive);
+        QTRY_COMPARE(guide.room(), QRect(0, 24, 1440, 786));
+        // On no screen, the last margins stay.
+        guide.offScreen = true;
+        guide.readReserved();
+        QTest::qWait(50);
+        QCOMPARE(guide.room(), QRect(0, 24, 1440, 786));
+#else
+        QSKIP("macOS only");
+#endif
     }
 
     void rejectNonFiles()

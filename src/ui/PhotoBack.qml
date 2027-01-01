@@ -11,10 +11,15 @@ Item {
     required property real slot
     required property int slots
     property bool framed: true
+    // Laid over the photo, so that it stays behind the words.
+    property color shade: "#73090a0d"
+
+    readonly property bool ready: image.status === Image.Ready
 
     clip: true
 
     Image {
+        id: image
         x: -(back.slot + (back.slots - 1) / 2) * back.stride
         width: back.slots * back.stride
         // Only the photo's middle shows, as on the button. All of it in so low a row would make stripes.
@@ -27,7 +32,7 @@ Item {
     }
     Rectangle {
         anchors.fill: parent
-        color: "#73090a0d"
+        color: back.shade
         border.color: "#26ffffff"
         border.width: back.framed ? 1 : 0
     }

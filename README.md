@@ -46,7 +46,7 @@ cmake --preset release \
 
 Run `make install`. It closes ShotView if it is open, and checks the new bundle before replacing an existing copy. It then moves ShotView’s settings, favorites, recent folders and thumbnails to the Trash, where you can recover them, and clears the folder access you gave ShotView, so macOS asks again. Formats you made ShotView the default for go back to Preview; macOS may ask you to confirm each one. Your photos stay as they are. Finder lists ShotView under **Open With**.
 
-ShotView never asks to become your default viewer on the first visit. Later, once a photo has been open for two seconds, the filmstrip parts around a **SET AS DEFAULT** button for that photo’s format. Click the format’s name to choose another. It asks once per visit. If you accept, macOS 26.4 and newer ask you to confirm. After × (**Not Now**), or 12 seconds without an answer, the filmstrip closes. ShotView may ask about that format once more, on another day.
+Once a photo has been open for two seconds, the filmstrip parts around the question **ALWAYS OPEN JPEG IN SHOTVIEW?**, with that photo’s format. It asks once per visit. If you click **YES**, macOS 26.4 and newer ask you to confirm. After × (**Not Now**), or 12 seconds without an answer, the filmstrip closes. ShotView may ask about that format once more, on another day.
 
 To change a default later, open **ShotView → Preferences…** (⌘,). Point at **DEFAULT FOR** and click a format. Filled formats already open in ShotView, and clicking one gives it back to Preview. macOS may ask you to confirm. macOS often picks ShotView for RAW by itself, because ShotView names each camera’s format. ShotView only requests the selected format, and skips formats it already opens by default. For a one-off open, use **Open With → ShotView** in Finder.
 
@@ -81,9 +81,9 @@ The first run downloads about 380 MB into `build/appstore-sdk`: the official Qt 
 | `TEAM_ID` | Apple Developer team ID |
 | `PROVISIONING_PROFILE` | Path to the Mac App Store provisioning profile |
 
-ShotView always opens as a borderless overlay on the display under the pointer. Opening another photo from outside the app moves it there; browsing inside it never does. Press **F** to switch between fitting the photo between the controls and fitting it to the whole screen. Open the app without a photo and a landscape says **OPEN A PHOTO**. Click it, or drop a photo.
+ShotView always opens as a borderless overlay on the display under the pointer. Opening another photo from outside the app moves it there; browsing inside it never does. Press **F** to switch between fitting the photo between the controls and fitting it to the whole screen. Open the app without a photo and a landscape says **OPEN A PHOTO**. Click it, or drop a photo. On macOS, **SEE HOW** starts six short lessons until you have opened a first photo. **Help → See How** always lists them. On macOS, open Finder and the landscape fills the screen and shows where to drag your photo, beside Finder’s windows. You can also right-click a photo in Finder and choose **Open With → ShotView**.
 
-Move the pointer to the top edge to reveal ShotView’s native menus. Move it to the Dock’s edge to reveal the Dock. Both stay hidden otherwise while ShotView is active. **File → Recent Folders** keeps the last eight local folders in ShotView’s settings. Choose **Clear Menu** there to erase the list.
+Move the pointer to the top edge to reveal ShotView’s native menus. Move it to the Dock’s edge to reveal the Dock. The Dock and menu bar hide while a photo is open or the tour runs, and come back when neither is. They hide only while ShotView is active. **File → Recent Folders** keeps the last eight local folders in ShotView’s settings. Choose **Clear Menu** there to erase the list.
 
 ShotView supports macOS 14.4 and later on Apple silicon. Local builds use Homebrew’s libraries, which only run on the macOS version they were installed for. `make appstore` uses libraries that run on macOS 14.4.
 
@@ -120,6 +120,7 @@ To add a development build to the current user's Open With menu, run `.\src\plat
 | Show in Finder | ⇧⌘R |
 | Copy photo or file path | ⌘C or ⌥⌘C (Mac) |
 | Move to Trash or Recycle Bin | Delete, Backspace, or ⌘⌫ (Mac). The filmstrip asks first: Return or **YES** moves the photo, Esc keeps it |
+| Take a photo back from the Trash | **UNDO** in the filmstrip, or ⌘Z (Mac), until ShotView closes |
 | Minimize | ⌘M (Mac) |
 | Shortcuts | ?, or **SHORTCUTS** in Preferences |
 | Close | Esc, × in the top-right corner, or click the exposed backdrop |
@@ -136,15 +137,19 @@ At fit, controls fade after two idle seconds, even with the pointer resting on a
 
 When you open a photo, ShotView prepares up to two photos on either side. As you browse, it looks up to five photos ahead in your current direction and two behind. It prepares fewer photos when memory is limited.
 
-For RAW files such as Canon CR3, ShotView shows the camera’s embedded preview while it develops the RAW image in the background. When you hold an arrow key, ShotView prioritizes previews and waits for a brief pause before developing the selected photo. Zooming requests detail immediately. Color and framing may shift slightly when the developed image appears. Files without a usable preview open directly through the RAW decoder.
+ShotView shows the JPEG inside a RAW file, such as a Canon CR3, if it covers the screen: same shape, long side at least 90% of what’s needed. Otherwise it develops the RAW, as it always does to zoom past fit or copy. A held arrow key still shows previews until you pause. Colors and framing may shift slightly after developing.
 
-For large Bayer RAW photos, ShotView can develop at half width and height when that still covers the fit view. Zooming past fit requests the original resolution. The current image stays visible while the extra detail loads.
+On macOS, Core Image develops on the graphics chip. LibRaw, on the processor, takes unsupported cameras, GoPro GPR, files that look incomplete or have a data length it doesn’t know, and Macs without a working graphics chip. Windows uses LibRaw. Both use the camera’s white balance, else daylight.
+
+LibRaw can develop large Bayer RAW photos at half size if that covers the fit view. Zooming loads full resolution while the current image stays.
 
 For GoPro GPR stills, ShotView generates a preview at one quarter of the sensor width and height, then develops the full image in memory with the camera’s white balance. This works with single-tile VC-5 files up to 64 MiB and 64 megapixels. Samples from HERO5 through HERO11 Black and Fusion have been tested on macOS.
 
-Camera support depends on LibRaw and the camera's compression mode. The viewer recognizes 3FR, ARW, CR2, CR3, CRW, DCR, DNG, ERF, FFF, GPR, IIQ, KDC, MDC, MOS, MRW, NEF, NRW, ORF, ORI, PEF, RAF, RAW, RW2, RWL, SR2, SRF, SRW, STI and X3F. ARRI ARI is unsupported.
+Camera support depends on LibRaw, on Core Image on macOS, and on the camera's compression mode. The viewer recognizes 3FR, ARW, CR2, CR3, CRW, DCR, DNG, ERF, FFF, GPR, IIQ, KDC, MDC, MOS, MRW, NEF, NRW, ORF, ORI, PEF, RAF, RAW, RW2, RWL, SR2, SRF, SRW, STI and X3F. ARRI ARI is unsupported.
 
 The viewer also accepts HIF alongside HEIC and HEIF. On macOS, Image I/O adds JPEG 2000 (JP2), JPEG XL, OpenEXR and Radiance HDR. These are single-image previews rendered for SDR displays. ShotView does not expose individual layers or HDR display controls.
+
+On macOS 15 or later, JPEG and HEIC photos with extra HDR brightness, such as those from recent phones, show it when the display supports HDR. Text, the filmstrip and other photos keep their normal colors. On other displays, and on Windows, these photos show their normal version.
 
 Viewing leaves files unchanged. Rotation stays in memory until you explicitly save. ShotView updates JPEG orientation without recompressing the photo. It declines unsupported metadata layouts, symlinks, files over 256 MiB and non-JPEG saves. Check the exact target before confirming deletion, especially for grouped photos. Favorites are stored by absolute path in a local SQLite database. Thumbnails persist separately in the application cache.
 

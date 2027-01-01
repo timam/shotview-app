@@ -260,8 +260,11 @@ QQuickImageResponse *ThumbnailProvider::requestImageResponse(const QString &id, 
     QMutexLocker lock(&current->mutex);
     if (id.startsWith("calm/")) {
         const QUrl url(QUrl::fromPercentEncoding(id.sliced(5).toUtf8()));
-        auto *response = new ThumbnailResponse([photo = current->image, url, wanted, target = current->target] {
-            return calmCopy(photo, url, wanted, target);
+        auto *response = new ThumbnailResponse([photo = current->image, path = current->path, url, wanted,
+                                                target = current->target] {
+            // Light above white would flatten, so calm the photo's normal version.
+            return calmCopy(Imaging::isHdr(photo) ? Imaging::load(path, photo.size(), nullptr) : photo,
+                            url, wanted, target);
         });
         pool.start(response, 1);
         return response;

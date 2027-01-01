@@ -11,12 +11,15 @@ ApplicationWindow {
     required property var session
     property var defaultViewer: null
     property var openIn: null
+    property var finderGuide: null
     readonly property string offerStep: photo.visible && !session.playing ? defaultViewer?.offer ?? "" : ""
     readonly property bool nativeMenus: Qt.platform.os === "osx"
     // Play, share, star, × and the step arrows are drawn to one 20-unit box, so one size matches all.
     readonly property int cornerGlyph: 18
     readonly property string currentPath: session.path
-    readonly property bool hasPhoto: currentPath !== ""
+    // Help opened a lesson. The open photo, its controls and its keys wait behind it.
+    property bool learning: false
+    readonly property bool hasPhoto: currentPath !== "" && !learning
     readonly property bool zoomed: view.scale > view.fitScale
     property bool fitToScreen: false
     readonly property bool covering: zoomed || view.immersive || view.repositioned
@@ -37,6 +40,11 @@ ApplicationWindow {
     property string trashTarget
     // The app that waits until an unsaved rotation is settled.
     property string openTarget
+    // A copy just worked, and the filmstrip says so.
+    readonly property bool copied: copiedTimer.running
+    // A photo just went to the Trash, and the filmstrip offers it back.
+    property bool justTrashed: false
+    readonly property bool tourReady: !!finderGuide && !session.busy
     readonly property bool asking: trashTarget !== "" || openTarget !== ""
     property MacMenuBar nativeMenu
     readonly property bool stripOnOpen: session.filmstripOnOpen
@@ -49,6 +57,8 @@ ApplicationWindow {
     }
 
     function switchGrid() {
+        if (learning)
+            return;
         pause();
         if (asking)
             answerTrash(false);
@@ -80,6 +90,16 @@ ApplicationWindow {
         showSettings();
     }
 
+    function startLesson(lesson: int) {
+        if (!tourReady)
+            return;
+        pause();
+        learning = true;
+        emptyViewer.go(lesson);
+        learning = emptyViewer.lesson > 0;
+        stage.forceActiveFocus();
+    }
+
     function showAbout() {
         pause();
         about.open();
@@ -101,6 +121,7 @@ ApplicationWindow {
             return;
         }
         defaultViewer?.closeOffer();
+        justTrashed = false;
         trashTarget = currentPath;
     }
 
@@ -197,6 +218,8 @@ ApplicationWindow {
             options.close();
         if (asking)
             answerTrash(false);
+        copiedNote.clear();
+        justTrashed = false;
     }
     onZoomedChanged: {
         session.zoomed(zoomed);
@@ -217,6 +240,13 @@ ApplicationWindow {
             view.fit();
             stage.forceActiveFocus();
         }
+        function onTrashed() {
+            window.defaultViewer?.closeOffer();
+            window.justTrashed = true;
+        }
+        function onCopied() {
+            copiedTimer.restart();
+        }
         function onFolderRevealed() {
             if (film.visible) {
                 reveal.restart();
@@ -225,11 +255,30 @@ ApplicationWindow {
         }
     }
 
+    Timer {
+        id: copiedTimer
+        interval: 1500
+    }
+
     Binding {
         target: window.openIn
         property: "photo"
         value: window.currentPath
         when: !!window.openIn
+    }
+
+    Binding {
+        target: window.finderGuide
+        property: "watching"
+        value: emptyViewer.visible && !window.learning && !window.modalOpen
+        when: !!window.finderGuide
+    }
+
+    Binding {
+        target: window.finderGuide
+        property: "viewer"
+        value: Qt.rect(window.x, window.y, window.width, window.height)
+        when: !!window.finderGuide
     }
 
     Connections {
@@ -257,6 +306,7 @@ ApplicationWindow {
 
     Dialogs.FileDialog {
         id: files
+        objectName: "openPhotoDialog"
         title: qsTr("Open photo")
         onAccepted: {
             window.session.openUrl(selectedFile);
@@ -407,6 +457,10 @@ ApplicationWindow {
                     window.session.clearError();
                 else if (window.infoShown)
                     window.info = false;
+                else if (emptyViewer.lesson)
+                    emptyViewer.endTour();
+                else if (window.justTrashed)
+                    window.justTrashed = false;
                 else if (window.offerStep === "ask" || window.offerStep === "done")
                     window.defaultViewer.closeOffer();
                 else if (window.session.playing)
@@ -433,7 +487,9 @@ ApplicationWindow {
             case Qt.Key_Right:
                 {
                     const direction = event.key === Qt.Key_Right ? 1 : -1;
-                    if (window.zoomed)
+                    if (emptyViewer.lesson)
+                        emptyViewer.go(emptyViewer.lesson + direction);
+                    else if (window.zoomed)
                         view.panBy(Qt.point(-40 * direction, 0));
                     else
                         window.session.step(direction);
@@ -647,6 +703,7 @@ ApplicationWindow {
             }
             PinchHandler {
                 id: pinch
+                enabled: !window.learning
                 target: null
                 onScaleChanged: delta => view.zoomBy(delta, centroid.position)
             }
@@ -677,6 +734,7 @@ ApplicationWindow {
                 property bool onPhoto: false
                 onPressedChanged: {
                     if (pressed) {
+                        emptyViewer.pressed();
                         stage.forceActiveFocus();
                         onPhoto = stage.overImage(point.position.x, point.position.y);
                     }
@@ -684,6 +742,10 @@ ApplicationWindow {
                 onTapped: (eventPoint, button) => {
                     if (window.asking)
                         return window.answerTrash(false);
+                    if (emptyViewer.leaveByClick()) {
+                        onPhoto = false; // Its second click doesn't zoom the photo that is back.
+                        return;
+                    }
                     if (!onPhoto && !stage.overImage(eventPoint.position.x, eventPoint.position.y))
                         window.session.closeViewer();
                     else if (!window.zoomed || point.device.type === PointerDevice.TouchScreen)
@@ -710,17 +772,26 @@ ApplicationWindow {
 
         EmptyViewer {
             id: emptyViewer
-            visible: !window.session.busy && !window.hasPhoto && !window.session.favoritesOnly
+            visible: !window.session.busy && !window.hasPhoto && (window.learning || !window.session.favoritesOnly)
             anchors.fill: parent
             menuInset: view.nativeMenuInset
+            row: dock.y + filmFrame.y + film.height / 2
             wordless: settings.visible
+            covered: window.modalOpen
             dropping: drop.containsDrag
+            session: window.session
+            guide: window.finderGuide
             animate: !window.session.reducedMotion
             onOpenRequested: window.openPhoto()
+            onLessonChanged: {
+                if (!lesson)
+                    window.learning = false;
+            }
+            onFocusLeft: stage.forceActiveFocus()
         }
 
         Column {
-            visible: !window.session.busy && (window.hasPhoto ? !window.grid && !window.session.imageSource && !window.session.error : window.session.favoritesOnly)
+            visible: !window.session.busy && !window.learning && (window.hasPhoto ? !window.grid && !window.session.imageSource && !window.session.error : window.session.favoritesOnly)
             anchors.centerIn: parent
             spacing: 18
             Caption {
@@ -960,8 +1031,8 @@ ApplicationWindow {
         // macOS has no viewer header, so favorite and close sit below where the menu bar appears.
         Bar {
             id: closeBar
-            // Preferences and the details have their own ×.
-            shown: window.nativeMenus && requested && !settings.visible && !window.infoShown
+            // Preferences and the details have their own ×. Beside Finder, a click only comes back.
+            shown: window.nativeMenus && requested && !settings.visible && !window.infoShown && !emptyViewer.guiding
             x: parent.width - width - window.edge + 9
             y: Math.max(view.nativeMenuInset, 28) + 6
             width: closeRow.width
@@ -1003,9 +1074,9 @@ ApplicationWindow {
             side: Viewport.Bottom
             // Stays while it asks about the default viewer, even when the pointer rests.
             // Preferences puts its own frames in the filmstrip's place.
-            shown: !window.grid && window.hasPhoto && !settings.visible && (requested || window.asking || (window.offerStep && !window.zoomed))
+            shown: !window.grid && window.hasPhoto && !settings.visible && (requested || window.asking || window.copied || window.justTrashed || (window.offerStep && !window.zoomed))
             // Places the filmstrip moves aside for a question.
-            property real parted: window.asking ? trashOffer.spread : window.offerStep === "ask" ? 2 : window.offerStep ? 1 : 0
+            property real parted: window.asking ? trashOffer.spread : window.copied ? 1 : window.justTrashed ? trashedNote.spread : window.offerStep === "ask" ? defaultOffer.spread : window.offerStep ? 1 : 0
             Behavior on parted {
                 enabled: !window.session.reducedMotion
                 NumberAnimation {
@@ -1234,7 +1305,7 @@ ApplicationWindow {
             FolderOffer {
                 id: folderOffer
                 objectName: "seeTheRest"
-                visible: !window.asking && (filmFrame.opening || (window.session.folderDenied && !window.session.folderPending))
+                visible: !window.asking && !window.copied && !window.justTrashed && (filmFrame.opening || (window.session.folderDenied && !window.session.folderPending))
                 enabled: !filmFrame.opening
                 x: filmFrame.opening ? filmFrame.leftEdge : dock.center - width / 2
                 width: filmFrame.opening ? filmFrame.rightEdge - filmFrame.leftEdge : implicitWidth
@@ -1260,8 +1331,8 @@ ApplicationWindow {
                 y: (film.visible ? filmFrame.y + film.height / 2 : dock.rowCenter) - height / 2
                 thumbnail: window.session.thumbnail
                 format: window.defaultViewer?.offerFormat ?? ""
-                formats: window.defaultViewer?.formats ?? []
-                step: window.offerStep
+                // A copy during the question borrows its place for a moment.
+                step: window.copied || window.justTrashed ? "" : window.offerStep
                 parted: dock.parted
                 stride: film.stride
                 onAccepted: format => {
@@ -1270,6 +1341,39 @@ ApplicationWindow {
                 }
                 onClosed: {
                     window.defaultViewer.closeOffer();
+                    stage.forceActiveFocus();
+                }
+            }
+
+            CopiedNote {
+                id: copiedNote
+                objectName: "copiedNote"
+                x: trashOffer.x + (trashOffer.width - width) / 2
+                y: defaultOffer.y
+                thumbnail: window.session.thumbnail
+                shown: window.copied
+                covered: window.asking || defaultOffer.visible
+                parted: dock.parted
+                stride: film.stride
+                onClosed: copiedTimer.stop()
+            }
+
+            TrashedNote {
+                id: trashedNote
+                objectName: "trashedNote"
+                x: trashOffer.x + (trashOffer.width - width) / 2
+                y: defaultOffer.y
+                thumbnail: window.session.thumbnail
+                shown: window.justTrashed && !window.copied && !window.asking
+                parted: dock.parted
+                stride: film.stride
+                onAccepted: {
+                    window.justTrashed = false;
+                    window.session.undoTrash();
+                    stage.forceActiveFocus();
+                }
+                onClosed: {
+                    window.justTrashed = false;
                     stage.forceActiveFocus();
                 }
             }
@@ -1308,7 +1412,7 @@ ApplicationWindow {
                 // Previous and next sit at the filmstrip's ends, or side by side when it is hidden or above.
                 x: dock.center - width / 2
                 y: dock.rowCenter - height / 2
-                spacing: film.visible && !dock.stacked ? 3 * film.stride + (film.width - 3 * film.stride) * filmFrame.spread + 2 * film.growth * film.stride + 16 : (defaultOffer.visible || trashOffer.visible || rotationOffer.visible) && !dock.stacked ? (trashOffer.visible ? trashOffer : rotationOffer.visible ? rotationOffer : defaultOffer).width + 16 : 4
+                spacing: film.visible && !dock.stacked ? 3 * film.stride + (film.width - 3 * film.stride) * filmFrame.spread + 2 * film.growth * film.stride + 16 : (defaultOffer.visible || copiedNote.visible || trashedNote.visible || trashOffer.visible || rotationOffer.visible) && !dock.stacked ? (trashOffer.visible ? trashOffer : rotationOffer.visible ? rotationOffer : defaultOffer).width + 16 : 4
                 StepButton {
                     direction: -1
                 }
@@ -1341,7 +1445,7 @@ ApplicationWindow {
             action: window.session.errorAction
             animate: !window.session.reducedMotion
             anchors.horizontalCenter: parent.horizontalCenter
-            y: Math.max(10, stage.height - view.dockHeight - 24 - height)
+            y: Math.max(10, (emptyViewer.lesson ? emptyViewer.stripTop : Math.min(stage.height - view.dockHeight, emptyViewer.visible ? emptyViewer.room.bottom : stage.height)) - 24 - height)
             onActed: window.session.resolveError()
             onDismissed: window.session.clearError()
 
@@ -1356,7 +1460,7 @@ ApplicationWindow {
         Timer {
             id: offerDelay
             interval: 2000
-            running: !!window.defaultViewer && photo.visible && photo.status === Image.Ready && !window.zoomed && !window.session.playing && !window.modalOpen && !window.session.error && !window.session.folderPending && !window.session.folderDenied && !window.session.folderAccessAsked
+            running: !!window.defaultViewer && photo.visible && photo.status === Image.Ready && !window.zoomed && !window.session.playing && !window.modalOpen && !window.session.error && !window.session.folderReading && !window.session.folderDenied && !window.session.folderAccessAsked
             onTriggered: window.defaultViewer.offerFor(window.currentPath)
         }
         DropArea {
@@ -1366,6 +1470,9 @@ ApplicationWindow {
             onEntered: drag => drag.accepted = drag.hasUrls
             onDropped: drop => {
                 if (drop.hasUrls) {
+                    // Finder is still in front, and the photo would open behind it.
+                    window.raise();
+                    window.requestActivate();
                     window.session.openUrl(drop.urls[0]);
                     drop.acceptProposedAction();
                 }

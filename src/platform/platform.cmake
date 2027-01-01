@@ -11,14 +11,16 @@ target_sources(shotviewcore PRIVATE
 if(APPLE)
     target_sources(shotviewcore PRIVATE
         src/platform/macos/presentation.mm
+        src/platform/macos/hdr.mm src/platform/macos/hdr.h
         src/platform/macos/reveal.mm
         src/platform/macos/share.mm
         src/platform/macos/folderaccess.mm
         src/platform/macos/defaultviewer.mm src/platform/macos/defaultviewer.h
         src/platform/macos/openin.mm src/platform/macos/openin.h
+        src/platform/macos/finderguide.mm src/platform/macos/finderguide.h
         src/platform/macos/preferencesname.h
     )
-    target_link_libraries(shotviewcore PRIVATE "-framework AppKit" "-framework UniformTypeIdentifiers")
+    target_link_libraries(shotviewcore PRIVATE "-framework AppKit" "-framework QuartzCore" "-framework UniformTypeIdentifiers")
     target_sources(ShotView PRIVATE assets/logo/ShotView.icns)
     set_source_files_properties(assets/logo/ShotView.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     set_target_properties(ShotView PROPERTIES

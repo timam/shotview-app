@@ -65,8 +65,14 @@ bool sandboxed()
 
 bool claimFolderAccess(const QString &folder, bool chosen)
 {
-    if (!sandboxed() || folder.isEmpty())
+    if (folder.isEmpty())
         return true;
+    if (!sandboxed()) {
+        // macOS asks about the folder here, where the caller can time it. A chosen folder may be on the GUI thread.
+        if (!chosen)
+            listable(folder);
+        return true;
+    }
     static QMutex mutex;
     // Access stays open until exit because decoders use these paths on worker threads.
     static QStringList opened;

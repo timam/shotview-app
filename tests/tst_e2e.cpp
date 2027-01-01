@@ -8,7 +8,9 @@
 
 #include <algorithm>
 
+#include <QAccessible>
 #include <QBuffer>
+#include <QClipboard>
 #include <QDate>
 #include <QImageReader>
 #include <QMimeData>
@@ -20,9 +22,36 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
+#include <QStyleHints>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUuid>
+#include <QtQuickTest/quicktest.h>
+
+#ifdef Q_OS_MACOS
+#include <atomic>
+#include <dirent.h>
+#include <dlfcn.h>
+#include <functional>
+
+namespace {
+// While set, the first look into any folder waits, as it does while macOS asks the user.
+std::atomic<bool> macosAsks = false;
+std::atomic<int> foldersWaiting = 0;
+}
+
+// Replaces the system call only for the code linked into this test, not for Qt.
+extern "C" DIR *opendir(const char *path)
+{
+    static const auto system = reinterpret_cast<DIR *(*)(const char *)>(dlsym(RTLD_NEXT, "opendir"));
+    if (macosAsks) {
+        ++foldersWaiting;
+        macosAsks.wait(true);
+        --foldersWaiting;
+    }
+    return system(path);
+}
+#endif
 
 namespace {
 #ifdef Q_OS_MACOS
@@ -136,6 +165,8 @@ class EndToEndTest : public QObject
             item = window->findChild<QQuickItem *>(name);
         QVERIFY2(item, name);
         QTRY_VERIFY(item->isVisible() && item->isEnabled());
+        // Until its row is laid out, a new button stands at the same place as its neighbors.
+        QVERIFY2(QQuickTest::qWaitForPolish(item->window()), name);
         QTest::mouseClick(item->window(), Qt::LeftButton, {},
                           item->mapToScene(item->boundingRect().center()).toPoint());
     }
@@ -262,6 +293,9 @@ private slots:
         for (const auto &app : openIn->apps())
             names.append(app.toMap().value("name").toString());
         QCOMPARE(names, QStringList({"PhotoCraft", "Preview", "Google Chrome"}));
+        // The list shows each app's icon in its own colors.
+        auto *icon = visualItem(window->contentItem(), "openIn0")->property("contentItem").value<QQuickItem *>()->childItems().constFirst();
+        QCOMPARE(icon->property("source").toUrl(), QUrl("image://apps/color/test.craft"));
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!list->property("visible").toBool());
         QVERIFY(openIn->launches.isEmpty());
@@ -390,6 +424,25 @@ private slots:
         QCOMPARE(whiteIcon({}, 40).size(), QSize(40, 40));
     }
 
+    void appIconColors()
+    {
+        AppIconProvider provider;
+        const auto colored = [&](const QString &id) {
+            const auto icon = provider.requestImage(id, nullptr, {40, 40}).convertToFormat(QImage::Format_ARGB32);
+            int count = 0;
+            for (int y = 0; y < icon.height(); ++y) {
+                for (int x = 0; x < icon.width(); ++x) {
+                    const auto color = icon.pixelColor(x, y);
+                    count += color.alpha() > 200 && color.saturation() > 60;
+                }
+            }
+            return icon.size() == QSize(40, 40) ? count : -1;
+        };
+        QVERIFY(colored("color/com.apple.finder") > 100);
+        QCOMPARE(colored("com.apple.finder"), 0);
+        QCOMPARE(colored("color/test.missing"), 0);
+    }
+
     void openingScreen()
     {
         auto *viewer = new FakeDefaultViewer(window);
@@ -481,6 +534,1331 @@ private slots:
         QVERIFY(qAbs(film->mapRectToScene(film->boundingRect()).center().y() - row) < 1);
     }
 
+    void leadToFinder_data()
+    {
+        QTest::addColumn<QSize>("size");
+        QTest::addColumn<QList<QRect>>("places");
+        // Finder's window with the free area below, above, left and right of it.
+        QTest::newRow("1440x900") << QSize(1440, 900)
+            << QList<QRect>{{270, 100, 900, 440}, {460, 340, 900, 440}, {520, 50, 880, 730}, {40, 50, 880, 730}};
+        QTest::newRow("1728x1117") << QSize(1728, 1117)
+            << QList<QRect>{{400, 120, 920, 560}, {500, 430, 920, 560}, {640, 60, 1060, 940}};
+        QTest::newRow("900x600") << QSize(900, 600)
+            << QList<QRect>{{150, 50, 600, 260}, {200, 230, 600, 270}, {380, 40, 500, 460}};
+    }
+
+    void leadToFinder()
+    {
+        QFETCH(QSize, size);
+        QFETCH(QList<QRect>, places);
+        desktop.reset(); // It would fill the screen again.
+        window->setGeometry({{30, 20}, size});
+        QTRY_COMPARE(window->size(), size);
+        const auto item = [&](const char *name) { return window->findChild<QQuickItem *>(name); };
+        const auto text = [&](const char *name) { return item(name)->property("text").toString(); };
+        // Where the letters are, not the whole room a text may fill.
+        const auto painted = [&](const char *name) {
+            return item(name)->mapRectToScene(item(name)->boundingRect());
+        };
+        const auto capture = [&](const QString &name) {
+            if (!qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"))
+                return;
+            QTest::qWait(1100);
+            QVERIFY(window->grabWindow().save(QString("finder-%1-%2.png").arg(QTest::currentDataTag(), name)));
+        };
+        for (const auto *name : {"finderWords", "finderOther", "finderCatcher", "dropFrame", "giantWords"})
+            QVERIFY2(item(name), name);
+        QTest::mouseMove(window, {5, 5});
+
+        // Without a guide, as on Windows, the words are OR DROP ONE.
+        QTRY_VERIFY(item("openPhoto")->isVisible());
+        QVERIFY(item("dropLine")->isVisible());
+        auto *empty = item("openPhoto")->parentItem();
+        const auto area = [&] { return empty->property("area").toRectF(); };
+        QVERIFY(!item("showMeHow")->isVisible());
+        auto *guide = new FakeFinderGuide(window);
+        window->setProperty("finderGuide", QVariant::fromValue<QObject *>(guide));
+        QTRY_VERIFY(guide->watching());
+        QCOMPARE(guide->viewer(), window->geometry());
+        QVERIFY(!item("dropLine")->isVisible());
+        QTRY_COMPARE(item("giantWords")->opacity(), 1);
+        // It stands where a photo does, wherever the Dock is. A tall one covers its edge, but not SEE HOW.
+        for (const QMargins margins : {QMargins(80, 32, 0, 0), QMargins(0, 32, 80, 0), QMargins(0, 24, 0, 220),
+                                       QMargins(0, 24, 0, 4), QMargins(0, 32, 0, 90)}) {
+            guide->margins = margins;
+            guide->readReserved();
+            const auto room = QRectF({}, size).marginsRemoved(margins);
+            QTRY_COMPARE(QRectF(guide->room()), room);
+            QCOMPARE(painted("openPhoto"), area());
+            QVERIFY(qAbs(area().width() / area().height() - 1.5) < .01);
+            QTRY_COMPARE(item("showMeHow")->opacity(), 1);
+            QVERIFY(room.intersected(area()).contains(painted("showMeHow")));
+        }
+        const auto rest = painted("openPhoto");
+        QCOMPARE(painted("giantWords").width(), rest.width()); // No strip beside the photo.
+        capture("start");
+
+        // New words rise from behind the rocks.
+        auto *scene = item("giantWords")->parentItem();
+        const auto words = scene->property("words");
+        QCOMPARE(words.toStringList(), QStringList({"OPEN A", "PHOTO"}));
+        scene->setProperty("words", QStringList({"DRAG", "ONE IN"}));
+        QCOMPARE(scene->property("rise").toReal() > 0, !session->reducedMotion());
+        QTRY_COMPARE(scene->property("rise").toReal(), 0);
+        scene->setProperty("words", words);
+        // High in the sky, the tops of the second rows are level, whatever their size.
+        const auto sizes = scene->property("sizes");
+        QSignalSpy paints(item("giantWords"), SIGNAL(painted()));
+        const auto settle = [&] {
+            do {
+                paints.clear();
+                QTest::qWait(150);
+            } while (!paints.isEmpty());
+        };
+        settle();
+        scene->setProperty("high", true);
+        QTRY_VERIFY(!paints.isEmpty());
+        settle();
+        scene->setProperty("sizes", QVariant::fromValue(QList<double>{120, 140}));
+        QTRY_VERIFY(!paints.isEmpty());
+        QCOMPARE(scene->property("secondLine").toReal(), 265.8);
+        scene->setProperty("sizes", sizes);
+        scene->setProperty("high", false);
+        QCOMPARE(scene->property("secondLine").toReal(), 468);
+
+        QSignalSpy opens(item("openPhoto"), SIGNAL(clicked()));
+        click("openPhoto");
+        QCOMPARE(opens.count(), 1);
+        QTRY_VERIFY(!guide->watching()); // The chooser is open.
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("openPhotoDialog"), "close"));
+        QTRY_VERIFY(guide->watching());
+
+        QMimeData data;
+        data.setUrls({QUrl::fromLocalFile(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"))});
+        const auto hold = [&](const QMimeData &photo) {
+            QDragEnterEvent enter(QPoint(30, 300), Qt::CopyAction, &photo, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(window, &enter);
+        };
+        const auto leave = [&] {
+            QDragLeaveEvent leave;
+            QCoreApplication::sendEvent(window, &leave);
+        };
+
+        // The words stand clear of Finder's window, the menu bar and the Dock, wherever it is.
+        const char *names[] = {"below", "above", "left", "right"};
+        for (int i = 0; i < places.size(); ++i) {
+            const auto finder = places[i];
+            guide->windows = {finder.translated(window->position())};
+            guide->finderInFront(true);
+            if (i == 0 && !session->reducedMotion())
+                QVERIFY(item("finderWords")->parentItem()->opacity() < 1); // They fade in.
+            QTRY_COMPARE(guide->area(), FinderGuide::freeArea({{}, size}, {0, 32, 0, 90}, {finder}));
+            QTRY_VERIFY(item("finderWords")->isVisible());
+            QCOMPARE(text("finderWords"), "DRAG YOUR PHOTO HERE");
+            // In a narrow place it takes two rows.
+            QTRY_COMPARE(text("finderOther").replace('\n', ' '), "OR RIGHT-CLICK › OPEN WITH › SHOTVIEW");
+            QCOMPARE(text("finderOther").contains('\n'), guide->area().width() < 380);
+            // The raised style adds a pixel around the letters.
+            const auto free = QRectF(guide->area()).adjusted(-1, -1, 1, 1);
+            const auto both = [&] { return painted("finderWords").united(painted("finderOther")); };
+            QTRY_VERIFY(free.contains(both()));
+            QVERIFY(qAbs(both().center().x() - free.center().x()) < 1);
+            QVERIFY(qAbs(both().center().y() - free.center().y()) < 20);
+            QVERIFY(painted("finderOther").top() > painted("finderWords").bottom() - 2);
+            QTRY_COMPARE(item("finderWords")->parentItem()->opacity(), 1);
+            // The landscape fills the screen.
+            QTRY_COMPARE(item("openPhoto")->size(), QSizeF(window->size()));
+            QTRY_COMPARE(item("giantWords")->opacity(), 0);
+            capture(names[i]);
+            hold(data);
+            QTRY_COMPARE(text("finderWords"), "DROP TO OPEN");
+            QVERIFY(!item("finderOther")->isVisible() && item("dropFrame")->isVisible());
+            QTRY_VERIFY(free.contains(painted("finderWords")));
+            capture(QString("held-") + names[i]);
+            leave();
+            QTRY_VERIFY(!item("dropFrame")->isVisible());
+        }
+
+        // No room: no words. A held photo still shows where it can go.
+        guide->windows = {QRect({10, 34}, size - QSize(20, 130)).translated(window->position())};
+        QTRY_VERIFY(!item("finderWords")->isVisible());
+        QVERIFY(!item("finderOther")->isVisible());
+        hold(data);
+        QTRY_VERIFY(item("dropFrame")->isVisible());
+        QVERIFY(!item("finderWords")->isVisible());
+        capture("held-no-room");
+        leave();
+
+        // A click comes back. It opens nothing and closes nothing, even where the × was.
+        QSignalSpy closed(session.get(), &ViewerSession::closeRequested);
+        opens.clear();
+        auto *close = item("closeButton");
+        QTRY_VERIFY(!close->isVisible());
+        for (const auto &point : {QPoint(40, size.height() - 40), QPoint(size.width() / 2, size.height() / 2),
+                                  close->mapToScene(close->boundingRect().center()).toPoint()})
+            QTest::mouseClick(window, Qt::LeftButton, {}, point);
+        QCOMPARE(opens.count(), 0);
+        QVERIFY(!window->property("modalOpen").toBool());
+        QCOMPARE(closed.count(), 0);
+        guide->finderInFront(false);
+        QTRY_VERIFY(!item("finderCatcher")->isVisible());
+        QTRY_COMPARE(painted("openPhoto"), rest);
+        QTRY_COMPARE(item("giantWords")->opacity(), 1);
+        capture("start-again");
+
+        // Preferences or a photo: no guide.
+        QVERIFY(QMetaObject::invokeMethod(window, "showSettings"));
+        QTRY_VERIFY(!guide->watching());
+        QTRY_COMPARE(painted("openPhoto"), area()); // Preferences puts its page there.
+        capture("preferences");
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("settings"), "close"));
+        QTRY_VERIFY(guide->watching());
+        QTRY_COMPARE(painted("openPhoto"), rest);
+
+        // Only a photo file opens.
+        const auto drop = [&](const QMimeData &photo) {
+            hold(photo);
+            if (QGuiApplication::platformName() == "offscreen")
+                QTest::ignoreMessage(QtWarningMsg, "This plugin does not support raise()");
+            QDropEvent event(QPointF(30, 300), Qt::CopyAction, &photo, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(window, &event);
+        };
+        QMimeData link;
+        link.setUrls({QUrl("https://example.invalid/photo.jpg")});
+        drop(link);
+        QCOMPARE(session->error(), "That isn’t a photo file");
+        QVERIFY(guide->watching());
+        // ShotView comes to the front with the photo, or Finder would cover it.
+        QWindow finder;
+        finder.show();
+        finder.requestActivate();
+        QTRY_VERIFY(!window->isActive());
+        drop(data);
+        QTRY_VERIFY(window->isActive());
+        QTRY_VERIFY(!session->path().isEmpty());
+        QTRY_VERIFY(!guide->watching());
+    }
+
+    void tour()
+    {
+        desktop.reset(); // It would fill the screen again.
+        const QSize screen(1440, 900);
+        window->setGeometry({{30, 20}, screen});
+        QTRY_COMPARE(window->size(), screen);
+        const auto shown = [&](const char *name) { return visualItem(window->contentItem(), name); };
+        const auto text = [&](const char *name) {
+            auto *item = shown(name);
+            return item ? item->property("text").toString() : QString();
+        };
+        const auto place = [&](const char *name) {
+            auto *item = shown(name);
+            return item ? item->mapRectToScene(item->boundingRect()) : QRectF();
+        };
+        const auto capture = [&](const QString &name) {
+            if (!qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"))
+                return;
+            QTest::qWait(1100);
+            QVERIFY(window->grabWindow().save(QString("tour-%1.png").arg(name)));
+        };
+
+        // Without a guide, as on Windows, there is no tour.
+        QTRY_VERIFY(shown("openPhoto"));
+        QTRY_VERIFY(shown("dropLine"));
+        auto *empty = shown("openPhoto")->parentItem();
+        const auto lesson = [&] { return empty->property("lesson").toInt(); };
+        const auto words = [&] {
+            return shown("giantWords")->parentItem()->property("words").toStringList().join(' ');
+        };
+        QTRY_COMPARE(shown("giantWords")->opacity(), 1);
+        QVERIFY(QMetaObject::invokeMethod(empty, "startTour"));
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(lesson(), 0);
+        QVERIFY(!shown("tourBar"));
+
+        // The strip's pictures load only for the strip, and before it shows.
+        auto *frame = window->findChild<QQuickItem *>("tourFrame");
+        QList<QQuickItem *> pictures;
+        for (auto *light : frame->childItems()) {
+            if (light->objectName() == "tourLight")
+                pictures += light->childItems().constFirst();
+        }
+        QCOMPARE(pictures.size(), 7);
+        for (auto *photo : window->findChild<QQuickItem *>("tourFilm")->childItems()) {
+            if (photo->objectName() == "tourPhoto")
+                pictures += photo;
+        }
+        QCOMPARE(pictures.size(), 14);
+        const auto withSource = [&] {
+            return std::ranges::count_if(pictures, [](auto *picture) {
+                return !picture->property("source").toUrl().isEmpty();
+            });
+        };
+        QCOMPARE(withSource(), 0);
+        QList<qsizetype> readyAtShow;
+        auto *strip = frame->parentItem();
+        connect(strip, &QQuickItem::enabledChanged, strip, [&, strip] {
+            if (strip->isEnabled())
+                readyAtShow += std::ranges::count_if(pictures, [](auto *picture) {
+                    return picture->property("status").toInt() == 1; // Image.Ready
+                });
+        });
+        const auto unwatch = qScopeGuard([&] { strip->disconnect(strip); });
+
+        auto *guide = new FakeFinderGuide(window);
+        window->setProperty("finderGuide", QVariant::fromValue<QObject *>(guide));
+        QTRY_VERIFY(guide->watching());
+        // The Dock has the filmstrip's place until the tour starts. The photo doesn't move.
+        QTRY_COMPARE(shown("showMeHow") ? shown("showMeHow")->opacity() : 0, 1);
+        QCOMPARE(text("showMeHow"), "SEE HOW");
+        QVERIFY(!shown("dropLine"));
+        for (const auto *name : {"tourBar", "tourFilm", "filmstrip"})
+            QVERIFY2(!shown(name), name);
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(lesson(), 0);
+        QVERIFY(!session->touring());
+        capture("start");
+        QTRY_COMPARE(withSource(), 14);
+        QTRY_COMPARE(std::ranges::count_if(pictures, [](auto *picture) {
+            return picture->property("status").toInt() == 1; // Image.Ready
+        }), 14);
+
+        const auto atStart = place("openPhoto");
+        click("showMeHow");
+        QCOMPARE(readyAtShow, QList<qsizetype>{14});
+        QTRY_COMPARE(strip->opacity(), 1);
+        QTRY_VERIFY(!shown("showMeHow"));
+        QCOMPARE(place("openPhoto"), atStart);
+        QCOMPARE(lesson(), 1);
+        QVERIFY(session->touring());
+        QCOMPARE(words(), "DRAG ONE IN");
+        QCOMPARE(text("tourStep"), "1 OF 6");
+        QCOMPARE(text("tourBar"), "NEXT");
+        QVERIFY(shown("tourClose"));
+
+        const auto pause = [] { QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50); };
+        // NEXT, the arrow and the key each go one on.
+        const QStringList all{"DRAG ONE IN", "OR RIGHT-CLICK", "FROM THE MENU",
+                              "USE THE ARROWS", "DOUBLE-CLICK TO ZOOM", "MAKE IT DEFAULT"};
+        // The filmstrip holds the tour's photos only. The one behind the bar is the large one and lights the bar.
+        const auto photo = [&](int at) {
+            const auto number = [](QQuickItem *item, const char *property) {
+                return item->property(property).toUrl().fileName().section('-', -1);
+            };
+            const auto top = [&](QQuickItem *parent, const char *name) {
+                QQuickItem *last = nullptr;
+                for (auto *item : parent->childItems()) {
+                    if (item->objectName() == name && item->opacity() == 1 && item->isVisible())
+                        last = item;
+                }
+                return last;
+            };
+            auto *film = shown("tourFilm");
+            QTRY_COMPARE(film->property("current").toReal(), at);
+            QList<QQuickItem *> photos;
+            for (auto *item : film->childItems()) {
+                if (item->objectName() == "tourPhoto")
+                    photos += item;
+            }
+            QCOMPARE(photos.size(), 7);
+            const auto bar = place("tourFrame");
+            for (int i = 0; i < photos.size(); ++i) {
+                const auto x = photos[i]->mapRectToScene(photos[i]->boundingRect()).center().x();
+                QVERIFY(i < at ? x < bar.left() : i > at ? x > bar.right() : bar.contains(QPointF(x, bar.center().y())));
+            }
+            const auto name = number(photos[at], "source");
+            QTRY_COMPARE(number(top(frame, "tourLight"), "photo"), name);
+            auto *scene = shown("giantWords")->parentItem();
+            QTRY_COMPARE(top(scene, "scenePhoto")->property("status").toInt(), 1); // Image.Ready
+            QTRY_COMPARE(number(top(scene, "scenePhoto"), "source"), at ? name : "open.jpg");
+        };
+        for (int i = 1; i <= 6; ++i) {
+            QCOMPARE(lesson(), i);
+            photo(i);
+            QCOMPARE(words(), all[i - 1]);
+            QCOMPARE(text("tourStep"), QString("%1 OF 6").arg(i));
+            QCOMPARE(text("tourBar"), i < 6 ? "NEXT" : "DONE");
+            QCOMPARE(shown("tourNext")->isEnabled(), i < 6);
+            QVERIFY(shown("tourPrevious")->isEnabled());
+            capture(QString("lesson-%1").arg(i));
+            if (i == 6)
+                pause(); // DONE comes where NEXT was.
+            if (i % 3 == 0)
+                QTest::keyClick(window, Qt::Key_Right);
+            else
+                click(i % 3 == 1 ? "tourBar" : "tourNext");
+        }
+        QCOMPARE(lesson(), 6); // The key goes no further.
+        click("tourPrevious");
+        QCOMPARE(lesson(), 5);
+        QTest::keyClick(window, Qt::Key_Left);
+        QCOMPARE(lesson(), 4);
+        const auto go = [&](int to) {
+            QVERIFY(QMetaObject::invokeMethod(empty, "go", Q_ARG(int, to)));
+            if (to)
+                QTRY_COMPARE(strip->opacity(), 1); // It comes in with the tour.
+        };
+        go(6);
+        click("tourBar"); // DONE
+        QCOMPARE(lesson(), 0);
+        QVERIFY(!session->touring());
+        QCOMPARE(words(), "OPEN A PHOTO");
+        QCOMPARE(place("openPhoto"), atStart);
+        QTRY_VERIFY(!shown("tourBar") && shown("showMeHow"));
+        for (const bool key : {false, true}) {
+            pause();
+            go(1);
+            if (key)
+                QTest::keyClick(window, Qt::Key_Left);
+            else
+                click("tourPrevious");
+            QCOMPARE(lesson(), 0);
+            QVERIFY(!session->touring());
+        }
+
+        // The second click of a double-click never undoes or outdoes the first, also where the strip was.
+        QSignalSpy closed(session.get(), &ViewerSession::closeRequested);
+        QSignalSpy opens(empty, SIGNAL(openRequested()));
+        const auto twice = [&](const char *name) {
+            pause();
+            QTest::mouseDClick(window, Qt::LeftButton, {}, place(name).center().toPoint());
+            QCOMPARE(lesson(), 0);
+            QVERIFY(!session->touring());
+            QCOMPARE(closed.count(), 0);
+            QCOMPARE(opens.count(), 0);
+        };
+        go(6);
+        twice("tourBar"); // DONE
+        go(5);
+        pause();
+        QTest::mouseDClick(window, Qt::LeftButton, {}, place("tourBar").center().toPoint()); // NEXT
+        QCOMPARE(lesson(), 6);
+        pause();
+        click("tourBar");
+        QCOMPARE(lesson(), 0);
+        go(1);
+        twice("tourClose");
+        pause();
+        QTest::mouseDClick(window, Qt::LeftButton, {}, place("showMeHow").center().toPoint());
+        QCOMPARE(lesson(), 1);
+        QCOMPARE(opens.count(), 0);
+        pause();
+
+        // Space on the bar goes all the way and keeps the keyboard, also as the button changes its words.
+        const auto focus = [&](const char *name) { shown(name)->forceActiveFocus(Qt::TabFocusReason); };
+        const auto focused = [&] {
+            return window->activeFocusItem() ? window->activeFocusItem()->objectName() : QString();
+        };
+        focus("tourBar");
+        for (int i = 2; i <= 6; ++i) {
+            QTest::keyClick(window, Qt::Key_Space);
+            QCOMPARE(lesson(), i);
+            QCOMPARE(focused(), "tourBar");
+        }
+        pause();
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(lesson(), 0);
+        // The keys still reach the viewer, also after the keyboard started the tour.
+        pause();
+        QTRY_VERIFY(shown("showMeHow"));
+        focus("showMeHow");
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(lesson(), 1);
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(lesson(), 2);
+        // An arrow that has nowhere to go hands the keyboard back.
+        for (const auto key : {Qt::Key_Space, Qt::Key_Right}) {
+            go(5);
+            focus("tourNext");
+            QTest::keyClick(window, key);
+            QCOMPARE(lesson(), 6);
+            QTest::keyClick(window, Qt::Key_Left);
+            QCOMPARE(lesson(), 5);
+        }
+        // Tab goes from left to right.
+        focus("tourPrevious");
+        for (const auto *name : {"tourBar", "tourClose", "tourNext"}) {
+            QTest::keyClick(window, Qt::Key_Tab);
+            QCOMPARE(focused(), name);
+        }
+
+        // Esc and a click on or beside the landscape go back to the start. A click between the thumbnails does nothing.
+        go(2);
+        QTest::mouseClick(window, Qt::LeftButton, {}, (place("tourPrevious").center() + QPointF(60, 0)).toPoint());
+        QCOMPARE(lesson(), 2);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(lesson(), 0);
+        QCOMPARE(closed.count(), 0);
+        pause();
+        go(2);
+        click("openPhoto");
+        QCOMPARE(lesson(), 0);
+        QCOMPARE(opens.count(), 0);
+        // A double-click does no more than that. A later click works as always.
+        const QPoint beside(40, screen.height() / 2);
+        for (const auto &point : {beside, place("openPhoto").center().toPoint()}) {
+            pause();
+            go(2);
+            QTest::mouseDClick(window, Qt::LeftButton, {}, point);
+            QCOMPARE(lesson(), 0);
+            QVERIFY(!session->touring());
+            QCOMPARE(closed.count(), 0);
+            QCOMPARE(opens.count(), 0);
+            QVERIFY(!window->property("modalOpen").toBool());
+        }
+        pause();
+        QTest::mouseClick(window, Qt::LeftButton, {}, beside); // At the start it closes.
+        QCOMPARE(closed.count(), 1);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(closed.count(), 2);
+        click("openPhoto");
+        QCOMPARE(opens.count(), 1);
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("openPhotoDialog"), "close"));
+        QTRY_VERIFY(guide->watching());
+        window->requestActivate(); // The test's own dialog doesn't give it back.
+        QTRY_VERIFY(window->activeFocusItem());
+
+        // The real Finder ends it.
+        go(2);
+        shown("tourBar")->forceActiveFocus(Qt::TabFocusReason);
+        guide->finderInFront(true);
+        QTRY_VERIFY(shown("finderWords"));
+        QCOMPARE(lesson(), 0);
+        QVERIFY(!session->touring());
+        // The strip fades out as it was.
+        auto *bar = window->findChild<QQuickItem *>("tourBar");
+        QCOMPARE(bar->property("text").toString(), "NEXT");
+        QCOMPARE(bar->opacity(), 1);
+        QTRY_VERIFY(!shown("tourBar"));
+        QCOMPARE(bar->property("text").toString(), "NEXT");
+        guide->finderInFront(false);
+        QTRY_VERIFY(shown("showMeHow"));
+        QVERIFY(!shown("tourBar"));
+
+        // Preferences only covers it, and the keys work again afterwards.
+        go(2);
+        shown("tourBar")->forceActiveFocus(Qt::TabFocusReason);
+        auto *settings = window->findChild<QObject *>("settings");
+        QVERIFY(QMetaObject::invokeMethod(window, "showSettings"));
+        QTRY_VERIFY(!shown("tourBar"));
+        QTRY_COMPARE(shown("giantWords") ? shown("giantWords")->opacity() : 0, 0);
+        QCOMPARE(lesson(), 2);
+        QVERIFY(session->touring());
+        QTRY_VERIFY(settings->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(settings, "close"));
+        QTRY_COMPARE(text("tourStep"), "2 OF 6");
+        QTRY_VERIFY(!settings->property("visible").toBool());
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(lesson(), 3);
+
+        // × ends it too. The Help menu starts it as well.
+        shown("tourClose")->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(lesson(), 0);
+        QVERIFY(!session->touring());
+        QCOMPARE(window->findChild<QQuickItem *>("tourStep")->property("text").toString(), "3 OF 6");
+        for (const auto *name : {"tourBar", "tourClose", "tourPrevious", "tourNext", "tourPhoto"})
+            QTRY_VERIFY2(!shown(name), name);
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(lesson(), 0);
+        QTest::keyClick(window, Qt::Key_Escape); // The keys still reach the viewer.
+        QCOMPARE(closed.count(), 3);
+        QObject *menu = nullptr;
+        for (auto *action : window->findChildren<QObject *>()) {
+            if (action->inherits("QQuickAction") && action->property("text") == "Drag a Photo In")
+                menu = action;
+        }
+        QVERIFY(menu && menu->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(menu, "trigger"));
+        QCOMPARE(lesson(), 1);
+        QTRY_COMPARE(text("tourStep"), "1 OF 6");
+
+        // Everything stays in the window, in a photo's own place. The thumbnails go first, then the bar shrinks.
+        struct Fit {
+            QSize size;
+            QMargins margins;
+            int photos;
+        };
+        for (const auto &[size, margins, photos] :
+             {Fit{{1440, 900}, {0, 32, 0, 90}, 6}, Fit{{900, 600}, {0, 32, 0, 90}, 4},
+              Fit{{700, 900}, {0, 32, 0, 90}, 2}, Fit{{440, 340}, {0, 32, 0, 90}, 0},
+              Fit{{440, 340}, {80, 32, 0, 0}, 0}}) {
+            window->setGeometry({{30, 20}, size});
+            QTRY_COMPARE(window->size(), size);
+            guide->margins = margins;
+            guide->readReserved();
+            const QRectF room({}, size); // The Dock is hidden.
+            QTRY_COMPARE(QRectF(guide->room()), room.marginsRemoved(margins));
+            QTRY_COMPARE(place("openPhoto"), empty->property("area").toRectF());
+            QTRY_COMPARE(place("tourFrame").center().y(), empty->property("row").toReal());
+            QVERIFY(room.contains(place("openPhoto")));
+            const auto frame = place("tourFrame");
+            QCOMPARE(frame.width(), qMin(384., room.width() - 48));
+            QCOMPARE(frame.height(), 32);
+            QVERIFY(qAbs(frame.center().x() - room.center().x()) <= 1);
+            QVERIFY(frame.top() > place("openPhoto").bottom());
+            for (const auto *name : {"tourPrevious", "tourNext"}) {
+                QVERIFY2(room.contains(place(name)), name);
+                QVERIFY2(!place(name).intersects(frame), name);
+            }
+            const auto film = place("tourFilm");
+            const auto seen = [&] {
+                int count = 0;
+                for (auto *photo : shown("tourFilm")->childItems()) {
+                    const auto at = photo->mapRectToScene(photo->boundingRect());
+                    count += photo->objectName() == "tourPhoto" && film.contains(at) && !at.intersects(frame);
+                }
+                return count;
+            };
+            QTRY_COMPARE(seen(), photos);
+            capture(QString("%1x%2-%3").arg(size.width()).arg(size.height()).arg(margins.left()));
+        }
+        window->setGeometry({{30, 20}, screen});
+        guide->margins = {0, 32, 0, 90};
+        guide->readReserved();
+
+        // A Dock that changed while the tour hid it is read when the tour ends.
+        go(0);
+        QTest::qWait(50); // It is read after this turn.
+        guide->hidden = true;
+        guide->margins = {80, 32, 0, 0};
+        go(2);
+        QTest::qWait(50);
+        QCOMPARE(QRectF(guide->room()), QRectF({}, screen).marginsRemoved({0, 32, 0, 90}));
+        guide->hidden = false;
+        go(0);
+        QTRY_COMPARE(QRectF(guide->room()), QRectF({}, screen).marginsRemoved({80, 32, 0, 0}));
+        guide->margins = {0, 32, 0, 90};
+        guide->readReserved();
+
+        // What isn't a photo leaves the tour alone. Its message doesn't cover the strip.
+        go(2);
+        QFile notes(dir.filePath("notes.txt"));
+        QVERIFY(notes.open(QIODevice::WriteOnly));
+        session->openUrl(QUrl::fromLocalFile(notes.fileName()));
+        QTRY_VERIFY(shown("toast"));
+        QCOMPARE(lesson(), 2);
+        QVERIFY(session->touring());
+        QTRY_VERIFY(!place("toast").intersects(place("tourFrame")));
+        capture("message");
+        session->clearError();
+
+        // Without its start screen, there is no tour, or the Dock would stay hidden.
+        focus("tourBar");
+        closed.clear();
+        session->toggleFavorites();
+        QTRY_VERIFY(!shown("openPhoto"));
+        QVERIFY(!session->touring());
+        QTest::keyClick(window, Qt::Key_Escape); // The keys still reach the viewer.
+        QCOMPARE(closed.count(), 1);
+        session->toggleFavorites();
+        QTRY_VERIFY(shown("openPhoto"));
+        QCOMPARE(lesson(), 0);
+
+        go(2);
+        QTRY_COMPARE(place("openPhoto"), empty->property("area").toRectF());
+        const auto toured = place("openPhoto");
+        const auto touredRow = place("tourFrame").center().y();
+        open(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"));
+        QCOMPARE(lesson(), 0);
+        // A photo of the same shape and its filmstrip stand where the tour's did.
+        QTRY_VERIFY(shown("filmstrip"));
+        QCOMPARE(place("filmstrip").center().y(), touredRow);
+        const auto *large = window->findChild<QQuickItem *>("mainPhoto");
+        const auto opened = large->mapRectToScene(large->boundingRect());
+        QVERIFY2((opened.center() - toured.center()).manhattanLength() < 2 && qAbs(opened.width() - toured.width()) < 3,
+                 qPrintable(QString("%1 %2 %3").arg(opened.x()).arg(opened.y()).arg(opened.width())));
+        QVERIFY(!shown("tourBar") && !shown("openPhoto"));
+        QCOMPARE(withSource(), 0);
+        QVERIFY(QMetaObject::invokeMethod(empty, "startTour"));
+        QCOMPARE(lesson(), 0);
+        QVERIFY(!session->touring());
+    }
+
+    // Help opens a lesson over a photo, which comes back as it was.
+    void lessonOverPhoto()
+    {
+        desktop.reset(); // It would fill the screen again.
+        window->setGeometry({{30, 20}, QSize(1440, 900)});
+        auto *guide = new FakeFinderGuide(window);
+        window->setProperty("finderGuide", QVariant::fromValue<QObject *>(guide));
+        const auto shown = [&](const char *name) { return visualItem(window->contentItem(), name); };
+        QTRY_VERIFY(shown("showMeHow"));
+        auto *empty = shown("openPhoto")->parentItem();
+        const auto lesson = [&] { return empty->property("lesson").toInt(); };
+        const auto help = [&](const char *name) {
+            for (auto *action : window->findChildren<QObject *>()) {
+                if (action->inherits("QQuickAction") && action->property("text") == QString::fromUtf8(name))
+                    return action;
+            }
+            return static_cast<QObject *>(nullptr);
+        };
+        const char *names[] = {"Drag a Photo In", "Right-Click in Finder", "Open from the Menu",
+                               "Use the Arrows", "Double-Click to Zoom", "Make It Default"};
+        const auto start = [&](int number) {
+            auto *action = help(names[number - 1]);
+            QVERIFY(action);
+            QTRY_VERIFY(action->property("enabled").toBool());
+            QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+            QCOMPARE(lesson(), number);
+            QVERIFY(session->touring());
+            QTRY_VERIFY(shown("tourBar"));
+        };
+        // Each has its line, also without a photo.
+        for (int i = 1; i <= 6; ++i)
+            start(i);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(lesson(), 0);
+        QTRY_VERIFY(shown("showMeHow"));
+        QVERIFY(!session->photoOpened());
+
+        QTemporaryDir folder;
+        for (const auto *name : {"a.jpg", "b.jpg", "c.jpg"})
+            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"), folder.filePath(name)));
+        open(folder.filePath("b.jpg"));
+        QTRY_COMPARE(session->count(), 3);
+        QVERIFY(session->photoOpened());
+        const auto path = session->path();
+        auto *photo = window->findChild<QQuickItem *>("mainPhoto");
+        const auto back = [&] {
+            QCOMPARE(lesson(), 0);
+            QVERIFY(!session->touring());
+            QCOMPARE(session->path(), path);
+            QTRY_VERIFY(photo->isVisible());
+            QVERIFY(!shown("openPhoto") && !shown("lesson") && !shown("tourBar"));
+        };
+
+        QTest::keyClick(window, Qt::Key_1);
+        QTRY_COMPARE(window->property("zoomed").toBool(), true);
+        QTRY_VERIFY(!session->busy()); // All of it is read.
+        QTest::qWait(500);
+        const auto zoomed = QRectF(photo->position(), photo->size());
+        QSignalSpy closed(session.get(), &ViewerSession::closeRequested);
+        start(5);
+        QVERIFY(!photo->isVisible());
+        for (const auto *name : {"filmstrip", "favoriteButton", "slideshowButton", "shareButton", "lastPhoto"})
+            QTRY_VERIFY2(!shown(name), name);
+        // The photo's keys do nothing. The arrows step through the lessons.
+        for (const auto key : {Qt::Key_Delete, Qt::Key_Backspace, Qt::Key_R, Qt::Key_H, Qt::Key_Space, Qt::Key_G,
+                               Qt::Key_I, Qt::Key_0, Qt::Key_Plus, Qt::Key_F, Qt::Key_E, Qt::Key_Return})
+            QTest::keyClick(window, key);
+        for (const auto *name : {"Move to Trash…", "Rotate Right", "Grid View", "Zoom In", "Copy Photo", "Next Photo"})
+            QVERIFY2(!help(name)->property("enabled").toBool(), name);
+        QVERIFY(!window->property("modalOpen").toBool() && !window->property("grid").toBool());
+        QVERIFY(!window->property("info").toBool() && !session->playing() && !session->favorite());
+        QCOMPARE(session->rotation(), 0);
+        QTest::keyClick(window, Qt::Key_Left);
+        QCOMPARE(lesson(), 4);
+        QCOMPARE(session->path(), path);
+        if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
+            QTest::qWait(1500);
+            QVERIFY(window->grabWindow().save("over-photo.png"));
+        }
+        QTest::keyClick(window, Qt::Key_Escape);
+        back();
+        QCOMPARE(closed.count(), 0);
+        QCOMPARE(QRectF(photo->position(), photo->size()), zoomed);
+
+        // Every other way out. The second click of a double-click doesn't reach the photo.
+        const auto pause = [] { QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50); };
+        for (const QPoint &point : {QPoint(720, 300), QPoint(40, 450)}) {
+            start(1);
+            pause();
+            QTest::mouseDClick(window, Qt::LeftButton, {}, point);
+            back();
+            QCOMPARE(closed.count(), 0);
+            QCOMPARE(QRectF(photo->position(), photo->size()), zoomed);
+        }
+        for (const auto *name : {"tourClose", "tourPrevious"}) {
+            start(1);
+            pause();
+            click(name);
+            back();
+        }
+        start(6);
+        pause();
+        click("tourBar"); // DONE
+        back();
+        start(1);
+        guide->finderInFront(true); // It leads to Finder only without a photo.
+        QVERIFY(!guide->guiding() && lesson() == 1);
+        guide->finderInFront(false);
+        QTest::keyClick(window, Qt::Key_Escape);
+        back();
+
+        // The grid and the details come back too, and a slideshow stops.
+        QVERIFY(QMetaObject::invokeMethod(window, "switchGrid"));
+        start(2);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(lesson(), 0);
+        QVERIFY(window->property("grid").toBool() && !photo->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(window, "switchGrid"));
+        QTest::keyClick(window, Qt::Key_I);
+        QTRY_VERIFY(shown("photoInfo"));
+        start(2);
+        QTRY_VERIFY(!shown("photoInfo"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(shown("photoInfo"));
+        QTest::keyClick(window, Qt::Key_I);
+        QTest::keyClick(window, Qt::Key_Space);
+        QVERIFY(session->playing());
+        start(3);
+        QVERIFY(!session->playing());
+
+        // Another photo ends the lesson, and so does the same one.
+        open(folder.filePath("c.jpg"));
+        QCOMPARE(lesson(), 0);
+        QVERIFY(!session->touring());
+        start(3);
+        open(folder.filePath("c.jpg"));
+        QCOMPARE(lesson(), 0);
+
+        // The start screen no longer offers what Help has.
+        ViewerSession later;
+        QVERIFY(later.photoOpened());
+        QQmlApplicationEngine other;
+        auto *next = loadViewer(other, later);
+        QVERIFY(next);
+        next->setProperty("finderGuide", QVariant::fromValue<QObject *>(new FakeFinderGuide(next)));
+        next->show();
+        QTRY_VERIFY(visualItem(next->contentItem(), "giantWords"));
+        QTRY_COMPARE(visualItem(next->contentItem(), "giantWords")->property("shown").toBool(), true);
+        QTest::qWait(400);
+        QVERIFY(!visualItem(next->contentItem(), "showMeHow"));
+    }
+
+    // The drawn lessons, each moment set by hand.
+    void lessons()
+    {
+        desktop.reset(); // It would fill the screen again.
+        window->setGeometry({{30, 20}, QSize(1440, 900)});
+        auto *guide = new FakeFinderGuide(window);
+        window->setProperty("finderGuide", QVariant::fromValue<QObject *>(guide));
+        const auto shown = [&](const char *name) { return visualItem(window->contentItem(), name); };
+        const auto place = [&](const char *name) {
+            auto *item = shown(name);
+            return item ? item->mapRectToScene(item->boundingRect()) : QRectF();
+        };
+        const auto tip = [&] { return shown("lessonPointer")->mapToScene({0, 0}); };
+        QTRY_VERIFY(shown("showMeHow"));
+        auto *empty = shown("openPhoto")->parentItem();
+        const auto stand = [&] { return empty->property("area").toRectF(); };
+        const auto go = [&](int to) {
+            QMetaObject::invokeMethod(empty, "go", Q_ARG(int, to));
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); // the lesson before
+            if (to)
+                QTRY_VERIFY(shown("tourFrame")); // It comes in with the tour.
+        };
+        const auto on = [&] { return empty->findChildren<QQuickItem *>("lesson"); };
+        const auto at = [&](qreal time) {
+            on().constFirst()->setProperty("animate", true); // Else the last lesson never asks.
+            on().constFirst()->setProperty("paused", true);
+            on().constFirst()->setProperty("time", time);
+        };
+        const auto capture = [&](const QString &name) {
+            if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"))
+                QVERIFY(window->grabWindow().save(QString("lesson-%1.png").arg(name)));
+        };
+        const auto parts = [](QQuickItem *root) {
+            QList<QQuickItem *> all{root};
+            for (int i = 0; i < all.size(); ++i)
+                all += all[i]->childItems();
+            return all;
+        };
+        QVERIFY(on().isEmpty());
+
+        // Only the current lesson exists. Its clock runs, and stands still without animation.
+        const QList<qreal> still{.47, .52, .28, .45, .6, .55};
+        for (int i = 1; i <= 6; ++i) {
+            go(i);
+            QCOMPARE(on().size(), 1);
+            auto *lesson = on().constFirst();
+            if (!session->reducedMotion()) {
+                const auto before = lesson->property("time").toReal();
+                QTRY_VERIFY(lesson->property("time").toReal() != before);
+            }
+            lesson->setProperty("animate", false);
+            QTest::qWait(50);
+            QCOMPARE(lesson->property("time").toReal(), still[i - 1]);
+        }
+
+        // Shown again, a lesson starts over.
+        if (!session->reducedMotion()) {
+            go(1);
+            at(.9);
+            go(2);
+            go(1);
+            QCOMPARE(on().constFirst()->property("time").toReal(), 0); // The clock can't tick before events run.
+            QTRY_VERIFY(on().constFirst()->property("time").toReal() > 0);
+        }
+
+        // It waits behind Preferences, behind other apps and while a photo is held over it.
+        if (!session->reducedMotion()) {
+            go(1);
+            QCOMPARE(on().size(), 1);
+            auto *lesson = on().constFirst();
+            const auto time = [&] { return lesson->property("time").toReal(); };
+            const auto waits = [&] {
+                const auto before = time();
+                QTest::qWait(80);
+                return time() == before;
+            };
+            QTRY_VERIFY(!waits());
+            auto *settings = window->findChild<QObject *>("settings");
+            QVERIFY(QMetaObject::invokeMethod(window, "showSettings"));
+            QTRY_VERIFY(!shown("lesson"));
+            QVERIFY(waits());
+            const auto left = time();
+            QTRY_VERIFY(settings->property("opened").toBool());
+            QVERIFY(QMetaObject::invokeMethod(settings, "close"));
+            QTRY_VERIFY(!waits());
+            QCOMPARE(on().constFirst(), lesson);
+            QVERIFY(time() > left);
+            // Behind a panel that leaves the landscape on show too.
+            auto *chooser = window->findChild<QObject *>("openPhotoDialog");
+            QVERIFY(QMetaObject::invokeMethod(window, "openPhoto"));
+            QTRY_VERIFY(chooser->property("visible").toBool());
+            QVERIFY(shown("lesson") && window->isActive());
+            QVERIFY(waits());
+            QVERIFY(QMetaObject::invokeMethod(chooser, "close"));
+            window->requestActivate(); // The test's own dialog doesn't give it back.
+            QTRY_VERIFY(!waits());
+            {
+                QWindow other;
+                other.show();
+                other.requestActivate();
+                QTRY_VERIFY(!window->isActive());
+                QVERIFY(waits());
+            }
+            window->requestActivate();
+            QTRY_VERIFY(!waits());
+            QMimeData photo;
+            photo.setUrls({QUrl::fromLocalFile(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"))});
+            QDragEnterEvent enter(QPointF(720, 300), Qt::CopyAction, &photo, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(window, &enter);
+            QTRY_VERIFY(!shown("lesson"));
+            QVERIFY(waits());
+            QDragLeaveEvent leave;
+            QCoreApplication::sendEvent(window, &leave);
+            QTRY_VERIFY(shown("lesson") && !waits());
+        }
+
+        // Values between two stops.
+        at(0);
+        const QVariant stops = QVariantList{QVariantList{0, 0}, QVariantList{.5, 10}, QVariantList{1, 10}};
+        const auto along = [&](qreal time) {
+            at(time);
+            qreal value = -1;
+            QMetaObject::invokeMethod(on().constFirst(), "along", Q_RETURN_ARG(qreal, value), Q_ARG(QVariant, stops));
+            return value;
+        };
+        QCOMPARE(along(0), 0);
+        QVERIFY(along(.25) > 0 && along(.25) < 10);
+        QCOMPARE(along(.5), 10);
+        QCOMPARE(along(1), 10);
+
+        // Drag: the Dock, Finder's window, the photo under the pointer, the photo in the landscape's place.
+        at(.16);
+        QVERIFY(place("lessonFinderIcon").contains(tip()));
+        at(.28);
+        QVERIFY(place("lessonFinder").width() > 400);
+        QCOMPARE(shown("lessonFinder")->opacity(), 1);
+        int photos = 0;
+        QStringList names;
+        for (auto *child : parts(shown("lessonFinder"))) {
+            names.append(child->property("text").toString());
+            if (!child->property("source").toString().endsWith(".jpg"))
+                continue;
+            ++photos;
+            QTRY_VERIFY(child->implicitWidth() >= 216); // Sharp on a Retina screen.
+        }
+        QCOMPARE(photos, 6);
+        QVERIFY(names.contains("Favorites"));
+        QVERIFY(!shown("lessonPhoto"));
+        at(.47);
+        const auto held = place("lessonPhoto");
+        QVERIFY(held.contains(tip()));
+        QVERIFY(stand().contains(held.center()));
+        QVERIFY(held.center().x() < place("lessonFinder").left());
+        at(.42);
+        QVERIFY(place("lessonPhoto").contains(tip()));
+        QVERIFY(place("lessonPhoto").left() > held.left());
+        at(.8);
+        QCOMPARE(place("lessonPhoto"), stand());
+        QVERIFY(!shown("lessonFinder"));
+
+        // Right-click: Finder's menu, then ShotView in its Open With list.
+        go(2);
+        at(.28);
+        QVERIFY(!shown("lessonDock"));
+        QVERIFY(shown("lessonMenu") && !shown("lessonOpenWith"));
+        at(.52);
+        QVERIFY(shown("lessonOpenWith"));
+        QVERIFY(shown("lessonShotView")->property("lit").toBool());
+        QVERIFY(place("lessonShotView").contains(tip()));
+        at(.8);
+        QCOMPARE(place("lessonPhoto"), stand());
+
+        // Menu: File, with Open Photo… under the pointer.
+        go(3);
+        at(.17);
+        QVERIFY(place("lessonFile").contains(tip()));
+        at(.28);
+        QVERIFY(!shown("lessonDock"));
+        QCOMPARE(place("lessonMenuBar"), QRectF(0, 0, 1440, 32));
+        QVERIFY(shown("lessonFileMenu"));
+        QVERIFY(shown("lessonOpenPhoto")->property("lit").toBool());
+        QVERIFY(place("lessonOpenPhoto").contains(tip()));
+        at(.45);
+        QVERIFY(shown("lessonFinder"));
+        at(.8);
+        QCOMPARE(place("lessonPhoto"), stand());
+
+        // Arrows: the right key lights three times, and the next photo stands after each.
+        go(4);
+        const auto lit = [&](const char *key) { return shown(key)->property("lit").toReal(); };
+        const auto standing = [&] {
+            QString photo;
+            for (auto *item : parts(on().constFirst())) {
+                if (item->objectName() == "lessonPassing" && item->isVisible()) {
+                    if (item->opacity() < 1 || item->mapRectToScene(item->boundingRect()) != stand())
+                        return QString("moving");
+                    photo = item->property("source").toString().right(8);
+                }
+            }
+            return photo;
+        };
+        at(.1);
+        QCOMPARE(standing(), "");
+        QVERIFY(!shown("lessonPointer"));
+        const QList<std::tuple<qreal, qreal, QString>> presses{
+            {.22, .3, "2842.jpg"}, {.45, .55, "2846.jpg"}, {.65, .8, "2850.jpg"}};
+        for (const auto &[press, after, photo] : presses) {
+            at(press);
+            QCOMPARE(lit("lessonRightKey"), 1);
+            QCOMPARE(lit("lessonLeftKey"), 0);
+            at(after);
+            QCOMPARE(lit("lessonRightKey"), 0);
+            QCOMPARE(standing(), photo);
+        }
+
+        // Zoom: larger around the pointer, inside the landscape's place, and back.
+        go(5);
+        for (const auto &[time, zoom] : {std::pair{.2, 1.}, {.6, 2.6}, {.95, 1.}}) {
+            at(time);
+            const auto photo = place("lessonZoomed");
+            QCOMPARE(place("lessonPhoto"), stand());
+            QVERIFY(qAbs(photo.width() - zoom * stand().width()) < .01);
+            QVERIFY(qAbs(photo.height() - zoom * stand().height()) < .01);
+        }
+        at(.6);
+        const auto spot = tip();
+        const auto large = place("lessonZoomed");
+        for (const auto along : {(spot.x() - large.x()) / large.width() - (spot.x() - stand().x()) / stand().width(),
+                                 (spot.y() - large.y()) / large.height() - (spot.y() - stand().y()) / stand().height()})
+            QVERIFY(qAbs(along) < .001);
+
+        // Default: the bar plays the question, then the Mac's window asks, then the bar says it is done.
+        auto *viewer = new FakeDefaultViewer(window);
+        window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
+        QSignalSpy asks(empty, SIGNAL(openRequested()));
+        const auto text = [&](const char *name) { return shown(name) ? shown(name)->property("text").toString() : QString(); };
+        const auto focused = [&] {
+            return window->activeFocusItem() ? window->activeFocusItem()->objectName() : QString();
+        };
+        const auto current = [&] { return empty->property("lesson").toInt(); };
+        const auto ownWords = [&] { return shown("tourBar")->parentItem()->opacity(); };
+        // Without movement it shows the Mac's window, and DONE stays.
+        go(6);
+        on().constFirst()->setProperty("animate", false);
+        QVERIFY(shown("lessonMac") && place("lessonUse").contains(tip()));
+        QCOMPARE(shown("tourFrame")->parentItem()->property("step").toString(), "");
+        QTRY_COMPARE(ownWords(), 1);
+        QTRY_COMPARE(shown("tourFrame")->opacity(), 1);
+        QVERIFY(!shown("tourQuestion"));
+        // A lesson that is on its way out no longer changes the bar.
+        at(.1);
+        auto *leaving = on().constFirst();
+        QMetaObject::invokeMethod(empty, "go", Q_ARG(int, 5));
+        leaving->setProperty("time", .55);
+        QCOMPARE(shown("tourFrame")->parentItem()->property("step").toString(), "");
+        go(6);
+        for (const auto *button : {"tourBar", "tourClose"}) {
+            shown(button)->forceActiveFocus(Qt::TabFocusReason);
+            at(0);
+            QTRY_COMPARE(ownWords(), 1);
+            QVERIFY(!shown("tourQuestion") && !shown("tourDone") && !shown("lessonMac"));
+            at(.28);
+            QTRY_COMPARE(ownWords(), 0);
+            QCOMPARE(text("tourQuestion"), "ALWAYS OPEN JPEG IN SHOTVIEW?");
+            QCOMPARE(text("tourYes"), "YES");
+            QVERIFY(shown("tourFrame")->parentItem()->property("lit").toBool());
+            QVERIFY(place("tourYes").contains(tip()));
+            QCOMPARE(focused(), button);
+            at(.55);
+            QTRY_COMPARE(shown("tourFrame")->opacity(), 0);
+            QTRY_COMPARE(shown("tourFilm")->opacity(), 0);
+            QCOMPARE(shown("tourPrevious")->opacity(), 1);
+            QVERIFY(shown("tourNext"));
+            QVERIFY(shown("lessonMac") && place("lessonUse").contains(tip()));
+            QCOMPARE(focused(), button);
+            at(.8);
+            QTRY_COMPARE(shown("tourFrame")->opacity(), 1);
+            QTRY_COMPARE(shown("tourFilm")->opacity(), 1);
+            QCOMPARE(text("tourDone"), "✓  JPEG");
+            QVERIFY(!shown("tourQuestion") && !shown("lessonMac"));
+            QCOMPARE(focused(), button);
+            at(.98);
+            QTRY_COMPARE(ownWords(), 1);
+            QCOMPARE(text("tourStep"), "6 OF 6");
+            QCOMPARE(text("tourBar"), "DONE");
+            QTRY_VERIFY(!shown("tourDone"));
+            QCOMPARE(focused(), button);
+        }
+
+        // It is a picture: the drawn answers do nothing, and every way out still works.
+        const auto pause = [] { QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50); };
+        at(.28);
+        click("tourYes");
+        QCOMPARE(current(), 6);
+        for (const qreal time : {.55, .8}) {
+            at(time);
+            for (const auto *hidden : {"tourBar", "tourClose"}) {
+                QTest::mouseClick(window, Qt::LeftButton, {}, place(hidden).center().toPoint());
+                QCOMPARE(current(), 6);
+            }
+        }
+        at(.6);
+        click("lessonUse"); // The landscape is behind it.
+        QCOMPARE(current(), 0);
+        for (const qreal time : {.28, .55, .8}) {
+            for (const auto &leave : std::initializer_list<std::function<void()>>{
+                     [&] { QTest::keyClick(window, Qt::Key_Left); }, [&] { click("tourPrevious"); },
+                     [&] { QTest::keyClick(window, Qt::Key_Escape); },
+                     [&] { QTest::mouseClick(window, Qt::LeftButton, {}, (stand().topLeft() + QPointF(9, 9)).toPoint()); }}) {
+                pause();
+                go(6);
+                at(time);
+                leave();
+                QVERIFY(current() == 5 || current() == 0);
+                if (!current()) {
+                    QTRY_VERIFY(!shown("tourFrame"));
+                    go(1);
+                }
+                // The bar is the tour's again.
+                QTRY_COMPARE(shown("tourFrame")->opacity(), 1);
+                QTRY_COMPARE(ownWords(), 1);
+            }
+        }
+        // DONE keeps the keyboard behind the drawing, and works with it.
+        pause();
+        go(6);
+        at(.55);
+        shown("tourBar")->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(current(), 0);
+        pause();
+        go(6);
+        at(.28);
+        click("tourClose");
+        QCOMPARE(current(), 0);
+        QCOMPARE(window->findChild<QQuickItem *>("tourFrame")->parentItem()->property("step").toString(), "ask"); // It fades out as it was.
+        QTRY_VERIFY(!shown("tourBar"));
+        go(1);
+        QTRY_VERIFY(shown("tourBar"));
+        QTRY_COMPARE(ownWords(), 1);
+        go(0);
+        QVERIFY(viewer->requests.isEmpty());
+        QCOMPARE(asks.count(), 0);
+        pause();
+
+        // For a screen reader, a lesson is one sentence.
+        for (int i = 1; i <= 6; ++i) {
+            go(i);
+            at(still[i - 1]);
+            auto *reader = QAccessible::queryAccessibleInterface(on().constFirst());
+            QVERIFY(reader);
+            QVERIFY(reader->text(QAccessible::Name).endsWith('.'));
+            QCOMPARE(reader->childCount(), 0);
+        }
+
+        // A click on the picture is a click on what is behind it. Nothing in it takes the keyboard.
+        QSignalSpy closed(session.get(), &ViewerSession::closeRequested);
+        QSignalSpy opens(empty, SIGNAL(openRequested()));
+        for (const auto *name : {"lessonFinder", "lessonPointer"}) {
+            go(1);
+            at(.28);
+            QTest::mouseClick(window, Qt::LeftButton, {}, place(name).center().toPoint());
+            QCOMPARE(empty->property("lesson").toInt(), 0);
+            QVERIFY(!shown("lesson"));
+            QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50);
+        }
+        QCOMPARE(closed.count(), 0);
+        QCOMPARE(opens.count(), 0);
+
+        // In every window and with the Dock on any side, all of it stays inside, and only the pointer crosses the bar.
+        struct Fit {
+            const char *name;
+            QSize size;
+            QMargins margins;
+        };
+        for (const auto &[name, size, margins] :
+             {Fit{"1440x900", {1440, 900}, {0, 32, 0, 90}}, Fit{"900x600", {900, 600}, {0, 32, 0, 90}},
+              Fit{"left", {1440, 900}, {80, 32, 0, 0}}, Fit{"right", {900, 600}, {0, 32, 80, 0}},
+              Fit{"hidden", {1440, 900}, {0, 32, 0, 0}}, Fit{"large", {1440, 900}, {0, 32, 0, 160}},
+              Fit{"700x900", {700, 900}, {0, 32, 0, 90}}, Fit{"440x340", {440, 340}, {0, 32, 0, 90}},
+              Fit{"440x340-left", {440, 340}, {80, 32, 0, 0}}}) {
+            window->setGeometry({{30, 20}, size});
+            QTRY_COMPARE(window->size(), size);
+            guide->margins = margins;
+            guide->readReserved();
+            const QRectF all({}, size);
+            const auto room = all.marginsRemoved(margins);
+            QTRY_COMPARE(QRectF(guide->room()), room);
+            QTRY_COMPARE(place("openPhoto"), stand());
+            for (int i = 1; i <= 6; ++i) {
+                go(i);
+                QTRY_COMPARE(place("tourFrame").center().y(), empty->property("row").toReal());
+                QTRY_COMPARE(place("openPhoto"), stand());
+                for (int percent = 0; percent <= 100; percent += 4) {
+                    at(percent / 100.);
+                    for (const auto *part : {"lessonDock", "lessonFinder", "lessonPhoto", "lessonMenu",
+                                             "lessonOpenWith", "lessonMenuBar", "lessonFileMenu", "lessonKeys",
+                                             "lessonPassing", "lessonMac"}) {
+                        const auto here = place(part);
+                        if (here.isNull())
+                            continue;
+                        const auto what = QString("%1 %2 at %3").arg(name, part).arg(percent).toUtf8();
+                        // It grows out of the Dock, and the menu bar slides in from above.
+                        // The Dock comes in over the filmstrip, as the real one does.
+                        if (part == QByteArray("lessonDock"))
+                            continue;
+                        const bool growing = i == 1 && percent < 26 && part == QByteArray("lessonFinder");
+                        QVERIFY2(growing || part == QByteArray("lessonMenuBar") || all.contains(here), what);
+                        QVERIFY2(growing || !here.intersects(place("tourFrame")), what);
+                        const auto words = shown("giantWords")->parentItem()->property("secondLine").toReal();
+                        const bool below = part == QByteArray("lessonFinder") || part == QByteArray("lessonKeys")
+                                           || part == QByteArray("lessonMac");
+                        QVERIFY2(growing || !below || here.top() >= stand().top() + words * stand().width() / 1080, what);
+                    }
+                    for (auto *shadow : parts(on().constFirst())) {
+                        if (shadow->objectName() != "lessonShadow")
+                            continue;
+                        qreal opacity = 1;
+                        for (auto *item = shadow; item; item = item->parentItem())
+                            opacity *= item->isVisible() ? item->opacity() : 0;
+                        const auto dark = shadow->mapRectToScene(shadow->childrenRect());
+                        const auto what = QString("%1 %2 at %3").arg(name).arg(i).arg(percent).toUtf8();
+                        QVERIFY2(opacity == 0 || (i == 1 && percent < 26) || !dark.intersects(place("tourFrame")), what);
+                    }
+                    if (auto *pointer = shown("lessonPointer"))
+                        QVERIFY(all.contains(pointer->mapToScene({0, 0})));
+                }
+            }
+            go(1);
+            at(.16);
+            const auto dock = place("lessonDock");
+            QVERIFY(all.contains(dock));
+            QVERIFY(dock.contains(place("lessonFinderIcon").center()));
+            QVERIFY(place("lessonFinderIcon").contains(tip()));
+            if (margins.left())
+                QVERIFY(dock.right() <= room.left());
+            else if (margins.right())
+                QVERIFY(dock.left() >= room.right());
+            else if (margins.bottom())
+                QVERIFY(dock.top() >= room.bottom());
+            if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
+                const QList<QList<int>> moments{{2, 8, 20, 28, 47, 65, 80, 98}, {2, 8, 28, 40, 52, 60, 80, 98}, {2, 16, 28, 45, 60, 80, 98},
+                                                  {10, 22, 30, 45, 65, 80, 97}, {8, 20, 36, 46, 60, 78, 95}, {5, 15, 18, 28, 41, 55, 67, 80, 98}};
+                for (int i = 1; i <= 6; ++i) {
+                    go(i);
+                    QTest::qWait(1100);
+                    for (const int percent : moments[i - 1]) {
+                        at(percent / 100.);
+                        QTest::qWait(350); // The bar fades.
+                        capture(QString("%1-%2-%3").arg(name).arg(i).arg(percent, 2, 10, QChar('0')));
+                    }
+                }
+            }
+        }
+    }
+
+    void leaveLastLesson_data()
+    {
+        QTest::addColumn<qreal>("time");
+        QTest::newRow("ask") << .28;
+        QTest::newRow("waiting") << .55;
+        QTest::newRow("done") << .8;
+    }
+
+    // While the bar plays the question, the tour may end or be covered from outside.
+    void leaveLastLesson()
+    {
+        QFETCH(qreal, time);
+        desktop.reset(); // It would fill the screen again.
+        auto *guide = new FakeFinderGuide(window);
+        window->setProperty("finderGuide", QVariant::fromValue<QObject *>(guide));
+        auto *viewer = new FakeDefaultViewer(window);
+        window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
+        const auto shown = [&](const char *name) { return visualItem(window->contentItem(), name); };
+        QTRY_VERIFY(shown("showMeHow"));
+        auto *empty = shown("openPhoto")->parentItem();
+        auto *frame = window->findChild<QQuickItem *>("tourFrame");
+        auto *film = window->findChild<QQuickItem *>("tourFilm");
+        auto *strip = frame->parentItem();
+        const auto step = [&] { return strip->property("step").toString(); };
+        const auto play = [&] {
+            QMetaObject::invokeMethod(empty, "go", Q_ARG(int, 6));
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); // the lesson before
+            auto *lesson = empty->findChild<QQuickItem *>("lesson");
+            lesson->setProperty("animate", true);
+            lesson->setProperty("paused", true);
+            lesson->setProperty("time", time);
+            QCOMPARE(step(), QTest::currentDataTag());
+            QTRY_COMPARE(frame->opacity(), step() == "waiting" ? 0 : 1);
+        };
+
+        // Preferences only covers it, and the clock goes on where it stood.
+        if (!session->reducedMotion()) {
+            QMetaObject::invokeMethod(empty, "go", Q_ARG(int, 6));
+            QTRY_COMPARE_WITH_TIMEOUT(step(), QTest::currentDataTag(), 9000);
+            auto *settings = window->findChild<QObject *>("settings");
+            QVERIFY(QMetaObject::invokeMethod(window, "showSettings"));
+            QTRY_VERIFY(!strip->isVisible());
+            QTRY_VERIFY(settings->property("opened").toBool());
+            QCOMPARE(step(), QTest::currentDataTag());
+            QVERIFY(QMetaObject::invokeMethod(settings, "close"));
+            QTRY_COMPARE(strip->opacity(), 1);
+            QCOMPARE(empty->property("lesson").toInt(), 6);
+            QCOMPARE(step(), QTest::currentDataTag());
+            QTRY_COMPARE(frame->opacity(), step() == "waiting" ? 0 : 1);
+        }
+
+        // Finder in front ends it. The strip fades out as it was, and returns with its own words.
+        guide->finderInFront(true);
+        QCOMPARE(empty->property("lesson").toInt(), 0);
+        QVERIFY(!session->touring());
+        QCOMPARE(step(), QTest::currentDataTag());
+        QTRY_VERIFY(!strip->isVisible());
+        guide->finderInFront(false);
+        QTRY_VERIFY(shown("showMeHow"));
+        QMetaObject::invokeMethod(empty, "go", Q_ARG(int, 1));
+        QTRY_COMPARE(strip->opacity(), 1);
+        QCOMPARE(step(), "");
+        QCOMPARE(shown("tourBar")->property("text").toString(), "NEXT");
+        for (auto *item : {frame, film, shown("tourBar")->parentItem()})
+            QTRY_COMPARE(item->opacity(), 1);
+        QVERIFY(!shown("tourQuestion") && !shown("tourDone"));
+
+        // So does a photo.
+        play();
+        open(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"));
+        QCOMPARE(empty->property("lesson").toInt(), 0);
+        QVERIFY(!session->touring());
+        QVERIFY(!strip->isVisible() && !shown("lesson"));
+        QVERIFY(viewer->requests.isEmpty());
+    }
+
     void offerDefaultQuietly()
     {
         const auto attach = [&] {
@@ -492,26 +1870,21 @@ private slots:
         const auto today = QDate::currentDate().toString(Qt::ISODate);
         auto *accept = window->findChild<QQuickItem *>("acceptDefault");
         auto *film = window->findChild<QQuickItem *>("filmstrip");
-        auto *choose = window->findChild<QQuickItem *>("chooseDefault");
-        auto *menu = window->findChild<QObject *>("chooseDefaultMenu");
-        QVERIFY(accept && film && choose && menu);
+        auto *question = window->findChild<QQuickItem *>("defaultQuestion");
+        QVERIFY(accept && film && question);
+        QVERIFY(!window->findChild<QObject *>("chooseDefault")); // Preferences has the other formats.
         const auto settled = [&] { return accept->isVisible() && qFuzzyCompare(accept->parentItem()->opacity(), 1); };
 
         auto *viewer = attach();
-        viewer->offerFor(photo); // The first visit only looks around.
-        viewer->offerFor(photo);
-        QVERIFY(viewer->offer().isEmpty());
-        QSettings().clear();
-        attach(); // A first visit counts even if no question was due in it.
-
-        // A later visit asks once the photo has been open for a moment.
-        viewer = attach();
+        // The first visit asks too, once the photo has been open for a moment.
         open(photo);
         QVERIFY(viewer->offer().isEmpty() && !accept->isVisible());
         QTRY_COMPARE(viewer->offer(), "ask");
         QTRY_VERIFY(settled());
         QVERIFY(film->isVisible()); // The photos stay on both sides.
-        QCOMPARE(choose->property("text").toString(), "JPEG");
+        QCOMPARE(question->property("text").toString(), "ALWAYS OPEN JPEG IN SHOTVIEW?");
+        QCOMPARE(accept->property("text").toString(), "YES");
+        QVERIFY(!accept->hasActiveFocus()); // Unlike the Trash question, it takes no keys.
         QVERIFY(viewer->requests.isEmpty());
         QCOMPARE(QSettings().value("defaultOffers/JPEG").toString(), today);
         if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
@@ -553,13 +1926,14 @@ private slots:
         viewer->offerFor(photo);
         QCOMPARE(viewer->offer(), "ask");
         QTRY_VERIFY(settled());
-        // Another format can be chosen instead.
-        click("chooseDefault");
-        QTRY_VERIFY(menu->property("opened").toBool());
-        QVERIFY(!window->grabWindow().isNull());
-        click("chooseDefaultOption1");
-        QTRY_VERIFY(!menu->property("visible").toBool());
-        QCOMPARE(choose->property("text").toString(), "PNG");
+        QTest::keyClick(window, Qt::Key_Escape); // Closes the question, not ShotView.
+        QVERIFY(viewer->offer().isEmpty() && viewer->requests.isEmpty() && window->isVisible());
+        QCOMPARE(session->fileName(), "IMG_2846.jpg");
+
+        QSettings().setValue("defaultOffers/JPEG", "2026-01-01");
+        viewer = attach();
+        viewer->offerFor(photo);
+        QTRY_VERIFY(settled());
         click("declineDefault");
         QVERIFY(viewer->offer().isEmpty() && viewer->requests.isEmpty() && window->isVisible());
         QCOMPARE(QSettings().value("defaultOffers/JPEG").toString(), "closed");
@@ -587,6 +1961,57 @@ private slots:
         viewer = attach();
         viewer->offerFor("clip.mov");
         QVERIFY(viewer->offer().isEmpty());
+
+        // The longest name a format can have, its identifier, shrinks to fit a narrow window.
+        QSettings().clear();
+        desktop.reset(); // It would fill the screen again.
+        const auto size = window->size();
+        const auto restore = qScopeGuard([&] { window->setGeometry({{}, size}); });
+        window->setGeometry({{}, QSize(900, 600)});
+        QTRY_COMPARE(window->size(), QSize(900, 600));
+        viewer = attach();
+        viewer->known = {{"com.hasselblad.3fr-raw-image", "public.jpeg"}};
+        viewer->remaining = viewer->known;
+        viewer->offerFor(photo);
+        QTRY_VERIFY(settled());
+        QVERIFY(question->property("text").toString().contains("com.hasselblad.3fr-raw-image"));
+        QTRY_VERIFY(question->property("contentHeight").toReal() <= question->height()
+                    && question->property("contentWidth").toReal() <= question->width());
+    }
+
+    void defaultOfferWaitsForMacOS()
+    {
+        QTemporaryDir folder;
+        for (auto name : {"a.jpg", "b.jpg", "c.jpg"})
+            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2845.jpg"), folder.filePath(name)));
+        const auto answer = [] {
+            macosAsks = false;
+            macosAsks.notify_all();
+        };
+        const auto cleanup = qScopeGuard(answer);
+        auto *button = window->findChild<QQuickItem *>("seeTheRest");
+        auto *film = window->findChild<QQuickItem *>("filmstrip");
+        QVERIFY(button && film);
+        QSignalSpy revealed(session.get(), &ViewerSession::folderRevealed);
+        auto *viewer = new FakeDefaultViewer(window);
+        window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
+
+        macosAsks = true;
+        session->openPath(folder.filePath("b.jpg"));
+        QTRY_VERIFY(!session->imageSource().isEmpty());
+        QTest::qWait(2300);
+        QCOMPARE(viewer->offer(), "");
+        QCOMPARE(foldersWaiting.load(), 1);
+        // The rest of the sandbox's behavior stays away.
+        QTest::mouseMove(window, {200, 310}); // Wake the controls, which fade when idle.
+        QTRY_VERIFY(film->isVisible());
+        QVERIFY(film->isVisible() && !button->isVisible() && !session->folderPending());
+
+        answer();
+        QTRY_COMPARE(session->count(), 3);
+        QVERIFY(film->isVisible() && !button->isVisible() && revealed.isEmpty());
+        QTest::qWait(2300);
+        QCOMPARE(viewer->offer(), ""); // The folder was this visit's question.
     }
 
     void seeTheRest()
@@ -609,7 +2034,6 @@ private slots:
         QVERIFY(session->error().isEmpty());
         QVERIFY(asked.isEmpty()); // Nothing opens by itself.
         // The default viewer question waits for a visit with a filmstrip.
-        QSettings().setValue("visitedBefore", true);
         auto *early = new FakeDefaultViewer(window);
         window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(early));
         QTest::qWait(2300);
@@ -652,7 +2076,6 @@ private slots:
 
         // The folder window was this visit's question.
         auto *viewer = new FakeDefaultViewer(window);
-        QSettings().setValue("visitedBefore", true);
         window->setProperty("defaultViewer", QVariant::fromValue<QObject *>(viewer));
         QTest::qWait(2300);
         QVERIFY(viewer->offer().isEmpty());
@@ -1314,6 +2737,55 @@ private slots:
         QTRY_VERIFY(!iso->isVisible());
     }
 
+    void copySaysCopied()
+    {
+        const auto cleanup = qScopeGuard([] { QGuiApplication::clipboard()->clear(); });
+        QTemporaryDir folder;
+        for (const auto *name : {"a.jpg", "b.jpg", "c.jpg"})
+            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"), folder.filePath(name)));
+        open(folder.filePath("b.jpg"));
+        QTRY_COMPARE(session->count(), 3);
+        auto *note = window->findChild<QQuickItem *>("copiedNote");
+        auto *film = window->findChild<QQuickItem *>("filmstrip");
+        QVERIFY(note && film && !note->isVisible());
+        const auto *text = window->findChild<QQuickItem *>("copiedText");
+        const auto settled = [&] { return note->isVisible() && note->opacity() == 1 && note->width() > 103; };
+
+        session->copyPhoto();
+        QTRY_VERIFY(settled());
+        QVERIFY(film->isVisible()); // The photos stay on both sides.
+        QCOMPARE(text->property("text").toString(), QString::fromUtf8("✓  COPIED"));
+        QVERIFY(text->width() < note->width());
+        QVERIFY(qAbs(note->mapRectToScene(note->boundingRect()).center().x() - window->width() / 2.) <= 1);
+        if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE"))
+            QVERIFY(window->grabWindow().save("copied.png"));
+        QTRY_VERIFY(!note->isVisible()); // By itself.
+
+        // The path says it too. Another photo clears it at once.
+        session->copyPath();
+        QTRY_VERIFY(settled());
+        session->step(1);
+        QVERIFY(!note->isVisible());
+
+        // Without a filmstrip, it still shows.
+        window->setProperty("strip", false);
+        session->copyPhoto();
+        QTRY_VERIFY(settled());
+        QVERIFY(!film->isVisible());
+        if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
+            QTest::qWait(600);
+            QVERIFY(window->grabWindow().save("copied-no-strip.png"));
+        }
+
+        // A question takes its place, and leaves nothing behind.
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QTRY_VERIFY(window->property("asking").toBool());
+        QVERIFY(!note->isVisible());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTest::qWait(1600);
+        QVERIFY(!note->isVisible());
+    }
+
     void confirmAndCancelTrash()
     {
         QTemporaryDir folder;
@@ -1370,6 +2842,84 @@ private slots:
         QCOMPARE(contents(QDir::home().filePath(".Trash/" + name)), first);
 #endif
     }
+
+#ifdef Q_OS_MACOS
+    void undoTrash()
+    {
+        if (qEnvironmentVariableIntValue("SHOTVIEW_TEST_TRASH") != 1)
+            QSKIP("Set SHOTVIEW_TEST_TRASH=1 to exercise the system Trash");
+        QTemporaryDir folder;
+        const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const auto file = [&](const char *name) { return folder.filePath(name + id + ".jpg"); };
+        for (const auto *name : {"a", "b", "c"})
+            QVERIFY(QFile::copy(QStringLiteral(SAMPLE_DIR "/IMG_2846.jpg"), file(name)));
+        open(file("b"));
+        QTRY_COMPARE(session->count(), 3);
+        session->toggleFavorite();
+        session->rotate(90);
+        const auto before = contents(file("b"));
+        QVERIFY(!session->canUndoTrash());
+        auto *note = window->findChild<QQuickItem *>("trashedNote");
+        const auto settled = [&] { return note->isVisible() && note->width() > 300 && note->property("clarity") == 1; };
+        const auto trash = [&] {
+            QTRY_VERIFY(!session->busy() && !session->imageSource().isEmpty());
+            QTest::keyClick(window, Qt::Key_Delete);
+            QTRY_VERIFY(window->property("asking").toBool());
+            QTest::keyClick(window, Qt::Key_Return);
+        };
+
+        trash();
+        QVERIFY(!QFile::exists(file("b")));
+        QCOMPARE(session->path(), file("c"));
+        QTRY_VERIFY(settled());
+        if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
+            QTest::qWait(500);
+            QVERIFY(window->grabWindow().save("trashed.png"));
+        }
+        click("undoTrash");
+        QCOMPARE(contents(file("b")), before);
+        QCOMPARE(session->path(), file("b"));
+        QVERIFY(session->favorite() && !session->canUndoTrash() && !note->isVisible());
+        QCOMPARE(session->rotation(), 90);
+        QTRY_COMPARE(session->count(), 3);
+        QCOMPARE(session->index(), 1);
+
+        // Two photos come back in reverse order, also after the note has left.
+        trash();
+        trash();
+        QTRY_VERIFY(settled());
+        QTest::keyClick(window, Qt::Key_Escape); // Closes the note, not ShotView.
+        QVERIFY(!note->isVisible() && window->isVisible());
+        session->undoTrash();
+        QCOMPARE(session->path(), file("c"));
+        // It never replaces another file.
+        QVERIFY(replaceFile(file("b"), "other"));
+        session->undoTrash();
+        QCOMPARE(contents(file("b")), QByteArray("other"));
+        QVERIFY(!session->error().isEmpty() && session->canUndoTrash());
+        QVERIFY(QFile::remove(file("b")));
+        session->undoTrash();
+        QCOMPARE(contents(file("b")), before);
+        QVERIFY(session->error().isEmpty());
+
+        // The only photo of a folder.
+        QVERIFY(QFile::remove(file("a")) && QFile::remove(file("c")));
+        open(file("b"));
+        QTRY_VERIFY(!session->folderReading());
+        QCOMPARE(session->count(), 1);
+        trash();
+        QCOMPARE(session->count(), 0);
+        QCOMPARE(session->errorAction(), "Undo");
+        if (qEnvironmentVariableIsSet("SHOTVIEW_CAPTURE")) {
+            QTest::qWait(800);
+            QVERIFY(window->grabWindow().save("trashed-last.png"));
+        }
+        session->resolveError();
+        QCOMPARE(session->path(), file("b"));
+        QCOMPARE(contents(file("b")), before);
+        session->toggleFavorite();
+    }
+#endif
 
     void tenThousandPhotos()
     {
