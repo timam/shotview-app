@@ -555,6 +555,20 @@ private slots:
         QCOMPARE(features[2].parts, (std::vector{QPolygonF{{0, 0}}, QPolygonF{{0.5, 0.25}}}));
     }
 
+    void ramps()
+    {
+        const auto road = [](const QByteArray &layerName, const QList<std::pair<QByteArray, QByteArray>> &tags) {
+            const auto features = readTile(layer(layerName, {{tags, 2, geometry({{{0, 0}, {9, 9}}})}}), {});
+            return features.size() == 1 && features.front().ramp;
+        };
+        const std::pair<QByteArray, QByteArray> motorway{"class", text("motorway")};
+        QVERIFY(road("transportation", {motorway, {"ramp", number(4, 1)}}));
+        QVERIFY(road("transportation", {{"ramp", signedZigzag(1)}, motorway}));
+        QVERIFY(!road("transportation", {motorway}));
+        QVERIFY(!road("transportation", {motorway, {"ramp", number(4, 0)}}));
+        QVERIFY(!road("transportation", {motorway, {"ramp", text("1")}}));
+    }
+
     void keepsOnlyTheMapsLayers()
     {
         QByteArray tile;
@@ -946,7 +960,8 @@ private slots:
         buffer.open(QBuffer::WriteOnly);
         QImage(512, 512, QImage::Format_RGB32).save(&buffer, "PNG");
         QTest::newRow("another format") << reply("image/webp", png);
-        QTest::newRow("cut") << reply("image/webp", landTile().chopped(200));
+        const auto land = landTile();
+        QTest::newRow("cut") << reply("image/webp", land.first(land.size() / 2));
     }
 
     void withoutLand()
@@ -1314,9 +1329,16 @@ private slots:
         MapData data{panelView()};
         data.land = {{{-5000, -5000, 10000, 10000}, {1, 2, 3}}, {{}, {}}};
         QCOMPARE(brightness(drawMap(data, data.view, 2)), 0.);
+        // Parts that don't fit together.
+        const std::vector<float> high(MapData::landSize * MapData::landSize, 100.f);
+        for (const QRectF &other : {QRectF(9.6, 0, 1, 1), QRectF(0, 9.6, 1, 1), QRectF(-4, -4, 1, 1)}) {
+            data.land = {{other, high}, {{0, 0, 10, 10}, high}};
+            QCOMPARE(brightness(drawMap(data, data.view, 2)), 0.);
+        }
 
         data = landscape();
-        for (const MapView &view : {MapView{{}, {}, {}, 24}, MapView{{}, {450, 410}, {}, 0}, MapView{{}, {450, 410}, {}, qInf()}, MapView{{}, {450, 410}, {}, qQNaN()},
+        for (const MapView &view : {MapView{{}, {}, {}, 24}, MapView{{}, {450, 410}, {}, 0}, MapView{{}, {450, 410}, {}, qInf()},
+                                    MapView{{}, {450, 410}, {}, 1e-9}, MapView{{}, {450, 410}, {}, qQNaN()},
                                     MapView{{}, {qQNaN(), 410}, {}, 24}, MapView{{}, {1e9, 1e9}, {}, 24}})
             QVERIFY(drawMap(data, view, 2).isNull());
         QVERIFY(drawMap(data, data.view, 0).isNull());
@@ -1358,6 +1380,17 @@ private slots:
         QVERIFY(isAbout(draw("waterway", "canal"), .3));
         QCOMPARE(draw("waterway", "stream"), 0.);
         QCOMPARE(draw("park", "national_park"), 0.);
+        // A ramp is lighter than the road it leads to.
+        const auto ramp = [](const QString &kind) {
+            MapData data{panelView(11)};
+            auto road = feature(MapFeature::Line, "transportation", kind, {{0, -3000}, {0, 3000}});
+            road.ramp = true;
+            data.tiles = {mapTile({0, 0}, {road})};
+            return brightness(drawMap(data, data.view, 2), {190, 200, 20, 20}) / 255 * 20;
+        };
+        QVERIFY(isAbout(ramp("motorway"), 1.1 * .75));
+        QVERIFY(isAbout(ramp("secondary"), 1.1 * .75));
+        QVERIFY(isAbout(ramp("minor"), .7 * .42));
         // These only bring more names.
         QCOMPARE(draw("transportation", "motorway", 24, 14), 0.);
     }
@@ -1426,12 +1459,93 @@ private slots:
 
     void drawsQuickly()
     {
-        const auto data = landscape();
+        // Hills, water and the streets of a large city, 80 m apart, from a tile's corner to the other.
+        auto data = landscape();
+        for (const QPoint &at : {QPoint(-1, -1), QPoint(0, -1), QPoint(-1, 0), QPoint(0, 0)}) {
+            std::vector<MapFeature> streets;
+            for (int i = 0; i < 50; ++i) {
+                const double away = (i + .5) / 50;
+                for (int block = 0; block < 50; ++block) {
+                    const double from = block / 50., to = from + 1 / 50.;
+                    streets.push_back({MapFeature::Line, "transportation", "minor", {}, 0,
+                                       {QPolygonF(QList<QPointF>{{from, away}, {to, away}})}});
+                    streets.push_back({MapFeature::Line, "transportation", "minor", {}, 0,
+                                       {QPolygonF(QList<QPointF>{{away, from}, {away, to}})}});
+                }
+            }
+            data.tiles.push_back(mapTile(at, streets));
+        }
+        const MapView view{{}, {435, 436}, {217, 218}, 24};
+        qint64 best = std::numeric_limits<qint64>::max();
+        QImage picture;
+        for (int run = 0; run < 3; ++run) {
+            QElapsedTimer timer;
+            timer.start();
+            picture = drawMap(data, view, 2);
+            best = qMin(best, timer.elapsed());
+        }
+        QVERIFY2(best < 150, qPrintable(u"%1 ms"_s.arg(best)));
+        // Nothing was left out: the last streets, in the south-east, are there too.
+        QVERIFY(brightness(picture, {375, 218, 10, 60}) > 5);
+    }
+
+    void tooMuchToDraw_data()
+    {
+        QTest::addColumn<MapFeature::Shape>("shape");
+        QTest::addColumn<QString>("layer");
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<int>("features");
+        QTest::addColumn<int>("parts");
+        QTest::addColumn<int>("points");
+        QTest::addColumn<double>("reach"); // from point to point, as a part of the tile
+        QTest::newRow("water rings") << MapFeature::Area << "water" << "lake" << 5000 << 1 << 4 << 1.;
+        QTest::newRow("rings of one water") << MapFeature::Area << "water" << "lake" << 1 << 20000 << 4 << 1.;
+        QTest::newRow("ponds") << MapFeature::Area << "water" << "lake" << 300000 << 1 << 4 << .002;
+        QTest::newRow("tangled water") << MapFeature::Area << "water" << "lake" << 1 << 1 << 500000 << 1.;
+        QTest::newRow("ice") << MapFeature::Area << "landcover" << "ice" << 5000 << 1 << 4 << 1.;
+        QTest::newRow("motorways") << MapFeature::Line << "transportation" << "motorway" << 20000 << 1 << 2 << 1.;
+        QTest::newRow("tangled motorway") << MapFeature::Line << "transportation" << "motorway" << 1 << 1 << 500000 << 1.;
+        QTest::newRow("smaller tangles") << MapFeature::Line << "transportation" << "motorway" << 100 << 1 << 300 << 1.;
+        QTest::newRow("tiny steps") << MapFeature::Line << "transportation" << "motorway" << 1 << 1 << 2000000 << 1e-5;
+        QTest::newRow("short steps") << MapFeature::Line << "transportation" << "motorway" << 1 << 1 << 2000000 << .002;
+        QTest::newRow("tiny roads") << MapFeature::Line << "transportation" << "motorway" << 1 << 600000 << 2 << 1e-4;
+        QTest::newRow("many small roads") << MapFeature::Line << "transportation" << "path" << 600000 << 1 << 2 << .002;
+        QTest::newRow("long class") << MapFeature::Line << "transportation" << QString(1000, u'm') << 600000 << 1 << 2 << 1e-4;
+    }
+
+    void tooMuchToDraw()
+    {
+        QFETCH(MapFeature::Shape, shape);
+        QFETCH(QString, layer);
+        QFETCH(QString, kind);
+        QFETCH(int, features);
+        QFETCH(int, parts);
+        QFETCH(int, points);
+        QFETCH(double, reach);
+        QRandomGenerator random(7);
+        const auto anywhere = [&] { return QPointF(random.generateDouble(), random.generateDouble()); };
+        std::vector<MapFeature> made;
+        for (int i = 0; i < features; ++i) {
+            MapFeature one{shape, layer, kind, {}, 0, {}};
+            for (int j = 0; j < parts; ++j) {
+                QPolygonF part{anywhere()};
+                while (part.size() < points) {
+                    auto next = part.constLast() + (anywhere() - QPointF(.5, .5)) * 2 * reach;
+                    part += QPointF(qBound(0., next.x(), 1.), qBound(0., next.y(), 1.));
+                }
+                one.parts.push_back(part);
+            }
+            made.push_back(std::move(one));
+        }
+        const MapView view{{}, {435, 436}, {217, 218}, 24};
+        MapData data{view};
+        data.tiles = {{{13, 0, 0}, {-5200, -5200, 10400, 10400}, std::move(made)}};
         QElapsedTimer timer;
         timer.start();
-        drawMap(data, {{}, {435, 436}, {217, 218}, 24}, 2);
+        drawMap(data, view, 2);
         const auto took = timer.elapsed();
-        QVERIFY2(took < 150, qPrintable(u"%1 ms"_s.arg(took)));
+        qInfo("%lld ms", took);
+        QVERIFY(took < 1500);
     }
 };
 

@@ -172,13 +172,15 @@ bool readLayer(QByteArrayView bytes, const QList<QByteArray> &nameKeys, qsizetyp
 
     // What each key is for, found once: a tile can hold millions of tags. A name's role is its rank
     // in nameKeys, the best first.
-    const qsizetype other = nameKeys.size(), kindKey = -1, heightKey = -2;
+    const qsizetype other = nameKeys.size(), kindKey = -1, heightKey = -2, rampKey = -3;
     std::vector<qsizetype> roles(keys.size(), other);
     for (size_t i = 0; i < keys.size(); ++i) {
         if (keys[i] == "class")
             roles[i] = kindKey;
         else if (keys[i] == "ele")
             roles[i] = heightKey;
+        else if (keys[i] == "ramp")
+            roles[i] = rampKey;
         else if (keys[i].startsWith("name"))
             roles[i] = std::find_if(nameKeys.begin(), nameKeys.end(),
                                     [&](const QByteArray &wanted) { return keys[i] == wanted; })
@@ -214,6 +216,8 @@ bool readLayer(QByteArrayView bytes, const QList<QByteArray> &nameKeys, qsizetyp
                 const double meters = value.toDouble();
                 if (meters >= -11'000 && meters <= 9'000)
                     feature.height = qRound(meters);
+            } else if (role == rampKey && !isText) {
+                feature.ramp = value.toDouble() > 0;
             } else if (role >= 0 && role < best && isText && !value.toString().isEmpty()) {
                 best = role;
                 feature.name = value.toString();

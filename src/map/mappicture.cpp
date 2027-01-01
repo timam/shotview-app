@@ -30,6 +30,20 @@ bool isCity(const MapView &view)
     return view.metersPerPoint < 12;
 }
 
+// What one picture may still take, in about microseconds on an M1. Tokyo at 24 m needs a third of it.
+// Damaged or hostile tiles could go on for minutes; what is too much for the rest is left out.
+struct Budget {
+    double left = 600'000;
+
+    bool allows(double cost)
+    {
+        if (cost > left)
+            return false;
+        left -= cost;
+        return true;
+    }
+};
+
 // How much of a pixel a line covers whose middle is this far away.
 float covered(float distance, float width)
 {
@@ -83,8 +97,11 @@ std::vector<float> heightsFor(const std::vector<MapData::Land> &land, const Canv
     for (const auto &part : land) {
         if (part.heights.size() != size_t(side) * side || !(part.area.width() > 0))
             continue;
-        const int left = qRound((part.area.x() - all.x()) / tile) * side;
-        const int top = qRound((part.area.y() - all.y()) / tile) * side;
+        const double column = std::round((part.area.x() - all.x()) / tile);
+        const double row = std::round((part.area.y() - all.y()) / tile);
+        if (!(column >= 0 && column < tilesAcross && row >= 0 && row < tilesDown)) // of another size than the last
+            continue;
+        const int left = int(column) * side, top = int(row) * side;
         for (int y = 0; y < side; ++y) {
             std::transform(part.heights.begin() + y * side, part.heights.begin() + (y + 1) * side,
                            joined.begin() + size_t(top + y) * across + left, [](float height) {
@@ -124,9 +141,15 @@ std::vector<float> heightsFor(const std::vector<MapData::Land> &land, const Canv
     return evened(std::move(heights), canvas.width + 2, canvas.height + 2, canvas.metersPerPixel);
 }
 
-// Calls back with each line or ring of a feature that may be seen, in pixels.
+// A line or ring in pixels, and about how long it is there.
+struct Drawn {
+    QPolygonF points;
+    double length = 0;
+};
+
+// Calls back with each line or ring of a feature that may be seen.
 void visit(const MapData::Tile &tile, const MapFeature &feature, const MapView &view, const Canvas &canvas,
-           const std::function<void(const QPolygonF &)> &found)
+           const std::function<void(Drawn &)> &found)
 {
     const double side = tile.area.width() / canvas.metersPerPixel;
     const QPointF corner = canvas.place + tile.area.topLeft() / canvas.metersPerPixel;
@@ -137,15 +160,27 @@ void visit(const MapData::Tile &tile, const MapFeature &feature, const MapView &
         // Tiles overlap a little; what is far outside is wrong, and too large to draw.
         if (bounds.left() < -1 || bounds.top() < -1 || bounds.right() > 2 || bounds.bottom() > 2)
             continue;
-        if (QRectF(corner + bounds.topLeft() * side, bounds.size() * side).adjusted(-1, -1, 1, 1).intersects(seen))
-            found(QTransform(side, 0, 0, side, corner.x(), corner.y()).map(part));
+        if (part.isEmpty() || !QRectF(corner + bounds.topLeft() * side, bounds.size() * side)
+                                   .adjusted(-1, -1, 1, 1).intersects(seen))
+            continue;
+        // Steps within half a pixel can't be seen.
+        Drawn drawn{{corner + part.constFirst() * side}};
+        for (qsizetype i = 1; i < part.size(); ++i) {
+            const auto point = corner + part[i] * side;
+            const double step = (point - drawn.points.constLast()).manhattanLength();
+            if (step >= .5 || (i == part.size() - 1 && drawn.points.size() == 1)) {
+                drawn.points += point;
+                drawn.length += step;
+            }
+        }
+        found(drawn);
     }
 }
 
 // How far each pixel lies inside an area, in pixels from its edge and .5 more. 0 outside, and empty
 // without any such area. Edges come from the whole picture, as the tiles cut their areas at their borders.
 std::vector<float> depthIn(const MapData &data, const MapView &view, const Canvas &canvas,
-                           const std::function<bool(const MapFeature &)> &wanted)
+                           Budget &budget, const std::function<bool(const MapFeature &)> &wanted)
 {
     QImage shape(canvas.width, canvas.height, QImage::Format_Alpha8);
     shape.fill(0);
@@ -157,7 +192,17 @@ std::vector<float> depthIn(const MapData &data, const MapView &view, const Canva
             if (tile.tile.zoom > 13 || feature.shape != MapFeature::Area || !wanted(feature))
                 continue;
             QPainterPath path; // a ring inside another is a hole
-            visit(tile, feature, view, canvas, [&](const QPolygonF &ring) { path.addPolygon(ring); });
+            double length = 0;
+            visit(tile, feature, view, canvas, [&](Drawn &ring) {
+                // Each row sorts all edges that cross it, and then fills what lies between them.
+                const auto box = ring.points.boundingRect() & QRectF(shape.rect());
+                const double sorting = ring.length * (2 * length + ring.length) / canvas.height;
+                if (!budget.allows(1 + ring.points.size() * .5 + ring.length * .1 + sorting * .01
+                                   + box.width() * box.height() * .001))
+                    return;
+                length += ring.length;
+                path.addPolygon(ring.points);
+            });
             painter.fillPath(path, Qt::white);
             any |= !path.isEmpty();
         }
@@ -237,15 +282,15 @@ float heightStep(std::vector<float> slopes, double pixelsPerPoint)
 
 // Height lines, bright and wide where the land faces the light in the north-west, and the lines of
 // water and ice.
-std::vector<float> landLines(const MapData &data, const MapView &view, const Canvas &canvas)
+std::vector<float> landLines(const MapData &data, const MapView &view, const Canvas &canvas, Budget &budget)
 {
     const int width = canvas.width, height = canvas.height;
     const float scale = canvas.scale;
     std::vector<float> lines(size_t(width) * height);
-    const auto water = depthIn(data, view, canvas, [](const MapFeature &feature) {
+    const auto water = depthIn(data, view, canvas, budget, [](const MapFeature &feature) {
         return feature.layer == u"water" && feature.kind != u"swimming_pool";
     });
-    const auto ice = depthIn(data, view, canvas,
+    const auto ice = depthIn(data, view, canvas, budget,
                              [](const MapFeature &feature) { return feature.layer == u"landcover"; });
     const auto isLand = [&](size_t pixel) { return water.empty() || water[pixel] <= .5f; };
 
@@ -316,22 +361,24 @@ Stroke strokeFor(const MapFeature &feature, bool city)
         return {};
     if (feature.layer == u"waterway")
         return is("river", "canal") ? Stroke{1, .3} : Stroke{}; // streams would cover the hills with cracks
-    if (feature.layer != u"transportation" || is("rail", "transit", "ferry", "aerial", "pier"))
+    if (feature.layer != u"transportation" || feature.kind.size() > 50 || is("rail", "transit", "ferry", "aerial", "pier"))
         return {};
+    // Ramps as wide as their motorway would make a knot of every junction.
+    if (is("tertiary") || (feature.ramp && is("motorway", "trunk", "primary", "secondary")))
+        return {1.1, .75};
     if (is("motorway", "trunk"))
         return {2.4, 1};
     if (is("primary"))
         return {city ? 1.9 : 2.2, 1};
     if (is("secondary"))
         return {1.5, .9};
-    if (is("tertiary"))
-        return {1.1, .75};
     if (is("minor"))
         return city ? Stroke{.7, .42} : Stroke{.9, .6};
     return city ? Stroke{} : Stroke{.5, .3};
 }
 
-void addRoads(std::vector<float> &lines, const MapData &data, const MapView &view, const Canvas &canvas)
+void addRoads(std::vector<float> &lines, const MapData &data, const MapView &view, const Canvas &canvas,
+              Budget &budget)
 {
     const bool city = isCity(view);
     const double pixelsPerPoint = canvas.width / view.size.width();
@@ -340,8 +387,13 @@ void addRoads(std::vector<float> &lines, const MapData &data, const MapView &vie
         if (tile.tile.zoom > 13) // brings only names
             continue;
         for (const auto &feature : tile.features) {
-            if (const auto stroke = strokeFor(feature, city); stroke.width > 0)
-                visit(tile, feature, view, canvas, [&](const QPolygonF &line) { strokes[stroke].push_back(line); });
+            const auto stroke = strokeFor(feature, city);
+            if (stroke.width <= 0)
+                continue;
+            visit(tile, feature, view, canvas, [&](Drawn &road) {
+                if (budget.allows(1 + road.points.size() * .5 + road.length * stroke.width * pixelsPerPoint * .04))
+                    strokes[stroke].push_back(std::move(road.points));
+            });
         }
     }
     // Drawn solid and weakened together, so that a crossing or a road in two tiles is no brighter.
@@ -351,8 +403,11 @@ void addRoads(std::vector<float> &lines, const MapData &data, const MapView &vie
         QPainter painter(&layer);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(QPen(Qt::white, stroke.width * pixelsPerPoint, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        for (const auto &road : roads)
-            painter.drawPolyline(road);
+        // In short pieces, because the time for one grows with the square of its length.
+        for (const auto &road : roads) {
+            for (qsizetype from = 0; from == 0 || from < road.size() - 1; from += 3)
+                painter.drawPolyline(road.constData() + from, int(std::min<qsizetype>(4, road.size() - from)));
+        }
         painter.end();
         for (int y = 0; y < canvas.height; ++y) {
             const uchar *from = layer.constScanLine(y);
@@ -367,9 +422,9 @@ void addRoads(std::vector<float> &lines, const MapData &data, const MapView &vie
 QImage drawMap(const MapData &data, const MapView &view, qreal pixelRatio)
 {
     const QSizeF size = view.size * pixelRatio;
-    // Ten times the panel on a large display; more would only fill the memory.
+    // Ten times the panel on a large display; more would only fill the memory. The app stays above 6 m.
     if (!(size.width() >= 1 && size.height() >= 1 && size.width() * size.height() <= 40'000'000
-          && view.metersPerPoint > 0 && view.metersPerPoint < 1e5))
+          && view.metersPerPoint >= 1 && view.metersPerPoint < 1e5))
         return {};
     QImage picture(size.toSize(), QImage::Format_ARGB32_Premultiplied);
     if (picture.isNull())
@@ -379,8 +434,9 @@ QImage drawMap(const MapData &data, const MapView &view, qreal pixelRatio)
     const double closer = (isCity(view) ? 11 : 24) / view.metersPerPoint;
     const Canvas canvas{picture.width(), picture.height(), view.metersPerPoint / pixelRatio, view.dot * pixelRatio,
                         float(closer * pixelRatio / 2)};
-    auto lines = landLines(data, view, canvas);
-    addRoads(lines, data, view, canvas);
+    Budget budget;
+    auto lines = landLines(data, view, canvas, budget);
+    addRoads(lines, data, view, canvas, budget);
 
     // Lower pictures fade over less, so that something stays between.
     const double top = std::min(130., view.size.height() / 3), bottom = std::min(90., view.size.height() / 4);

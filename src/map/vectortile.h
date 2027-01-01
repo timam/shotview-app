@@ -15,6 +15,7 @@ struct MapFeature {
     // 0…1 within the tile, and a little past it where the tile overlaps its neighbors. Each point of
     // a Point feature, each line and each ring, the holes of an area too, is a part of its own.
     std::vector<QPolygonF> parts;
+    bool ramp = false; // leads onto a larger road, whose class it has
 };
 
 // Reads a Mapbox Vector Tile (OpenMapTiles layers), unpacked, as it came from the server. A tile that
