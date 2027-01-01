@@ -41,11 +41,13 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 |---|---|
 | benq/dc-c40.svg | Etsy listing |
 | canon/eos-1300d.svg | Foto de Vakman |
+| canon/eos-250d.svg | SRS Microsystems |
 | canon/eos-5d-mark-iii.svg | Amazon |
 | canon/eos-5d-mark-iv.svg | eBay listing |
 | canon/eos-5ds.svg | EOS magazine |
 | canon/eos-60d.svg | KindPNG |
 | canon/eos-6d-mark-ii.svg | Best Buy |
+| canon/eos-6d.svg | Thanh Mai |
 | canon/eos-70d.svg | S.C.V. Photography Ideas |
 | canon/eos-77d.svg | JIB |
 | canon/eos-90d.svg | Best Buy |
@@ -80,6 +82,7 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | fujifilm/x-t20.svg | DPReview |
 | fujifilm/x-t30.svg | Shopee listing |
 | fujifilm/x-t4.svg | Clifton Cameras |
+| fujifilm/x100t.svg | One Scene |
 | fujifilm/x100v.svg | Best Buy |
 | fujifilm/x100vi.svg | digiDirect |
 | hp/photosmart-mz67.svg | Adorama |
@@ -88,9 +91,11 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | leica/m11.svg | Red Dot Cameras |
 | leica/q2.svg | Honey |
 | leica/q3.svg | Leica Store Malaysia |
+| leica/sl2.svg | Leica Classic |
 | nikon/coolpix-l28.svg | Crutchfield |
 | nikon/d3300.svg | Thanh Mai |
 | nikon/d3500.svg | Blumaple |
+| nikon/d4.svg | Yarkiy |
 | nikon/d5.svg | Giang Nam Camera |
 | nikon/d500.svg | Nikon Middle East |
 | nikon/d5300.svg | Telemart |
@@ -116,7 +121,10 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | olympus/fe-3010.svg | Green Mountain Camera |
 | olympus/om-d-e-m1.svg | Anh Duc Digital |
 | olympus/om-d-e-m10-mark-iv.svg | Backscatter |
+| olympus/om-d-e-m10.svg | ePHOTOzine |
+| olympus/om-d-e-m5-mark-ii.svg | Camera Boy |
 | olympus/om-d-e-m5-mark-iii.svg | Croma |
+| olympus/om-d-e-m5.svg | ePHOTOzine |
 | olympus/pen-f.svg | DPReview |
 | olympus/stylus-400.svg | Crutchfield |
 | olympus/tough-tg-6.svg | Imaging Resource |
@@ -146,7 +154,9 @@ Measured from a front-on photo seen in Google or Bing image search on 2026-12-31
 | sony/alpha-a6400.svg | Best Buy |
 | sony/alpha-a6500.svg | Crutchfield |
 | sony/alpha-a7-iii.svg | TecArt |
+| sony/alpha-a7r-iii.svg | shop product image |
 | sony/alpha-a9.svg | PClub |
+| sony/cyber-shot-dsc-rx1.svg | 1WorldSync |
 | sony/cyber-shot-dsc-tf1.svg | PC Press |
 | sony/zv-e10.svg | digiDirect |
 

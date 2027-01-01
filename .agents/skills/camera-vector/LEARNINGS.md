@@ -1300,3 +1300,14 @@ Outcome: Nikon Z9, Z5, Z50, D500, D7500 and D3500, Fujifilm X-T2, X-T30 and X100
 - Strap rings and clips hang over the lugs on the GX9 and GH4, so their lugs are drawn as a plain ring and are less certain. The a5100 lugs are left out for the same reason.
 - The second photos of the D800, a6300, a6500, GX9 and GH4 are taken at an angle or from above. They confirm the model and parts, not the outline.
 - The GX85 is postponed: the sites with a straight front photo refused the download.
+
+## 2027-01-01: Last ten sourced popular bodies (Canon 250D, 6D, Fujifilm X100T, Leica SL2, Nikon D4, Olympus E-M10, E-M5, E-M5 Mark II, Sony RX1, A7R III)
+
+- Eight passed on the first run. The D4 (edge 2.07) and E-M10 (top 89.5) failed because of their cut-outs: a floor shadow under the D4 and pale finder sides on the E-M10 that faded into the backdrop. Darkening the photo with a power of 2.2 shows where pale metal ends, so the missing area can be filled by its real edge.
+- Shrinking the whole D4 body line to fix small overlaps made the score worse (98.5 to 97.1). Correct the cut-out first, then move only the sides that are off.
+- When the crop cuts off a bright top, raise the threshold in `setup.py` before measuring.
+- Pass the body path through `behind()` when the lens reaches past the top or base (X100T, RX1). Otherwise the body line runs across the glass.
+- The E-M10 photo has a lens fitted, so its mount size comes from the E-M5 and the sides of the mount housing are estimated. They are less certain.
+- Straps hide the lugs on the three Olympus bodies, so the lugs are plain rings. The RX1 flash is raised in the photo and is left out.
+- The second photos of the 250D, X100T, SL2, E-M5 and A7R III are angled or from above. They confirm the model and parts, not the outline.
+- Still without a usable photo: Panasonic GX85 and Nikon D810.
