@@ -17,6 +17,9 @@ QColor frameColor(const QImage &photo);
 // The photo with its bright parts eased down, so that white text on it has a contrast of 4.5 to 1.
 QImage calmPhoto(QImage photo);
 
+// A small blurred copy that is stretched into the photo's soft colors. White stays readable on it.
+QImage softImage(const QImage &photo);
+
 struct DisplayFrame {
     QMutex mutex;
     QImage image;
@@ -35,6 +38,7 @@ private:
 };
 
 // Loads several thumbnails at once, and skips those that left the screen before their turn.
+// soft/ before a thumbnail's ID gives its soft colors.
 // calm/ and an encoded URL give a calm copy of the open photo, or of one that ships with ShotView.
 class ThumbnailProvider final : public QQuickAsyncImageProvider
 {

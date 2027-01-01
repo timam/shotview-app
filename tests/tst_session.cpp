@@ -1,4 +1,5 @@
 #include "app/viewersession.h"
+#include "models/photoprovider.h"
 #include "rawfixture.h"
 #include <QTemporaryDir>
 #include <QScopeGuard>
@@ -755,6 +756,85 @@ private slots:
         QTRY_VERIFY(!session.imageSource().isEmpty() && !session.showsHdr());
     }
 #endif
+
+    void softColors()
+    {
+        QImage photo(320, 200, QImage::Format_RGB32);
+        photo.fill(Qt::red);
+        for (int y = 0; y < photo.height(); ++y)
+            for (int x = photo.width() / 2; x < photo.width(); ++x)
+                photo.setPixelColor(x, y, Qt::blue);
+        const auto soft = softImage(photo);
+        QCOMPARE(soft.size(), QSize(144, 98));
+        const auto left = soft.pixelColor(0, 49), right = soft.pixelColor(143, 49);
+        QVERIFY(left.red() > 200 && left.blue() < 30);
+        QVERIFY(right.blue() > 200 && right.red() < 30);
+        int most = 0;
+        const auto step = [&](int x, int y, int toX, int toY) {
+            const auto a = soft.pixelColor(x, y), b = soft.pixelColor(toX, toY);
+            most = std::max({most, qAbs(a.red() - b.red()), qAbs(a.green() - b.green()), qAbs(a.blue() - b.blue())});
+        };
+        for (int y = 0; y < soft.height(); ++y) {
+            for (int x = 0; x < soft.width(); ++x) {
+                step(x, y, std::min(x + 1, soft.width() - 1), y);
+                step(x, y, x, std::min(y + 1, soft.height() - 1));
+            }
+        }
+        QVERIFY2(most <= 12, qPrintable(QString::number(most)));
+        QVERIFY(softImage({}).isNull());
+    }
+
+    // White text stays readable on the soft colors under the lighter side of their dark layer.
+    void softColorsKeepTextReadable()
+    {
+        const auto contrast = [](const QImage &photo) {
+            const auto soft = softImage(photo);
+            double lowest = 21;
+            for (int y = 0; y < soft.height(); ++y) {
+                for (int x = 0; x < soft.width(); ++x) {
+                    const auto pixel = soft.pixelColor(x, y);
+                    // Half of #090a0d over it.
+                    const auto linear = [](int value, int dark) {
+                        const double c = (value + dark) / 2. / 255;
+                        return c <= .04045 ? c / 12.92 : std::pow((c + .055) / 1.055, 2.4);
+                    };
+                    const double light = .2126 * linear(pixel.red(), 9) + .7152 * linear(pixel.green(), 10)
+                        + .0722 * linear(pixel.blue(), 13);
+                    lowest = std::min(lowest, 1.05 / (light + .05));
+                }
+            }
+            return lowest;
+        };
+        const QDir samples(SAMPLE_DIR);
+        double lowest = 21;
+        for (const auto &name : samples.entryList({"*.jpg"}))
+            lowest = std::min(lowest, contrast(QImage(samples.filePath(name))));
+        QVERIFY2(lowest >= 4.5 && lowest < 21, qPrintable(QString::number(lowest)));
+        QImage white(320, 200, QImage::Format_RGB32);
+        white.fill(Qt::white);
+        QVERIFY2(contrast(white) >= 4.5, qPrintable(QString::number(contrast(white))));
+    }
+
+    // The provider makes them from the thumbnail. A file that can't be read gives one clear pixel.
+    void softThumbnail()
+    {
+        ViewerSession session;
+        std::unique_ptr<QQuickAsyncImageProvider> provider(session.thumbnailProvider());
+        const auto soft = [&](const QString &file) {
+            const auto key = ("1/0/" + file).toUtf8().toBase64(QByteArray::Base64UrlEncoding);
+            std::unique_ptr<QQuickImageResponse> response(
+                provider->requestImageResponse("soft/profile/" + QString::fromLatin1(key), {}));
+            QSignalSpy done(response.get(), &QQuickImageResponse::finished);
+            if (done.isEmpty() && !done.wait())
+                return QImage();
+            std::unique_ptr<QQuickTextureFactory> texture(response->textureFactory());
+            return texture->image();
+        };
+        QCOMPARE(soft(path("img1.jpg")).size(), QSize(144, 98));
+        const auto none = soft(path("missing.jpg"));
+        QCOMPARE(none.size(), QSize(1, 1));
+        QCOMPARE(qAlpha(none.pixel(0, 0)), 0);
+    }
 
     void largeImage()
     {

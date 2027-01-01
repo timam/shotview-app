@@ -2696,6 +2696,47 @@ private slots:
         QTRY_VERIFY(view->center().y() + view->source().height() * view->scale() / 2 < info->y());
     }
 
+    void photoInfoColors()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        QVERIFY(replaceFile(folder.filePath("1.jpg"), first));
+        QVERIFY(replaceFile(folder.filePath("2.jpg"), second));
+        QVERIFY(replaceFile(folder.filePath("3.jpg"), first));
+        open(folder.filePath("1.jpg"));
+        QTRY_COMPARE(session->count(), 3);
+        auto *colors = window->findChild<QQuickItem *>("infoColors");
+        const auto *soft = window->findChild<QQuickItem *>("softPhoto");
+        const auto *before = window->findChild<QQuickItem *>("softLast");
+        QVERIFY(colors && soft && before);
+        const auto source = [](const QQuickItem *item) { return item->property("source").toUrl().toString(); };
+        const auto ready = [soft] { return soft->property("status").toInt() == 1; };
+        QVERIFY(!colors->isVisible() && source(soft).isEmpty());
+        QTest::keyClick(window, Qt::Key_I);
+        QTRY_VERIFY(ready() && colors->opacity() == 1);
+        QVERIFY(source(soft).contains("thumbnails/soft/"));
+        QCOMPARE(colors->size(), QSizeF(window->size()));
+        const auto firstColors = source(soft);
+        // The next photo's colors cross over the last one's.
+        QTest::qWait(300);
+        QTest::keyClick(window, Qt::Key_Right);
+        QTRY_VERIFY(source(soft) != firstColors && soft->opacity() > 0 && soft->opacity() < 1);
+        QVERIFY(before->isVisible());
+        QCOMPARE(source(before), firstColors);
+        QTRY_COMPARE(soft->opacity(), 1.);
+        QVERIFY(!before->isVisible());
+        // In a rush they change at once.
+        QTest::keyClick(window, Qt::Key_Right);
+        QTest::keyClick(window, Qt::Key_Left);
+        QTRY_VERIFY(ready());
+        QCOMPARE(soft->opacity(), 1.);
+        QVERIFY(!before->isVisible());
+        // Preferences moves the photo aside without them.
+        QVERIFY(QMetaObject::invokeMethod(window, "showSettings"));
+        QTRY_VERIFY(!colors->isVisible());
+        QVERIFY(source(soft).isEmpty());
+    }
+
     void photoInfoKeepsItsPlaces()
     {
         QTemporaryDir folder;

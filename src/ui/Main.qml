@@ -566,6 +566,86 @@ ApplicationWindow {
             }
         }
 
+        // The open photo's soft colors, behind it and its details. The next photo's cross over them.
+        Item {
+            id: colors
+            objectName: "infoColors"
+            readonly property string picture: window.infoShown && !window.session.playing ? window.session.thumbnail.replace("thumbnails/", "thumbnails/soft/") : ""
+            // False in a rush and with reduced motion: the colors change at once.
+            property bool cross: false
+            function show() {
+                if (!picture || picture === soft.source.toString())
+                    return;
+                fade.stop();
+                const crosses = cross && soft.status === Image.Ready;
+                softLast.source = crosses ? soft.source : "";
+                soft.opacity = crosses ? 0 : 1;
+                soft.source = picture;
+                if (crosses && soft.status === Image.Ready)
+                    fade.start();
+            }
+            // Later, when leaving the last photo has said whether this is a rush.
+            onPictureChanged: Qt.callLater(show)
+            onVisibleChanged: {
+                if (!visible) {
+                    cross = false;
+                    soft.source = softLast.source = "";
+                }
+            }
+            anchors.fill: parent
+            visible: opacity > 0
+            opacity: picture ? 1 : 0
+            Behavior on opacity {
+                enabled: !window.session.reducedMotion
+                NumberAnimation {
+                    duration: 220
+                }
+            }
+            Image {
+                id: softLast
+                objectName: "softLast"
+                anchors.fill: parent
+                visible: soft.opacity < 1
+            }
+            Image {
+                id: soft
+                objectName: "softPhoto"
+                anchors.fill: parent
+                retainWhileLoading: true
+                onStatusChanged: {
+                    if (status === Image.Ready && opacity === 0)
+                        fade.start();
+                }
+                NumberAnimation on opacity {
+                    id: fade
+                    running: false
+                    from: 0
+                    to: 1
+                    duration: 240
+                }
+            }
+            // Darkens the colors for the white text. A photo without colors leaves the flat backdrop.
+            Rectangle {
+                anchors.fill: parent
+                visible: soft.implicitWidth > 1 || (softLast.visible && softLast.implicitWidth > 1)
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop {
+                        position: 0
+                        color: "#80090a0d"
+                    }
+                    GradientStop {
+                        position: .6
+                        color: "#85090a0d"
+                    }
+                    GradientStop {
+                        position: 1
+                        color: "#8a090a0d"
+                    }
+                }
+            }
+        }
+
         // The last photo stays under the next one while its details are open. If one stands and the other lies,
         // the next one is laid on top from the side the browsing goes to. Otherwise it takes over at once.
         Image {
@@ -599,6 +679,7 @@ ApplicationWindow {
             readonly property bool sized: view.source.width > 0
             function leave() {
                 lay.stop();
+                colors.cross = !pace.running && !window.session.reducedMotion;
                 last.holding = window.infoShown && !pace.running && !window.session.reducedMotion && width > 0;
                 pace.restart();
                 laid = last.holding ? 0 : 1;
