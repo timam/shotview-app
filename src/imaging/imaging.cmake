@@ -1,4 +1,6 @@
 target_sources(shotviewcore PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}/cameras.h
+    ${CMAKE_CURRENT_LIST_DIR}/cameras.cpp
     ${CMAKE_CURRENT_LIST_DIR}/imaging.h
     ${CMAKE_CURRENT_LIST_DIR}/imaging.cpp
     ${CMAKE_CURRENT_LIST_DIR}/photoinfo.h
@@ -26,3 +28,8 @@ if(WIN32)
     target_sources(shotviewcore PRIVATE ${CMAKE_CURRENT_LIST_DIR}/wic.cpp)
     target_link_libraries(shotviewcore PRIVATE windowscodecs ole32)
 endif()
+
+# A drawing added to assets/cameras is packed by the next build.
+file(GLOB drawings CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/cameras/*/*.svg")
+qt_add_resources(shotviewcore cameras PREFIX /cameras BASE assets/cameras
+    FILES ${drawings} assets/cameras/names.tsv)

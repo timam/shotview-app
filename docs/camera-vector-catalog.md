@@ -4,7 +4,9 @@
 
 ## Drawings
 
-Each camera gets its own drawing, made from a front-on photo of that model and saved as `assets/cameras/<catalog ID>.svg`. `assets/cameras/SOURCES.md` records each photo, its author and its licence. Clear those rights before distribution. The app does not use the drawings yet.
+Each camera gets its own drawing, made from a front-on photo of that model and saved as `assets/cameras/<catalog ID>.svg`. `assets/cameras/SOURCES.md` records each photo, its author and its licence. Clear those rights before distribution.
+
+The app finds a drawing by its file name, so the next build picks up a new SVG without another step. Names a camera writes that differ from its drawing, such as `Canon EOS Kiss X80` for `canon/eos-1300d`, go in `assets/cameras/names.tsv`: drawing, tab, model.
 
 The `camera-vector` skill in `.agents/skills/camera-vector/` describes how to draw, check and accept one.
 

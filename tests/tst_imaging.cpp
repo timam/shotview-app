@@ -1,4 +1,5 @@
 #include "models/photoprovider.h"
+#include "imaging/cameras.h"
 #include "imaging/imaging.h"
 #include "imaging/photoinfo.h"
 #include "models/album.h"
@@ -414,6 +415,82 @@ private slots:
         QVERIFY2(details.place.isNull(), qPrintable(details.text));
     }
 #endif
+
+    void drawingsHaveTheirOwnCamera()
+    {
+        // The file name alone must find each drawing, also those added later.
+        int count = 0;
+        const QDir root(":/cameras");
+        for (const auto &maker : root.entryList(QDir::Dirs))
+            for (const auto &file : QDir(root.filePath(maker)).entryList({"*.svg"})) {
+                const QString drawing = maker + '/' + file.chopped(4);
+                QCOMPARE(Imaging::findCamera(maker, file.chopped(4)).drawing, drawing);
+                ++count;
+            }
+        QVERIFY(count >= 286);
+
+        QFile names(":/cameras/names.tsv");
+        QVERIFY(names.open(QIODevice::ReadOnly));
+        for (const auto &line : names.readAll().trimmed().split('\n')) {
+            const auto row = QString::fromUtf8(line).split('\t');
+            QCOMPARE(row.size(), 2);
+            QVERIFY2(QFile::exists(":/cameras/" + row[0] + ".svg"), line);
+            QCOMPARE(Imaging::findCamera(row[0].section('/', 0, 0), row[1]).drawing, row[0]);
+        }
+    }
+
+    void findsCamera_data()
+    {
+        QTest::addColumn<QString>("make");
+        QTest::addColumn<QString>("model");
+        QTest::addColumn<QString>("drawing");
+        QTest::addColumn<QString>("shown");
+        const auto row = [](const char *make, const char *model, const char *drawing,
+                            const char *shown) {
+            QTest::newRow(model) << make << model << drawing << shown;
+        };
+        row("SONY", "ILCE-7M4", "sony/a7-iv", "Sony|A7 IV");
+        row("SONY", "ILCE-7", "sony/alpha-7", "Sony|A7");
+        row("SONY", "ILCE-7RM5", "sony/a7r-v", "Sony|A7R V");
+        row("SONY", "ILCE-6700", "sony/a6700", "Sony|A6700");
+        row("SONY", "DSC-RX100M7", "sony/cyber-shot-dsc-rx100-vii", "Sony|RX100 VII");
+        row("SONY", "ZV-E10M2", "sony/zv-e10-ii", "Sony|ZV-E10 II");
+        row("SONY", "ILME-FX30", "sony/fx30", "Sony|FX30");
+        row("NIKON CORPORATION", "NIKON Z 9", "nikon/z9", "Nikon|Z9");
+        row("NIKON CORPORATION", "NIKON Z 6_2", "nikon/z6-ii", "Nikon|Z6 II");
+        row("NIKON CORPORATION", "NIKON Z6_3", "nikon/z6-iii", "Nikon|Z6 III");
+        row("NIKON CORPORATION", "NIKON Z f", "nikon/zf", "Nikon|Zf");
+        row("NIKON CORPORATION", "NIKON Z fc", "nikon/z-fc", "Nikon|Z fc");
+        row("NIKON CORPORATION", "NIKON D850", "nikon/d850", "Nikon|D850");
+        row("Canon", "Canon EOS R5m2", "canon/eos-r5-mark-ii", "Canon|EOS R5 Mark II");
+        row("Canon", "Canon EOS R5", "canon/eos-r5", "Canon|EOS R5");
+        row("Canon", "Canon EOS M6 Mark II", "canon/eos-m6-mark-ii", "Canon|EOS M6 Mark II");
+        row("Canon", "Canon EOS Kiss X80", "canon/eos-1300d", "Canon|EOS Kiss X80");
+        row("FUJIFILM", "X-T30 II", "fujifilm/x-t30-ii", "Fujifilm|X-T30 II");
+        row("FUJIFILM", "X100VI", "fujifilm/x100vi", "Fujifilm|X100VI");
+        row("Panasonic", "DC-S5M2X", "panasonic/lumix-dc-s5-iix", "Panasonic|S5 IIX");
+        row("OLYMPUS CORPORATION", "E-M1MarkIII", "olympus/om-d-e-m1-mark-iii",
+            "Olympus|E-M1 Mark III");
+        row("OM Digital Solutions", "OM-1MarkII", "olympus/om-system-om-1-mark-ii",
+            "OM System|OM-1 Mark II");
+        row("RICOH IMAGING COMPANY, LTD.", "PENTAX K-3 Mark III", "pentax/k-3-mark-iii",
+            "Pentax|K-3 Mark III");
+        row("RICOH IMAGING COMPANY, LTD.", "RICOH GR IIIx", "ricoh/gr-iiix", "Ricoh|GR IIIx");
+        row("LEICA CAMERA AG", "LEICA Q3", "leica/q3", "Leica|Q3");
+        // Never a similar camera's drawing.
+        row("SONY", "ILCE-7M9", "", "Sony|A7 IX");
+        row("Canon", "Canon EOS R5 X", "", "Canon|EOS R5 X");
+        row("Apple", "iPhone 16 Pro", "", "|iPhone 16 Pro");
+        row("SONY", "", "", "|");
+    }
+    void findsCamera()
+    {
+        QFETCH(QString, make);
+        QFETCH(QString, model);
+        const auto camera = Imaging::findCamera(make, model);
+        QTEST(camera.drawing, "drawing");
+        QTEST(camera.maker + '|' + camera.name, "shown");
+    }
 
     void makerName_data()
     {
