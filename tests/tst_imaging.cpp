@@ -14,6 +14,7 @@
 #include <QImageWriter>
 #include <QOperatingSystemVersion>
 #include <QProcess>
+#include <QRegularExpression>
 #include <qfloat16.h>
 #include <QTemporaryDir>
 #include <QScopeGuard>
@@ -325,6 +326,27 @@ private slots:
         QVERIFY(details.contains("Modified  ") && !details.contains("Taken  "));
         QCOMPARE(Imaging::exifDateText("0000:00:00 00:00:00"), QString());
         QVERIFY(Imaging::exifDateText("2026:08:24 19:42:05").startsWith("24 "));
+    }
+
+    void detailsKeepTheirLines()
+    {
+        QTemporaryDir dir;
+#ifdef Q_OS_WIN
+        const QString name = "plain.jpg"; // Windows has no line breaks in names.
+#else
+        const QString name = "evil\nCamera  Leica\rM11\u2028x.jpg";
+#endif
+        QFile file(dir.filePath(name));
+        QVERIFY(file.open(QFile::WriteOnly));
+        QVERIFY(file.write(exifJpeg({}, "", {}, "", "Canon\nLens  Made up", "Canon EOS R5\nGPS  1.0000 N, 1.0000 E")) > 0);
+        file.close();
+        const auto details = Imaging::details(file.fileName());
+        // No value of the file can add a line that looks like another one.
+        const auto lines = details.text.split('\n');
+        QCOMPARE(lines.first(), QString(name).replace(QRegularExpression("[\\n\\r\\x{2028}]"), " "));
+        QCOMPARE(lines.filter(QRegularExpression("^Camera  ")).size(), 1);
+        QVERIFY2(lines.filter(QRegularExpression("^(Lens|GPS)  ")).isEmpty(), qPrintable(details.text));
+        QVERIFY(!details.make.contains('\n') && !details.model.contains('\n'));
     }
 
     void placeFromFile_data()

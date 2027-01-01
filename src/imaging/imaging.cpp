@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QImageReader>
 #include <QLocale>
+#include <QRegularExpression>
 #include <QTransform>
 
 #include <libraw/libraw.h>
@@ -638,10 +639,15 @@ Details details(const QString &path)
     waitForFile(path);
     const auto size = QImageReader(path).size();
     const auto info = readPhotoInfo(path);
-    QStringList lines{file.fileName()};
-    auto add = [&lines](const QString &label, const QString &text) {
+    // File names and EXIF may hold line breaks, which would pass for lines of their own here.
+    auto oneLine = [](QString text) {
+        static const QRegularExpression breaks("[\\n\\v\\f\\r\\x{85}\\x{2028}\\x{2029}]");
+        return text.replace(breaks, " ");
+    };
+    QStringList lines{oneLine(file.fileName())};
+    auto add = [&lines, &oneLine](const QString &label, const QString &text) {
         if (!text.trimmed().isEmpty())
-            lines << label + "  " + text.trimmed();
+            lines << label + "  " + oneLine(text.trimmed());
     };
     if (info.taken.isEmpty())
         add("Modified", dateText(file.lastModified()));
@@ -662,7 +668,7 @@ Details details(const QString &path)
                 .arg(qAbs(info.place.y()), 0, 'f', 4).arg(info.place.y() < 0 ? "S" : "N")
                 .arg(qAbs(info.place.x()), 0, 'f', 4).arg(info.place.x() < 0 ? "W" : "E"));
     }
-    return {lines.join('\n'), info.place, info.make, info.model};
+    return {lines.join('\n'), info.place, oneLine(info.make), oneLine(info.model)};
 }
 
 } // namespace Imaging
